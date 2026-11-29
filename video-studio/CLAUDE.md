@@ -25,6 +25,7 @@ Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (neve
 ## Clock and wake-ups
 - Every timestamp you write (`last_seen`, `started_at`, `finished_at`, `at`) is the real current time from `date -u +%FT%TZ`. Never estimate it.
 - On every wake, the FIRST write (before any work) marks each pending job `status: "working"` with a `progress_label` and sets `worker.last_seen`: that is what the user sees as "Claude עובד עכשיו". Update `progress_label` between steps.
+- The Claude drawer (left side of the app) shows working jobs with `progress_label`, the queue, and recent `result_note`s. It opens by itself when a job turns `working`, so mark jobs working at once and keep `progress_label` short and current: it is the user's live view of you.
 - The app calls Claude by posting to one comment thread with "send to Claude" (`settings/main.wake_thread`). When woken that way: process the queue, then reply once in that thread with a one-line Hebrew summary.
 
 ## Data
@@ -44,6 +45,7 @@ Provider results (HeyGen, Higgsfield) arrive as remote URLs: download them here 
 Keep each file under 20 MB (shorten or compress with ffmpeg if needed).
 
 ## Jobs
+- `message` (payload.text, production_id = the production open when it was sent, or null): a free-text request or question typed in the Claude drawer. Do what it asks if it is clear and within the studio; answer in `result_note` (Hebrew, short, it is shown in the drawer as your reply). If it needs a decision, ask in `result_note` and leave the work undone.
 - `write_script`: write 4–8 segments following the structure beats and the agenda's CTA rule; target ~2.4 words/second of `length_sec`. Each segment: `set` `segments/s<NN>` with index, role, text, visual_hint, status `text`. Check every word against `words_banned`. Production → stage `script`.
 - `revise_script` (payload reasons, note): rewrite only what the reasons point at; keep segments the user edited (`edited_by_you`).
 - `voice_all`: for every segment run `tools/tts.py` (voice_id and `tts_model` from the presenter; default `eleven_v4`, which is what the team uses — v3 drifts from Amir's real voice), upload the mp3, append a take, set `current_take`, `status: voice_review`, `duration`. Apply `words_niqqud` to `text_sent`.

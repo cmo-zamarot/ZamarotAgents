@@ -185,6 +185,41 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 @keyframes pulseA { 0% { box-shadow: 0 0 0 0 rgb(var(--s-amber) / .5); } 100% { box-shadow: 0 0 0 7px rgb(var(--s-amber) / 0); } }
 .status-box.on .dot { background: rgb(var(--s-violet)); animation: pulse 1.4s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(var(--s-violet) / .5); } 100% { box-shadow: 0 0 0 7px rgb(var(--s-violet) / 0); } }
+/* Claude drawer: slides in from the inline end; when open the main area shrinks */
+:root { --drawer-w: 360px; }
+main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
+.app.drawer-open main { margin-inline-end: var(--drawer-w); }
+.cdrawer { position: fixed; inset-block: 0; inset-inline-end: 0; width: var(--drawer-w); z-index: 30; background: rgb(var(--surface)); border-inline-start: 1px solid rgb(var(--line)); box-shadow: 0 0 40px -18px rgb(var(--shadow) / .35); display: grid; grid-template-rows: auto auto 1fr auto; transform: translateX(-100%); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+.cdrawer.open { transform: translateX(0); }
+.cdrawer .cd-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgb(var(--line)); }
+.cdrawer .cd-head h2 { font-size: 15px; margin: 0; flex: 1; }
+.cd-mark { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: rgb(var(--s-violet-bg)); color: rgb(var(--s-violet)); font-weight: 600; font-size: 14px; position: relative; }
+.cd-mark .dot { position: absolute; bottom: -2px; left: -2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid rgb(var(--surface)); background: rgb(var(--ink-faint)); }
+.cd-on .cd-mark .dot { background: rgb(var(--s-violet)); animation: pulse 1.4s infinite; }
+.cd-calling .cd-mark .dot { background: rgb(var(--s-amber)); animation: pulseA 1.4s infinite; }
+.icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 10px; background: transparent; border: 1px solid transparent; color: rgb(var(--ink-muted)); }
+.icon-btn:hover { background: rgb(var(--surface-3)); color: rgb(var(--ink)); }
+.cdrawer .cd-state { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid rgb(var(--line)); display: grid; gap: 4px; }
+.cdrawer .cd-body { overflow-y: auto; padding: 8px 16px 16px; display: grid; gap: 14px; align-content: start; }
+.cd-sec { font-size: 11px; letter-spacing: .04em; color: rgb(var(--ink-faint)); margin-top: 6px; }
+.cd-job { border: 1px solid rgb(var(--line)); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13px; background: rgb(var(--surface-2)); animation: cdIn .35s ease both; }
+.cd-job.working { border-color: rgb(var(--s-violet) / .45); background: rgb(var(--s-violet-bg)); }
+.cd-job .t { font-weight: 500; }
+.cd-job .bar { height: 3px; border-radius: 3px; background: rgb(var(--s-violet) / .15); overflow: hidden; }
+.cd-job .bar i { display: block; height: 100%; width: 40%; background: rgb(var(--s-violet)); border-radius: 3px; animation: cdBar 1.6s ease-in-out infinite; }
+.cd-done { display: grid; gap: 2px; font-size: 12.5px; padding-inline-start: 10px; border-inline-start: 2px solid rgb(var(--s-green) / .5); }
+.cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
+.cdrawer .cd-foot textarea { min-height: 64px; resize: vertical; }
+.cd-tab { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; z-index: 25; display: flex; align-items: center; gap: 8px; height: 36px; padding-inline: 10px 14px; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--lift); font-size: 13px; color: rgb(var(--ink)); }
+.rail-claude { all: unset; display: block; cursor: pointer; border-radius: 16px; }
+.rail-claude:focus-visible { outline: 2px solid rgb(var(--focus)); outline-offset: 2px; }
+.rail-claude .status-box:hover { border-color: rgb(var(--line-strong)); }
+.cd-tab .cd-mark { width: 22px; height: 22px; font-size: 12px; border-radius: 7px; }
+@keyframes cdIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes cdBar { 0% { transform: translateX(160%); } 100% { transform: translateX(-260%); } }
+@media (max-width: 1100px) { .app.drawer-open main { margin-inline-end: 0; } }
+@media (max-width: 520px) { :root { --drawer-w: 100vw; } }
+@media (prefers-reduced-motion: reduce) { .cdrawer, main { transition: none; } .cd-job, .cd-job .bar i { animation: none; } }
 .stepper { display: flex; gap: 4px; flex-wrap: wrap; }
 .stack { display: grid; gap: 10px; min-width: 0; }
 .page-head { display: grid; gap: 4px; }
@@ -412,9 +447,10 @@ function Studio({ db, caps, me }) {
   else if (hash === 'costs') view = html`<${Costs} />`;
   else if (hash === 'stations') view = html`<${Stations} />`;
   else view = html`<${Desk} />`;
+  const [drawerOpen, setDrawerOpen] = useDrawer(S);
   const nav = (h, label, count) => html`<a href=${'#' + h} className=${hash === h || (h === 'desk' && hash.startsWith('p-')) ? 'on' : ''}><span>${label}</span>${count ? html`<span className="count">${count}</span>` : null}</a>`;
   return html`<${Ctx.Provider} value=${S}>
-    <div className="app">
+    <div className=${'app' + (drawerOpen ? ' drawer-open' : '')}>
       <nav className="rail" aria-label="ניווט">
         <div className="mark"><span>סטודיו</span> צמרות</div>
         ${nav('desk', 'שולחן עבודה', waiting)}
@@ -426,10 +462,10 @@ function Studio({ db, caps, me }) {
         ${nav('stations', 'רינדור ותחנות', rq)}
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
-        <div className="foot"><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><${ClaudeStatus} /><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div>
-          <${WakeButton} /></div>
+        <div className="foot"><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><button className="rail-claude" onClick=${() => setDrawerOpen(!drawerOpen)} aria-expanded=${drawerOpen}><${RailClaude} open=${drawerOpen} /></button><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div></div>
       </nav>
       <main><div className="wrap">${view}</div></main>
+      <${ClaudeDrawer} open=${drawerOpen} setOpen=${setDrawerOpen} />
       <${Lightbox} />
     </div>
     <${RenderWorker} />
@@ -449,6 +485,79 @@ function WakeButton() {
   const S = useStudio(); const [state, setState] = useState('');
   const msg = { sent: 'נשלח. Claude מתחיל לעבוד', recent: 'נשלח לפני רגע', writers_only: 'רק עורכי האפליקציה יכולים לקרוא ל־Claude', no_session: 'אין כרגע שיחה של Claude שמחוברת לאפליקציה', off: 'לא זמין בתצוגה הזו', none: 'לא זמין בתצוגה הזו' };
   return html`<div style=${{ marginTop: 8, display: 'grid', gap: 4 }}><button className="primary sm" onClick=${async () => { setState('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setState(msg[r] || 'לא הצלחתי לשלוח'); }}>קריאה ל־Claude עכשיו</button>${state ? html`<span className="faint">${state}</span>` : null}</div>`;
+}
+
+// ---------------- Claude drawer: Claude works next to you ----------------
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function claudeState(S) {
+  const jobs = S.queue.filter((q) => q.status === 'pending' || q.status === 'working');
+  const working = jobs.filter((j) => j.status === 'working');
+  const w = S.settings.worker || {};
+  const recent = w.last_seen && (Date.now() - new Date(w.last_seen).getTime()) < 3 * 60000;
+  const online = working.length > 0 || (recent && jobs.length > 0);
+  const calling = !online && jobs.length > 0 && lastWake && (Date.now() - lastWake) < 3 * 60000;
+  return { jobs, working, online, calling, w };
+}
+// Open by the viewer's choice (remembered); opens by itself when Claude starts working.
+function useDrawer(S) {
+  const [open, setOpen] = useState(() => lsGet('zs-drawer', window.innerWidth > 1100));
+  const set = (v) => { setOpen(v); lsSet('zs-drawer', v); };
+  const st = claudeState(S);
+  const prev = useRef(false);
+  useEffect(() => { if (st.online && !prev.current) setOpen(true); prev.current = st.online; }, [st.online]);
+  useEffect(() => { const f = () => setOpen(true); window.addEventListener('zstudio-wake', f); return () => window.removeEventListener('zstudio-wake', f); }, []);
+  return [open, set];
+}
+const PanelIcon = () => html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>`;
+function sinceText(iso) { if (!iso) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'עכשיו' : s < 3600 ? `לפני ${Math.round(s / 60)} דק׳` : fmtDate(iso); }
+function ClaudeDrawer({ open, setOpen }) {
+  const S = useStudio(); useNow(10000);
+  const st = claudeState(S);
+  const title = (id) => (S.productions.find((p) => p.id === id) || {}).title || '';
+  const done = S.queue.filter((q) => q.status === 'done' || q.status === 'failed').sort((a, b) => String(b.finished_at || '').localeCompare(String(a.finished_at || ''))).slice(0, 8);
+  const pending = st.jobs.filter((j) => j.status === 'pending');
+  const [msg, setMsg] = useState(''); const [wake, setWake] = useState('');
+  const send = async () => {
+    const text = msg.trim(); if (!text) return;
+    await safe(S.db.collection('queue').add({ kind: 'message', payload: { text }, production_id: (location.hash.match(/^#p-(.+)$/) || [])[1] || null, segment_id: null, status: 'pending', created_at: now(), by: S.me || null }), 'נשלח ל־Claude');
+    setMsg(''); await wakeClaude(S, 'הודעה מהמגירה', true);
+  };
+  const cls = st.online ? ' cd-on' : st.calling ? ' cd-calling' : '';
+  const stateLine = st.online ? 'עובד עכשיו' : st.calling ? 'נשלחה קריאה · מתחיל תוך רגע' : st.jobs.length ? 'לא פעיל כרגע · העבודה תתחיל כשיופעל' : 'פנוי';
+  const total = st.jobs.reduce((a, j) => a + (ETA_SEC[j.kind] || 120), 0);
+  return html`
+    ${!open ? html`<button className=${'cd-tab' + cls} onClick=${() => setOpen(true)} aria-label="פתח את Claude"><span className="cd-mark">C<span className="dot"></span></span>Claude${st.jobs.length ? html` · <span className="faint">${st.online ? 'עובד' : st.jobs.length + ' בתור'}</span>` : null}</button>` : null}
+    <aside className=${'cdrawer' + (open ? ' open' : '') + cls} aria-label="Claude" inert=${open ? undefined : ''}>
+      <div className="cd-head"><span className="cd-mark">C<span className="dot"></span></span><h2>Claude</h2>
+        <button className="icon-btn" title="סגור את המגירה" aria-label="סגור את המגירה" onClick=${() => setOpen(false)}><${PanelIcon} /></button></div>
+      <div className="cd-state"><b>${stateLine}</b>
+        <span className="faint">${st.jobs.length ? `${st.jobs.length} משימות · זמן משוער ${fmtDur(total)}` : 'אין משימות פתוחות'}${st.w.last_seen ? ` · נראה ${sinceText(st.w.last_seen)}` : ''}</span></div>
+      <div className="cd-body">
+        ${st.working.length ? html`<div className="cd-sec">עובד על</div>${st.working.map((j) => html`<div key=${j.id} className="cd-job working">
+          <span className="t">${JOB_LABEL[j.kind] || j.kind}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>
+          ${j.progress_label ? html`<span>${j.progress_label}</span>` : null}
+          <div className="bar"><i></i></div><span className="faint">התחיל ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}` : null}
+        ${pending.length ? html`<div className="cd-sec">בתור</div>${pending.map((j) => html`<div key=${j.id} className="cd-job"><span className="t">${JOB_LABEL[j.kind] || (j.kind === 'message' ? 'הודעה' : j.kind)}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>${j.kind === 'message' ? html`<span className="faint">${(j.payload || {}).text}</span>` : null}</div>`)}` : null}
+        ${!st.jobs.length ? html`<div className="faint">כשתשלח משהו לעבודה, אראה כאן מה אני עושה ובאיזה שלב.</div>` : null}
+        ${done.length ? html`<div className="cd-sec">הסתיים לאחרונה</div>${done.map((j) => html`<div key=${j.id} className="cd-done">
+          <span><b>${JOB_LABEL[j.kind] || (j.kind === 'message' ? 'הודעה' : j.kind)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>
+          ${j.kind === 'message' ? html`<span className="faint">את/ה: ${(j.payload || {}).text}</span>` : null}
+          ${j.result_note || j.error ? html`<span>${j.result_note || j.error}</span>` : null}
+          <span className="faint">${sinceText(j.finished_at)}${j.production_id ? html` · <a href=${'#p-' + j.production_id}>להפקה</a>` : null}</span></div>`)}` : null}
+      </div>
+      <div className="cd-foot">
+        <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
+        <div className="row"><button className="primary sm" disabled=${!msg.trim()} onClick=${send}>שלח</button>
+          <button className="sm" onClick=${async () => { setWake('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setWake(r === 'sent' ? 'נשלחה קריאה' : r === 'recent' ? 'נשלח לפני רגע' : 'לא הצלחתי לקרוא'); }}>קריאה ל־Claude עכשיו</button>
+          ${wake ? html`<span className="faint">${wake}</span>` : null}</div></div>
+    </aside>`;
+}
+
+function RailClaude({ open }) {
+  const S = useStudio(); useNow(15000); const st = claudeState(S);
+  return html`<div className=${'status-box' + (st.online ? ' on' : st.calling ? ' calling' : '')} style=${{ alignItems: 'center' }}><span className="dot" style=${{ marginTop: 0 }}></span>
+    <span style=${{ flex: 1 }}><b>Claude</b> ${st.online ? 'עובד עכשיו' : st.calling ? 'מתחיל לעבוד' : st.jobs.length ? st.jobs.length + ' בתור' : 'פנוי'}</span><span className="faint">${open ? 'הסתר' : 'הצג'}</span></div>`;
 }
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------
