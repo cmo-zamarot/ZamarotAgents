@@ -44,18 +44,19 @@ h1 { font-family: var(--font-title); font-weight: 390; letter-spacing: .025em; f
 h2 { font-size: 15px; font-weight: 600; } h3 { font-size: 14px; font-weight: 600; }
 p, td, label, blockquote { unicode-bidi: plaintext; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } }
-.app { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: 100%; }
-.rail { background: rgb(var(--bg)); border-inline-end: 1px solid rgb(var(--line)); box-shadow: -1px 0 6px -4px rgb(var(--shadow) / .12); padding-block: 16px; padding-inline: 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: env(safe-area-inset-top, 0px); height: 100vh; overflow-y: auto; }
+.app { min-height: 100%; }
+.rail { background: rgb(var(--bg)); border-inline-end: 1px solid rgb(var(--line)); box-shadow: -1px 0 6px -4px rgb(var(--shadow) / .12); padding-block: calc(14px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)); padding-inline: 10px; display: flex; flex-direction: column; gap: 1px; position: fixed; inset-block: 0; inset-inline-start: 0; width: 212px; box-sizing: border-box; overflow-y: auto; scrollbar-width: none; z-index: 20; }
+.rail::-webkit-scrollbar { display: none; }
 .rail .mark { font-family: var(--font-title); font-weight: 390; letter-spacing: .025em; font-size: 20px; padding: 2px 10px 14px; }
 .rail .mark span { font-weight: 135; }
-.rail a { position: relative; color: rgb(var(--ink-muted)); text-decoration: none; height: 32px; padding-inline: 10px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border: 1px solid transparent; transition: background .15s; }
+.rail a { position: relative; flex: none; color: rgb(var(--ink-muted)); text-decoration: none; height: 30px; padding-inline: 10px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border: 1px solid transparent; transition: background .15s; }
 .rail a:hover { background: rgb(var(--surface) / .6); }
 .rail a.on { background: rgb(var(--surface)); border-color: rgb(var(--line)); box-shadow: var(--soft); color: rgb(var(--ink)); font-weight: 500; }
 .rail a.on::before { content: ""; position: absolute; inset-inline-start: -1px; top: 8px; width: 3px; height: 16px; border-radius: 3px; background: rgb(var(--brass)); }
 .rail .count { background: rgb(var(--s-red)); color: #fff; border-radius: 999px; min-width: 20px; height: 20px; padding-inline: 5px; font-size: 10px; display: grid; place-items: center; font-weight: 500; }
-.rail .sec { font-size: 10.5px; letter-spacing: .14em; color: rgb(var(--ink-faint)); font-weight: 500; padding: 14px 10px 4px; }
+.rail .sec { font-size: 10.5px; letter-spacing: .14em; color: rgb(var(--ink-faint)); font-weight: 500; padding: 10px 10px 2px; }
 .rail .foot { margin-top: auto; font-size: 12px; padding-top: 10px; }
-main { padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); min-width: 0; }
+main { margin-inline-start: 212px; padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); min-width: 0; }
 .wrap { max-width: 1440px; margin-inline: auto; display: grid; gap: 20px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
@@ -159,6 +160,8 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .howto { border-radius: 20px; background: rgb(var(--surface-2)); padding: 12px 16px; font-size: 12.5px; color: rgb(var(--ink-muted)); }
 .status-box { display: flex; gap: 10px; align-items: flex-start; border: 1px solid rgb(var(--line)); border-radius: 16px; padding: 10px 12px; background: rgb(var(--surface)); color: rgb(var(--ink)); font-size: 12.5px; }
 .status-box .dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ink-faint)); margin-top: 6px; flex: none; }
+.status-box.calling .dot { background: rgb(var(--s-amber)); animation: pulseA 1.4s infinite; }
+@keyframes pulseA { 0% { box-shadow: 0 0 0 0 rgb(var(--s-amber) / .5); } 100% { box-shadow: 0 0 0 7px rgb(var(--s-amber) / 0); } }
 .status-box.on .dot { background: rgb(var(--s-violet)); animation: pulse 1.4s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(var(--s-violet) / .5); } 100% { box-shadow: 0 0 0 7px rgb(var(--s-violet) / 0); } }
 .stepper { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -172,8 +175,8 @@ td.main-col { min-width: 0; max-width: 0; width: 45%; }
 .seg-ctl button.on { background: rgb(var(--surface)); box-shadow: var(--soft); color: rgb(var(--ink)); font-weight: 500; }
 @media (max-width: 720px) { .hide-sm { display: none; } td.main-col { width: auto; max-width: 220px; } }
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
-  .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-bottom: 1px solid rgb(var(--line)); padding-inline: max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+  main { margin-inline-start: 0; }
+  .rail { position: static; width: auto; overflow: visible; flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-bottom: 1px solid rgb(var(--line)); padding-inline: max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
   .rail .mark { width: 100%; padding-bottom: 4px; } .rail .sec { display: none; } .rail .foot { width: 100%; margin-top: 8px; }
   .player { grid-template-columns: 1fr; }
   h1 { font-size: 22px; }
@@ -324,7 +327,7 @@ async function wakeClaude(S, reason, force) {
       res = await c.sendToClaude({ anchor: await c.anchorFor(el), text });
       try { await S.db.doc('settings/main').update({ wake_thread: res.threadId }); } catch (e) { /* keep going */ }
     }
-    lastWake = Date.now();
+    lastWake = Date.now(); window.dispatchEvent(new Event('zstudio-wake'));
     return 'sent';
   } catch (e) { return (e && e.code) || 'error'; }
 }
@@ -435,14 +438,18 @@ function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { 
 function ClaudeStatus({ productionId, compact }) {
   const S = useStudio(); const t = useNow(15000);
   const jobs = S.queue.filter((q) => (q.status === 'pending' || q.status === 'working') && (!productionId || q.production_id === productionId));
+  const [, bump] = useState(0);
+  useEffect(() => { const f = () => bump((x) => x + 1); window.addEventListener('zstudio-wake', f); return () => window.removeEventListener('zstudio-wake', f); }, []);
   const w = S.settings.worker || {};
-  const online = w.last_seen && (t - new Date(w.last_seen).getTime()) < 5 * 60000;
   const working = jobs.filter((j) => j.status === 'working');
+  const recent = w.last_seen && (Date.now() - new Date(w.last_seen).getTime()) < 3 * 60000;
+  const online = working.length > 0 || (recent && jobs.length > 0);
+  const calling = !online && jobs.length > 0 && lastWake && (Date.now() - lastWake) < 3 * 60000;
   const total = jobs.reduce((a, j) => a + (ETA_SEC[j.kind] || 120), 0);
   if (!jobs.length && compact) return null;
   const line = working.length ? working.map((j) => `${JOB_LABEL[j.kind] || j.kind}${j.progress_label ? ' · ' + j.progress_label : ''}`).join(' | ') : '';
-  return html`<div className=${'status-box' + (online ? ' on' : '')}><span className="dot"></span>
-    <div>${online ? html`<b>Claude פעיל עכשיו</b>${line ? ' · ' + line : ''}` : html`<b>Claude לא פעיל כרגע</b>`}
+  return html`<div className=${'status-box' + (online ? ' on' : calling ? ' calling' : '')}><span className="dot"></span>
+    <div>${online ? html`<b>Claude עובד עכשיו</b>${line ? ' · ' + line : ''}` : calling ? html`<b>נשלחה קריאה ל־Claude</b> · מתחיל לעבוד תוך רגע` : html`<b>${jobs.length ? 'Claude לא פעיל כרגע' : 'Claude פנוי'}</b>`}
       <div className="faint">${jobs.length ? `${jobs.length} משימות בתור · זמן עבודה משוער ${fmtDur(total)}${online ? '' : '. העבודה תתחיל כש־Claude יופעל'}` : 'אין משימות בתור'}${w.last_seen ? ` · נראה לאחרונה ${fmtDate(w.last_seen)}` : ''}</div></div></div>`;
 }
 

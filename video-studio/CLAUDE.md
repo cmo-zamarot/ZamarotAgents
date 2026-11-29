@@ -24,6 +24,7 @@ Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (neve
 
 ## Clock and wake-ups
 - Every timestamp you write (`last_seen`, `started_at`, `finished_at`, `at`) is the real current time from `date -u +%FT%TZ`. Never estimate it.
+- On every wake, the FIRST write (before any work) marks each pending job `status: "working"` with a `progress_label` and sets `worker.last_seen`: that is what the user sees as "Claude עובד עכשיו". Update `progress_label` between steps.
 - The app calls Claude by posting to one comment thread with "send to Claude" (`settings/main.wake_thread`). When woken that way: process the queue, then reply once in that thread with a one-line Hebrew summary.
 
 ## Data
