@@ -308,10 +308,32 @@ function RejectBox({ stage, onSend, onCancel, sendLabel }) {
     <button className="ghost sm" onClick=${onCancel}>ביטול</button></div></div>`;
 }
 
+// call Claude now: posts to one shared comment thread and sends it to Claude (wakes the studio session)
+let lastWake = 0;
+async function wakeClaude(S, reason, force) {
+  try {
+    if (!force && Date.now() - lastWake < 90000) return 'recent';
+    const c = await window.claude.use('comments'); if (!c) return 'none';
+    const can = await c.canSendToClaude(); if (can !== 'available') return can;
+    const text = 'סטודיו: ' + (reason || 'יש משימות בתור') + '. נא לעבד את התור.';
+    const tid = S.settings && S.settings.wake_thread;
+    let res = null;
+    if (tid) { try { res = await c.sendToClaude({ threadId: tid, text }); } catch (e) { res = null; } }
+    if (!res) {
+      const el = document.querySelector('.rail .mark') || document.body;
+      res = await c.sendToClaude({ anchor: await c.anchorFor(el), text });
+      try { await S.db.doc('settings/main').update({ wake_thread: res.threadId }); } catch (e) { /* keep going */ }
+    }
+    lastWake = Date.now();
+    return 'sent';
+  } catch (e) { return (e && e.code) || 'error'; }
+}
+
 // enqueue a job for Claude and hand the turn to Claude
 async function enqueue(S, kind, production_id, payload, segment_id) {
   const job = { kind, production_id: production_id || null, segment_id: segment_id || null, payload: payload || {}, status: 'pending', created_at: now() };
   await safe(S.db.collection('queue').add(job));
+  wakeClaude(S, (JOB_LABEL[kind] || kind));
   if (production_id && !segment_id) await safe(S.db.doc('productions/' + production_id).update({ turn: 'claude', updated_at: now() }));
 }
 async function decide(S, rec) {
@@ -381,7 +403,7 @@ function Studio({ db, caps, me }) {
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
         <div className="foot"><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><${ClaudeStatus} /><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div>
-          ${pending && settings.wake_trigger_id ? html`<${WakeButton} id=${settings.wake_trigger_id} />` : null}</div>
+          <${WakeButton} /></div>
       </nav>
       <main><div className="wrap">${view}</div></main>
     </div>
@@ -398,18 +420,10 @@ function ThemeSwitch() {
 }
 
 // wake Claude now: fires the scheduled check through the viewer's Claude Code Remote connector, when available
-function WakeButton({ id }) {
-  const [state, setState] = useState('');
-  const wake = async () => {
-    setState('…');
-    try {
-      const mcp = await window.claude.use('mcp');
-      if (!mcp) throw new Error('none');
-      await mcp.callTool('Claude Code Remote', 'fire_trigger', { trigger_id: id, text: 'הופעל מכפתור "הער את Claude" בסטודיו' });
-      setState('Claude הופעל');
-    } catch (e) { setState('לא זמין כאן'); }
-  };
-  return html`<div><button className="sm" style=${{ marginTop: 8 }} onClick=${wake}>הער את Claude עכשיו</button> <span>${state}</span></div>`;
+function WakeButton() {
+  const S = useStudio(); const [state, setState] = useState('');
+  const msg = { sent: 'נשלח. Claude מתחיל לעבוד', recent: 'נשלח לפני רגע', writers_only: 'רק עורכי האפליקציה יכולים לקרוא ל־Claude', no_session: 'אין כרגע שיחה של Claude שמחוברת לאפליקציה', off: 'לא זמין בתצוגה הזו', none: 'לא זמין בתצוגה הזו' };
+  return html`<div style=${{ marginTop: 8, display: 'grid', gap: 4 }}><button className="primary sm" onClick=${async () => { setState('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setState(msg[r] || 'לא הצלחתי לשלוח'); }}>קריאה ל־Claude עכשיו</button>${state ? html`<span className="faint">${state}</span>` : null}</div>`;
 }
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------

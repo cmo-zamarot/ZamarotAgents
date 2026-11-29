@@ -21,6 +21,11 @@ Always pin writes with `if_version` from your last read.
 ## Before writing anything
 Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (never use; use `replacement`), `words_niqqud` (apply the niqqud in the text sent to TTS, by context — homographs differ), the production's `agendas/<agenda>` (its `cta` and `cta_rule` decide the ending), and `structures/<structure>` beats.
 
+
+## Clock and wake-ups
+- Every timestamp you write (`last_seen`, `started_at`, `finished_at`, `at`) is the real current time from `date -u +%FT%TZ`. Never estimate it.
+- The app calls Claude by posting to one comment thread with "send to Claude" (`settings/main.wake_thread`). When woken that way: process the queue, then reply once in that thread with a one-line Hebrew summary.
+
 ## Data
 - `productions/<id>`: title, idea, agenda, presenter, format, length_sec, structure, audience, facts, notes, stage, turn (`you|claude|render|done`), cost_usd, budget_usd, parent_id, rounds{}, note.
 - `productions/<id>/segments/<sid>`: index, role (`hook|body|cta`), text, visual_hint, status (`text|voicing|voice_review|approved`), takes[{id,url,asset_id,duration,words,model,voice_id,text_sent,niqqud_text,at}], current_take, flags[{word,token,token_index,action:'niqqud'|'rephrase',state:'requested'|'tried'|'worked'|'failed'|'rephrased'|'replaced',niqqud,replacement,original_text,niqqud_tried}], visual{tool,description,graphics[{template,props,at,dur}],broll[{url,kind,at,dur}],cost_estimate,rules[],selected_gen,selected_url,selected_kind,zoom}.
