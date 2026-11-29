@@ -816,14 +816,16 @@ function Storyboard({ p, segs }) {
   const est = segs.reduce((a, s) => a + (Number(s.visual && s.visual.cost_estimate) || 0), 0);
   const kinds = Object.keys(TOOL_KINDS);
   const setVis = (s, patch) => safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ visual: { ...(s.visual || {}), ...patch } }));
-  return html`<${StageGate} p=${p} stage="storyboard"><div className="card"><div className="row between"><h2>סטוריבורד</h2><span className="faint">הערכת עלות ליצירה: ${usd(est)}</span></div>
+  return html`<${StageGate} p=${p} stage="storyboard"><div className="card"><div className="row between"><h2>סטוריבורד</h2><span className="faint">${p.storyboard_cost || ('הערכת עלות ליצירה: ' + usd(est))}</span></div>
     <div className="faint">לכל מקטע: מה רואים, באיזה כלי, ואיזו גרפיקה עולה מעליו. אפשר להחליף כלי לפני האישור.</div>
     ${!segs.some((s) => s.visual) ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מכין סטוריבורד.' : 'אין עדיין סטוריבורד.'}</div>` :
       segs.map((s) => html`<div key=${s.id} className="seg"><div className="head"><${Pill}>${s.index + 1}<//><span className="faint">${secs(s.duration)}</span>
           ${mine ? html`<select id=${'sb-' + s.id} style=${{ width: 'auto' }} value=${(s.visual || {}).tool || ''} onChange=${(e) => setVis(s, { tool: e.target.value, changed_by_you: true })}>${kinds.map((k) => html`<option key=${k} value=${k}>${TOOL_KINDS[k]}</option>`)}</select>` : html`<${Pill} tone="accent">${TOOL_KINDS[(s.visual || {}).tool] || (s.visual || {}).tool}<//>`}
-          ${(s.visual || {}).cost_estimate ? html`<span className="faint">${usd(s.visual.cost_estimate)}</span>` : null}</div>
+          ${(s.visual || {}).cost_estimate ? html`<span className="faint">${usd(s.visual.cost_estimate)}</span>` : (s.visual || {}).cost_note ? html`<span className="faint">${s.visual.cost_note}</span>` : null}</div>
         <div>${s.text}</div>
         <div className="muted">רואים: ${(s.visual || {}).description || '—'}</div>
+        ${(s.visual || {}).prompt ? html`<div className="faint" dir="ltr" style=${{ textAlign: 'left' }}>${s.visual.prompt}</div>` : null}
+        ${(s.visual || {}).broll_plan && s.visual.broll_plan.length ? html`<div className="faint">B-roll מעל: ${s.visual.broll_plan.map((b) => `משנייה ${b.at}, ${b.dur} שנ׳`).join(' | ')}</div>` : null}
         ${(s.visual || {}).graphics && s.visual.graphics.length ? html`<div className="faint">גרפיקה: ${s.visual.graphics.map((g) => g.template + (g.props && (g.props.bold || g.props.value || g.props.text || g.props.button) ? ' · ' + (g.props.bold || g.props.value || g.props.text || g.props.button) : '')).join(' | ')}</div>` : null}
         ${(s.visual || {}).rules ? html`<div className="faint">חוקים שהופעלו: ${s.visual.rules.join(', ')}</div>` : null}</div>`)}
     ${mine ? (rejecting ? html`<${RejectBox} stage="storyboard" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
@@ -834,7 +836,7 @@ function Storyboard({ p, segs }) {
         await decide(S, { production_id: p.id, stage: 'storyboard', item: 'storyboard', verdict: 'approved', attempt: (p.rounds && p.rounds.storyboard) || 1, recipe: { tools: segs.map((s) => (s.visual || {}).tool) } });
         const needsLook = segs.some((s) => /^avatar|^zoom/.test((s.visual || {}).tool || ''));
         await advance(S, p, needsLook ? 'looks' : 'generate', needsLook ? 'generate_looks' : 'generate_clips');
-      }}>אשר סטוריבורד (${usd(est)})</button><button onClick=${() => setRejecting(true)}>בקש שינוי</button></div>`) : null}
+      }}>אשר סטוריבורד</button><button onClick=${() => setRejecting(true)}>בקש שינוי</button></div>`) : null}
   </div><//>`;
 }
 
