@@ -73,6 +73,12 @@ th { color: var(--ink-2); font-size: 13px; }
 .progress .st.cur { border-top-color: var(--accent); color: var(--ink); font-weight: 440; cursor: pointer; }
 .progress .st.view { color: var(--ink); text-decoration: underline; }
 .progress .st:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.status-box { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.status-box .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-3); margin-top: 5px; flex: none; }
+.status-box.on .dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-bg); animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px transparent; } }
+.rail .status-box { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-brand) 25%, transparent); }
+.rail .status-box .faint { color: inherit; opacity: .75; }
 .rail .sec { font-size: 12px; opacity: .6; padding: 14px 12px 4px; }
 .now { border-inline-start: 4px solid var(--accent); }
 @media (max-width: 700px) { .progress { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 10px; } }
@@ -264,7 +270,7 @@ function RejectBox({ stage, onSend, onCancel, sendLabel }) {
 async function enqueue(S, kind, production_id, payload, segment_id) {
   const job = { kind, production_id: production_id || null, segment_id: segment_id || null, payload: payload || {}, status: 'pending', created_at: now() };
   await safe(S.db.collection('queue').add(job));
-  if (production_id) await safe(S.db.doc('productions/' + production_id).update({ turn: 'claude', updated_at: now() }));
+  if (production_id && !segment_id) await safe(S.db.doc('productions/' + production_id).update({ turn: 'claude', updated_at: now() }));
 }
 async function decide(S, rec) {
   await safe(S.db.collection('decisions').add({ at: now(), by: S.me || null, ...rec }));
@@ -332,7 +338,7 @@ function Studio({ db, caps, me }) {
         ${nav('stations', 'רינדור ותחנות', rq)}
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
-        <div className="foot">${pending ? `${pending} משימות בתור של Claude` : 'התור של Claude ריק'}<br/>${settings.check_note || ''}
+        <div className="foot"><${ClaudeStatus} /><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div>
           ${pending && settings.wake_trigger_id ? html`<${WakeButton} id=${settings.wake_trigger_id} />` : null}</div>
       </nav>
       <main><div className="wrap">${view}</div></main>
@@ -356,14 +362,34 @@ function WakeButton({ id }) {
   return html`<div><button className="sm" style=${{ marginTop: 8 }} onClick=${wake}>הער את Claude עכשיו</button> <span>${state}</span></div>`;
 }
 
+// ---------------- Claude status: is anyone working, on what, and for how long ----------------
+const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 300, convert: 180, transcribe_recording: 300, animate_image: 300 };
+const JOB_LABEL = { write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
+const fmtDur = (sec) => sec < 60 ? 'פחות מדקה' : sec < 3600 ? `כ־${Math.round(sec / 60)} דקות` : `כ־${Math.round(sec / 360) / 10} שעות`;
+function etaText(job) { return job ? fmtDur(ETA_SEC[job.kind] || 120) : ''; }
+function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
+function ClaudeStatus({ productionId, compact }) {
+  const S = useStudio(); const t = useNow(15000);
+  const jobs = S.queue.filter((q) => (q.status === 'pending' || q.status === 'working') && (!productionId || q.production_id === productionId));
+  const w = S.settings.worker || {};
+  const online = w.last_seen && (t - new Date(w.last_seen).getTime()) < 5 * 60000;
+  const working = jobs.filter((j) => j.status === 'working');
+  const total = jobs.reduce((a, j) => a + (ETA_SEC[j.kind] || 120), 0);
+  if (!jobs.length && compact) return null;
+  const line = working.length ? working.map((j) => `${JOB_LABEL[j.kind] || j.kind}${j.progress_label ? ' · ' + j.progress_label : ''}`).join(' | ') : '';
+  return html`<div className=${'status-box' + (online ? ' on' : '')}><span className="dot"></span>
+    <div>${online ? html`<b>Claude פעיל עכשיו</b>${line ? ' · ' + line : ''}` : html`<b>Claude לא פעיל כרגע</b>`}
+      <div className="faint">${jobs.length ? `${jobs.length} משימות בתור · זמן עבודה משוער ${fmtDur(total)}${online ? '' : '. העבודה תתחיל כש־Claude יופעל'}` : 'אין משימות בתור'}${w.last_seen ? ` · נראה לאחרונה ${fmtDate(w.last_seen)}` : ''}</div></div></div>`;
+}
+
 // ---------------- Inbox: everything waiting at one stage, across productions ----------------
 const INBOX = [['script', 'תסריטים'], ['voice', 'קול'], ['storyboard', 'סטוריבורד'], ['looks', 'תמונות ומראות'], ['generate', 'מקטעים'], ['timeline', 'צירי זמן'], ['outputs', 'פלטים']];
 function Inbox({ stage }) {
   const S = useStudio();
   const label = (INBOX.find((x) => x[0] === stage) || [])[1] || stage;
-  const list = S.productions.filter((p) => p.stage === stage && p.turn === 'you');
-  const working = S.productions.filter((p) => p.stage === stage && p.turn === 'claude');
-  return html`<div><h1>${label}</h1><div className="muted">${list.length ? `${list.length} הפקות מחכות לך בשלב הזה. עובדים אחת אחרי השנייה, בלי להיכנס לכל הפקה.` : 'אין כרגע מה לאשר בשלב הזה.'}${working.length ? ` ${working.length} נוספות אצל Claude.` : ''}</div></div>
+  const list = S.productions.filter((p) => p.stage === stage && p.turn !== 'done');
+  const working = [];
+  return html`<div><h1>${label}</h1><div className="muted">${list.length ? `${list.length} הפקות בשלב הזה. עובדים אחת אחרי השנייה, בלי להיכנס לכל הפקה.` : 'אין כרגע הפקות בשלב הזה.'}${working.length ? ` ${working.length} נוספות אצל Claude.` : ''}</div></div>
     ${list.map((p) => html`<${InboxItem} key=${p.id} p=${p} stage=${stage} />`)}`;
 }
 function InboxItem({ p, stage }) {
@@ -372,7 +398,7 @@ function InboxItem({ p, stage }) {
   const views = { script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, outputs: Outputs };
   const V = views[stage];
   const ag = (S.agendas.find((a) => a.id === p.agenda) || {}).label || p.agenda;
-  return html`<section className="card flat now"><div className="row between"><div className="row"><h2>${p.title}</h2><${Pill}>${ag}<//><${Pill}>${p.length_sec} שנ׳<//></div>
+  return html`<section className="card flat now"><div className="row between"><div className="row"><h2>${p.title}</h2><${TurnPill} p=${p} /><${Pill}>${ag}<//><${Pill}>${p.length_sec} שנ׳<//></div>
       <a href=${'#p-' + p.id}>להפקה המלאה</a></div>${p.note ? html`<div className="faint">${p.note}</div>` : null}
     ${V ? html`<${V} p=${p} segs=${segs.docs} segsLoaded=${segs.loaded} />` : null}</section>`;
 }
@@ -454,6 +480,7 @@ function Production({ id }) {
       ${confirmDel ? html`<button className="danger sm" onClick=${async () => { await safe(S.db.doc('productions/' + id).delete(), 'ההפקה נמחקה'); go('desk'); }}>כן, למחוק</button><button className="sm" onClick=${() => setConfirmDel(false)}>ביטול</button>` : html`<button className="ghost sm danger" onClick=${() => setConfirmDel(true)}>מחיקה</button>`}</div></div>
     <div className="row"><${Pill}>${ag.label || p.agenda}<//><${Pill}>${p.format}<//><${Pill}>${p.length_sec} שנ׳<//>${p.parent_id ? html`<a href=${'#p-' + p.parent_id}><${Pill}>נגזרת מהפקה קודמת<//></a>` : null}
       ${jobs.length ? html`<${Pill} tone="claude">${jobs.length} משימות פתוחות אצל Claude<//>` : null}${p.note ? html`<span className="faint">${p.note}</span>` : null}</div>
+    <${ClaudeStatus} productionId=${p.id} compact=${true} />
     <div className="progress" role="list">${STAGES.map((s, i) => { const reached = i <= STAGE_IDX[p.stage]; return html`<button key=${s.key} role="listitem" disabled=${!reached}
         className=${'st' + (i < STAGE_IDX[p.stage] ? ' done' : '') + (i === STAGE_IDX[p.stage] ? ' cur' : '') + (cur === s.key && i !== STAGE_IDX[p.stage] ? ' view' : '')}
         onClick=${() => reached && setTab(s.key)}>${i + 1}. ${s.label}</button>`; })}</div>
@@ -651,7 +678,8 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
     await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'text', verdict: 'rejected', reasons: ['ניסוח לא טבעי'], note: 'נבחר ניסוח חלופי: ' + txt, attempt: takes.length });
     await enqueue(S, 'voice_segment', p.id, { reason: 'new_text' }, s.id); setAlts(null);
   };
-  const statusPill = { voicing: html`<${Pill} tone="claude">Claude מקליט<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
+  const job = S.queue.find((q) => q.segment_id === s.id && (q.status === 'pending' || q.status === 'working'));
+  const statusPill = { voicing: job && job.status === 'working' ? html`<${Pill} tone="claude">Claude מקליט עכשיו${job.progress_label ? ' · ' + job.progress_label : ''}<//>` : html`<${Pill} tone="claude">ממתין ל־Claude · ${etaText(job)}<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
   return html`<div id=${'vs-' + s.id} className=${'seg' + (s.status === 'approved' ? ' approved' : '')} style=${active ? { outline: '3px solid var(--accent)' } : null}>
     <div className="head"><${Pill}>${s.index + 1}<//>${statusPill}${take && take.url ? html`<button className="ghost sm" onClick=${onPlayFrom}>${active ? 'מתנגן…' : 'נגן מכאן והלאה'}</button>` : null}${takes.length ? html`<span className="faint">ניסיון ${takes.length}${take && take.duration ? ' · ' + secs(take.duration) : ''}</span>` : null}</div>
     <${Words} text=${s.text} flags=${flags} S=${S} onWord=${canAct ? (tk, i) => setSel({ token: tk, i }) : null} />

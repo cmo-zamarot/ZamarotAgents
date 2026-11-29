@@ -7,7 +7,9 @@ Republish with the Artifact tool from `video-studio/index.html` with `url` set t
 The user (Hebrew speaker) works only in the app. You work behind it: read the queue, do the job, write results back, hand the turn back. Reply to the user in Hebrew.
 
 ## Each check (scheduled or "wake")
-1. `ArtifactData query` on `queue` where `status == "pending"`, oldest first.
+1. Write `settings/main.worker.last_seen` (now) — the app shows "Claude פעיל" from it. Then `ArtifactData query` on `queue` where `status == "pending"`, oldest first.
+   While a job runs keep `progress_label` on it short and current (e.g. "מקליט מקטע 3 מתוך 8"), and refresh `worker.last_seen` at least every few minutes.
+   Segment-level jobs never change the production's `turn`; only whole-production jobs do.
 2. For each job: `update` it to `status: "working", started_at`. Do the job (below). Then `status: "done"` (or `"failed"` with `error`), `finished_at`, short Hebrew `result_note`.
 3. After the job, set the production `turn: "you"` (unless more jobs for it remain), `updated_at`, and `note` (one Hebrew line on what is waiting).
 4. Log every paid call in `ledger`: `{provider, action, production_id, units:{chars|seconds|credits|images}, cost_usd, estimated:true|false, at}`. ElevenLabs cost = chars/1000 × `settings/main.el_price_per_1k`. Add the cost to `productions/<id>.cost_usd`.
