@@ -498,7 +498,8 @@ function Brief({ p }) {
       <label className="lbl">עובדות<input id="b-facts" disabled=${!editable} value=${f.facts || ''} onChange=${set('facts')} /></label></div>
     <label className="lbl">הערות<textarea id="b-notes" disabled=${!editable} value=${f.notes || ''} onChange=${set('notes')}></textarea></label>
     ${editable ? html`<div className="row"><button onClick=${save}>שמור</button>
-      <button className="go" onClick=${async () => { await save(); await decide(S, { production_id: p.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); await advance(S, p, 'script', (f.voice_source || p.voice_source) === 'recording' ? 'transcribe_recording' : 'write_script'); }}>${(f.voice_source || p.voice_source) === 'recording' ? 'אשר: לתמלל ולחתוך את ההקלטה' : 'אשר ושלח לכתיבת תסריט'}</button></div>` : html`<div className="faint">הבריף נעול אחרי האישור. שינוי מהותי? צור גרסה נגזרת משלב "פלטים והמרה".</div>`}</div>`;
+      ${(f.voice_source || p.voice_source) === 'recording' && !p.recording ? html`<span className="faint">קודם מעלים את ההקלטה. בלעדיה אין ממה לבנות את התסריט.</span>` : null}
+      <button className="go" disabled=${(f.voice_source || p.voice_source) === 'recording' && !p.recording} onClick=${async () => { await save(); await decide(S, { production_id: p.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); await advance(S, p, 'script', (f.voice_source || p.voice_source) === 'recording' ? 'transcribe_recording' : 'write_script'); }}>${(f.voice_source || p.voice_source) === 'recording' ? 'אשר את הבריף ושלח ל־Claude לתמלול' : 'אשר ושלח לכתיבת תסריט'}</button></div>` : html`<div className="faint">הבריף נעול אחרי האישור. שינוי מהותי? צור גרסה נגזרת משלב "פלטים והמרה".</div>`}</div>`;
 }
 
 function RecordingUpload({ p }) {
