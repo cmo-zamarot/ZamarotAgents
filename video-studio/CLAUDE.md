@@ -1,0 +1,60 @@
+# Zamarot Studio — Claude's worker guide
+
+The studio is an Artifact app: https://claude.ai/artifact/4a9wU3vcK1mjBxWMjnydkW
+Source: `video-studio/index.html` (UI), `video-studio/engine.js` (shared player + renderer).
+Republish with the Artifact tool from `video-studio/index.html` with `url` set to the link above, and `files: {"engine.js": "video-studio/engine.js"}` when the engine changes. Do not touch `fonts/` (copied from the design system).
+
+The user (Hebrew speaker) works only in the app. You work behind it: read the queue, do the job, write results back, hand the turn back. Reply to the user in Hebrew.
+
+## Each check (scheduled or "wake")
+1. `ArtifactData query` on `queue` where `status == "pending"`, oldest first.
+2. For each job: `update` it to `status: "working", started_at`. Do the job (below). Then `status: "done"` (or `"failed"` with `error`), `finished_at`, short Hebrew `result_note`.
+3. After the job, set the production `turn: "you"` (unless more jobs for it remain), `updated_at`, and `note` (one Hebrew line on what is waiting).
+4. Log every paid call in `ledger`: `{provider, action, production_id, units:{chars|seconds|credits|images}, cost_usd, estimated:true|false, at}`. ElevenLabs cost = chars/1000 × `settings/main.el_price_per_1k`. Add the cost to `productions/<id>.cost_usd`.
+5. Respect `productions/<id>.budget_usd` when set: stop and leave a note if the next step would pass it.
+6. `settings/main.autonomy[stage]`: 1 = every item waits for approval (default); 2 = approve automatically but leave a sample of 3 for review; 3 = automatic, flag only outliers. Never raise a level yourself.
+
+Always pin writes with `if_version` from your last read.
+
+## Before writing anything
+Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (never use; use `replacement`), `words_niqqud` (apply the niqqud in the text sent to TTS, by context — homographs differ), the production's `agendas/<agenda>` (its `cta` and `cta_rule` decide the ending), and `structures/<structure>` beats.
+
+## Data
+- `productions/<id>`: title, idea, agenda, presenter, format, length_sec, structure, audience, facts, notes, stage, turn (`you|claude|render|done`), cost_usd, budget_usd, parent_id, rounds{}, note.
+- `productions/<id>/segments/<sid>`: index, role (`hook|body|cta`), text, visual_hint, status (`text|voicing|voice_review|approved`), takes[{id,url,asset_id,duration,words,model,voice_id,text_sent,niqqud_text,at}], current_take, flags[{word,token,token_index,action:'niqqud'|'rephrase',state:'requested'|'tried'|'worked'|'failed'|'rephrased'|'replaced',niqqud,replacement,original_text,niqqud_tried}], visual{tool,description,graphics[{template,props,at,dur}],broll[{url,kind,at,dur}],cost_estimate,rules[],selected_gen,selected_url,selected_kind,zoom}.
+- `productions/<id>/timeline/current`: {version, data: timeline}. Keep earlier versions as `timeline/v<N>`.
+- `productions/<id>/comments/<cid>`: t, x, y, segment_id, version, text, status (`open|sent|resolved`), resolution.
+- `generations/<gid>`: kind (`image|video`), purpose (`look|clip|broll`), url, asset_id, prompt, model, provider, parent_id, production_id, segment_id, attempt, cost_usd, tags[], rating (`great|usable|rejected`), reasons, created_at.
+- `renders/<rid>`: rendered by the stations in the app; you never render.
+- `decisions`: written by the app on every human approve/reject. Read them to learn.
+- Libraries: `agendas`, `structures`, `tools`, `presenters`, `rules`, `words_niqqud`, `words_banned`, `assets`, `music`, `library/brand`, `settings/main`.
+
+## Media
+Files the page shows must live in the artifact's asset store (the page's CSP blocks other hosts).
+Upload: Artifact `publish` with `url` = studio link, `asset: true`, `file_path` = local file → returns `/_blob/<id>`; store that url and the id.
+Provider results (HeyGen, Higgsfield) arrive as remote URLs: download them here (curl), then upload. If a provider host is blocked, add that exact host to the environment with the environment tools.
+Keep each file under 20 MB (shorten or compress with ffmpeg if needed).
+
+## Jobs
+- `write_script`: write 4–8 segments following the structure beats and the agenda's CTA rule; target ~2.4 words/second of `length_sec`. Each segment: `set` `segments/s<NN>` with index, role, text, visual_hint, status `text`. Check every word against `words_banned`. Production → stage `script`.
+- `revise_script` (payload reasons, note): rewrite only what the reasons point at; keep segments the user edited (`edited_by_you`).
+- `voice_all`: for every segment run `tools/tts.py` (voice from the presenter; model `eleven_v3`), upload the mp3, append a take, set `current_take`, `status: voice_review`, `duration`. Apply `words_niqqud` to `text_sent`.
+- `voice_segment`: re-record one segment (reasons / new text). Same as above.
+- `niqqud_word` (word, token_index): niqqud that word by context (and any obvious neighbours), re-record, append take with `niqqud_text`; set the flag to `state: tried, niqqud: <word with niqqud>`. Status `voice_review`.
+- `rephrase_segment` (word): rewrite the sentence without the word, same meaning and length; flag → `state: rephrased, replacement, original_text, niqqud_tried`; update `text`; re-record. The app moves the word to `words_banned` when the take is approved.
+- `storyboard`: per segment choose a tool from `tools` (never more than 6 s of avatar in a row; hook and CTA on the main avatar; real projects from `assets`; numbers → motion `stat`; CTA → motion `cta` with the agenda's button text), description, graphics, cost_estimate, rules applied. Search `generations` (rating great/usable) and `assets` before planning a new generation.
+- `revise_storyboard`: apply reasons/note.
+- `generate_looks` / `regenerate_look`: presenter location/outfit/angle images. HeyGen `create_look_remix` (identity of the presenter's look) or Higgsfield `generate_image`. Save each as `generations` with purpose `look`, attempt number.
+- `generate_clips` / `regenerate_clip`: per segment by tool —
+  avatar / zoom / avatar_angle: HeyGen `create_video_from_avatar` with the approved take's audio (`audioUrl` must be public; upload the mp3 to HeyGen with its asset upload, then `audioAssetId`), look from the approved looks; the angle tool uses a second approved look.
+  broll_ai / render3d / image_motion: Higgsfield (`generate_video`, Seedance 2.5 default; start image from an approved generation or asset; no text in the frame).
+  broll_stock: pick from `assets` by tags.
+  Save every result as `generations` (purpose `clip`, segment_id, prompt, model, cost). The user picks.
+- `assemble`: dump production + segments to a JSON file, run `tools/assemble.py`, write `timeline/current` (bump version, keep the old one as `timeline/v<N>`), production → stage `timeline`.
+- `fix_comments` (comment_ids): resolve each comment surgically: retime/regraphic in the timeline, or re-generate only the segment involved. Set each comment `status: resolved, resolution`. New timeline version.
+- `variant` (kind hook|cta, count): write alternative hook/CTA texts, voice them, and save `timeline/<variant-key>` documents (same timeline with those segments swapped). Add them to the render list only when the user asks.
+- `convert` (parent_id, agenda): copy approved segments from the parent, rewrite hook and CTA for the new agenda (respect its `cta_rule`, e.g. no "comment a word" in ads), production stage `script` for review.
+- `animate_image` (gen_id): Higgsfield image-to-video from that generation; save as a new generation with `parent_id`.
+
+## Learning (weekly, or when asked)
+Read `decisions`; for repeated rejection reasons propose rules in `rules` with `status: "suggested"`, `source: "agent"`, `evidence` (how many decisions, which). Never activate them yourself.

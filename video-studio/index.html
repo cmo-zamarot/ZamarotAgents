@@ -1,0 +1,1157 @@
+<title>סטודיו צמרות</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<style>
+/* Layout: right-side nav rail + working canvas; brand navy/bone from the Zamarot design system */
+@font-face { font-family: "Fb Monopoly"; src: url("fonts/FbMonopolyVF.woff") format("woff"); font-weight: 70 440; font-display: swap; }
+:root {
+  --bg: #f0eedf; --surface: #ffffff; --surface-2: #f7f5ea; --ink: #222944; --ink-2: #5a6180; --ink-3: #8a90a8;
+  --line: #d9d4c2; --brand: #222944; --on-brand: #ffffff; --accent: #e3a33b; --accent-ink: #1c1c1a;
+  --ok: #2e6b4f; --ok-bg: #dcebe2; --warn: #8a5a00; --warn-bg: #f6e7c8; --bad: #a3332b; --bad-bg: #f5dcd9; --info: #2f5b8a; --info-bg: #dde7f2;
+  --font: "Fb Monopoly", "Heebo", "Arial Hebrew", Arial, sans-serif;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 20px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161b2e; --surface: #1f2540; --surface-2: #1a2036; --ink: #f2f4f7; --ink-2: #a9afc3; --ink-3: #7d849c;
+  --line: #343c5c; --brand: #f0eedf; --on-brand: #161b2e; --accent: #e3a33b; --accent-ink: #1c1c1a;
+  --ok: #7fc4a0; --ok-bg: #1f3a30; --warn: #e2b25c; --warn-bg: #3a3020; --bad: #f08a80; --bad-bg: #42211f; --info: #8fb6e0; --info-bg: #1f3048; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #161b2e; --surface: #1f2540; --surface-2: #1a2036; --ink: #f2f4f7; --ink-2: #a9afc3; --ink-3: #7d849c;
+  --line: #343c5c; --brand: #f0eedf; --on-brand: #161b2e; --accent: #e3a33b; --accent-ink: #1c1c1a;
+  --ok: #7fc4a0; --ok-bg: #1f3a30; --warn: #e2b25c; --warn-bg: #3a3020; --bad: #f08a80; --bad-bg: #42211f; --info: #8fb6e0; --info-bg: #1f3048; color-scheme: dark; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-weight: 200; font-size: 15px; line-height: 1.5; direction: rtl; }
+b, strong, h1, h2, h3, h4, button, label.lbl, .pill, th { font-weight: 440; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: 26px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
+.app { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100%; }
+.rail { background: var(--brand); color: var(--on-brand); padding-block: 20px; padding-inline: 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: env(safe-area-inset-top, 0px); height: 100vh; }
+.rail .mark { font-size: 22px; font-weight: 440; padding: 4px 8px 16px; }
+.rail .mark span { font-weight: 70; }
+.rail a { color: inherit; text-decoration: none; padding: 9px 12px; border-radius: var(--r-sm); display: flex; justify-content: space-between; align-items: center; opacity: .82; }
+.rail a:hover { opacity: 1; background: color-mix(in srgb, var(--on-brand) 10%, transparent); }
+.rail a.on { opacity: 1; background: color-mix(in srgb, var(--on-brand) 16%, transparent); font-weight: 440; }
+.rail .count { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 440; }
+.rail .foot { margin-top: auto; font-size: 12px; opacity: .7; padding: 8px; }
+main { padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); min-width: 0; }
+.wrap { max-width: 1180px; margin-inline: auto; display: grid; gap: 20px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.card.flat { background: var(--surface-2); }
+.card > button { justify-self: start; }
+.muted { color: var(--ink-2); } .faint { color: var(--ink-3); font-size: 13px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); white-space: nowrap; }
+.pill.you { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.pill.claude { background: var(--info-bg); color: var(--info); border-color: transparent; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.pill.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+.pill.accent { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+button, .btn { font-family: inherit; font-size: 14px; border-radius: 999px; padding: 8px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; line-height: 1.2; }
+button:hover { border-color: var(--ink-2); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button.primary { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+button.go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.danger { color: var(--bad); }
+button.ghost { border-color: transparent; background: transparent; }
+button.sm { padding: 5px 11px; font-size: 13px; }
+button:disabled { opacity: .45; cursor: default; }
+input, select, textarea { font-family: inherit; font-size: 14px; font-weight: 200; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; width: 100%; box-sizing: border-box; }
+textarea { min-height: 70px; resize: vertical; line-height: 1.6; }
+label.lbl { font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--ink-2); font-size: 13px; }
+.tbl { overflow-x: auto; }
+.num { font-variant-numeric: tabular-nums; }
+.stepper { display: flex; gap: 4px; flex-wrap: wrap; }
+.stepper button { border-radius: var(--r-sm); font-size: 13px; padding: 6px 10px; }
+.stepper button.cur { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.stepper button.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.seg { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 8px; background: var(--surface); }
+.seg.approved { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.seg .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.words { font-size: 18px; line-height: 2; }
+.w { border-radius: 4px; padding: 1px 2px; cursor: pointer; }
+.w:hover { background: var(--surface-2); outline: 1px solid var(--line); }
+.w.banned { background: var(--bad-bg); color: var(--bad); }
+.w.nq { background: var(--warn-bg); }
+.w.flag { outline: 2px solid var(--accent); }
+.pop { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 12px; display: grid; gap: 10px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; background: var(--surface); }
+.chip.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.empty { border: 1px dashed var(--line); border-radius: var(--r-md); padding: 20px; color: var(--ink-2); text-align: center; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; }
+.kpi .v { font-size: 28px; font-weight: 440; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 13px; color: var(--ink-2); }
+.prod { display: grid; gap: 6px; text-decoration: none; color: inherit; }
+.prod:hover { border-color: var(--ink-2); }
+.bar { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.thumb { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); display: grid; }
+.thumb img, .thumb video { width: 100%; aspect-ratio: 9/16; object-fit: cover; display: block; background: #000; }
+.thumb .meta { padding: 6px 8px; font-size: 12px; display: grid; gap: 4px; }
+.thumb.sel { outline: 3px solid var(--accent); }
+.player { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.stage-wrap { position: relative; background: #000; border-radius: var(--r-md); overflow: hidden; }
+.stage-wrap canvas { width: 100%; display: block; }
+.pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 440; display: grid; place-items: center; border: 2px solid #fff; }
+.tracks { display: grid; gap: 4px; position: relative; user-select: none; }
+.track { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
+.lane { position: relative; height: 24px; background: var(--surface-2); border-radius: 6px; overflow: hidden; cursor: pointer; direction: ltr; }
+.lane i { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; font-style: normal; font-size: 11px; color: #fff; padding: 2px 4px; overflow: hidden; white-space: nowrap; direction: rtl; }
+.lane .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bad); }
+.lane .cm { position: absolute; top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); }
+.toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: max(20px, env(safe-area-inset-left, 0px)); background: var(--brand); color: var(--on-brand); padding: 10px 16px; border-radius: var(--r-md); z-index: 50; max-width: 420px; }
+.toast.err { background: var(--bad); color: #fff; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.tabs button { border-radius: var(--r-sm); }
+.tabs button.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.swatch { width: 100%; aspect-ratio: 3/2; border-radius: var(--r-sm); border: 1px solid var(--line); }
+.log { display: grid; gap: 6px; font-size: 13px; }
+.log > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding-inline: max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+  .rail .mark { width: 100%; padding-bottom: 4px; } .rail .foot { display: none; }
+  .player { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+'use strict';
+const { useState, useEffect, useMemo, useRef, useCallback, createContext, useContext } = React;
+const html = htm.bind(React.createElement);
+
+// ---------------- constants ----------------
+const STAGES = [
+  { key: 'brief', label: 'בריף ואג׳נדה', who: 'you' },
+  { key: 'script', label: 'תסריט' },
+  { key: 'voice', label: 'קול' },
+  { key: 'storyboard', label: 'סטוריבורד' },
+  { key: 'looks', label: 'תמונות ומראות' },
+  { key: 'generate', label: 'יצירת מקטעים' },
+  { key: 'timeline', label: 'ציר זמן' },
+  { key: 'render', label: 'רינדור' },
+  { key: 'outputs', label: 'פלטים והמרה' },
+  { key: 'publish', label: 'פרסום וביצועים' },
+];
+const STAGE_IDX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
+const FORMATS = { '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080], '16:9': [1920, 1080] };
+const REASONS = {
+  script: ['לא מתאים למסר', 'הוק חלש', 'ארוך מדי', 'סגיר לא מתאים לאג׳נדה', 'לא בשפת המותג', 'עובדה לא נכונה', 'ניסוח לא טבעי'],
+  voice: ['הגייה', 'הטעמה', 'קצב', 'אינטונציה', 'רגש לא מתאים', 'איכות שמע'],
+  storyboard: ['כלי לא מתאים', 'לא מספיק גיוון', 'יקר מדי', 'לא מתאים למסר', 'חסר המחשה'],
+  looks: ['פנים לא טבעיות', 'לא דומה למציג', 'לוקיישן לא מתאים', 'לבוש לא מתאים', 'איכות'],
+  generate: ['פנים לא טבעיות', 'תנועה לא טבעית', 'לא מתאים לטקסט', 'לא בשפת המותג', 'איכות', 'נראה מיוצר מדי', 'טקסט בתוך התמונה'],
+  timeline: ['קצב', 'מעבר לא חלק', 'גרפיקה', 'כתוביות', 'מוזיקה', 'סדר'],
+};
+const TRACK_COLORS = { main: '#222944', broll: '#5e7a55', graphics: '#e3a33b', captions: '#2f5b8a', audio: '#8a5a00' };
+const TOOL_KINDS = { avatar: 'אווטאר', avatar_angle: 'אווטאר · זווית שנייה', zoom: 'אווטאר עם זום', motion: 'מושן גרפיקס', broll_ai: 'B-roll ממודל', broll_stock: 'B-roll מהנכסים', render3d: 'הדמיה מתוכניות', image_motion: 'תמונה בתנועה' };
+const now = () => new Date().toISOString();
+const fmtDate = (s) => { if (!s) return ''; const d = new Date(s); return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); };
+const usd = (n) => '$' + (Number(n) || 0).toFixed(2);
+const secs = (n) => (Number(n) || 0).toFixed(1) + ' שנ׳';
+const stripNq = (s) => String(s || '').replace(/[֑-ׇ]/g, '').replace(/[^א-תa-zA-Z0-9"׳״'-]/g, '');
+const PREFIXES = ['ו', 'ה', 'ב', 'ל', 'מ', 'ש', 'כ', 'וה', 'וב', 'ול', 'ומ', 'וש', 'שה', 'מה', 'בה', 'לה', 'כש'];
+function matchWord(token, bankWord) {
+  const t = stripNq(token), w = stripNq(bankWord);
+  if (!t || !w) return false;
+  if (t === w) return true;
+  return PREFIXES.some((p) => t === p + w);
+}
+
+// ---------------- data layer ----------------
+const Ctx = createContext(null);
+function useStudio() { return useContext(Ctx); }
+
+function useCol(db, path, order, limit) {
+  const [st, setSt] = useState({ docs: [], loaded: false, error: null, slow: false });
+  useEffect(() => {
+    if (!db || !path) return;
+    let q = db.collection(path);
+    if (order) q = q.orderBy(order[0], order[1] || 'asc');
+    if (limit) q = q.limit(limit);
+    const timer = setTimeout(() => setSt((s) => ({ ...s, slow: true })), 10000);
+    const un = q.onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      setSt({ docs: snap.docs.map((d) => ({ id: d.id, ...d.data() })), loaded: true, error: null, slow: false });
+    }, (e) => { clearTimeout(timer); setSt((s) => ({ ...s, loaded: true, error: e.code })); });
+    return () => { clearTimeout(timer); un(); };
+  }, [db, path, order && order[0], order && order[1], limit]);
+  return st;
+}
+function useDoc(db, path) {
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    if (!db || !path) return;
+    return db.doc(path).onSnapshot((s) => setD(s.exists ? { id: s.id, ...s.data() } : null), () => {});
+  }, [db, path]);
+  return d;
+}
+
+let toastTimer;
+function toast(msg, err) {
+  const el = document.getElementById('toast') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'toast' });
+  el.className = 'toast' + (err ? ' err' : ''); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, err ? 6000 : 2600);
+}
+async function safe(p, okMsg) {
+  try { const r = await p; if (okMsg) toast(okMsg); return r; }
+  catch (e) {
+    const code = e && e.code;
+    toast(code === 'quota_exceeded' ? 'המאגר מלא. צריך למחוק פריטים ישנים.' : code === 'invalid_argument' ? 'אין הרשאת כתיבה או שהנתון לא תקין.' : 'הפעולה לא נשמרה. נסה שוב.', true);
+    throw e;
+  }
+}
+
+// ---------------- shared helpers ----------------
+function useHash() {
+  const [h, setH] = useState(location.hash.slice(1) || 'desk');
+  useEffect(() => { const f = () => setH(location.hash.slice(1) || 'desk'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  return h;
+}
+const go = (h) => { location.hash = h; };
+
+function Pill({ tone, children }) { return html`<span className=${'pill ' + (tone || '')}>${children}</span>`; }
+function TurnPill({ p }) {
+  if (p.turn === 'you') return html`<${Pill} tone="you">מחכה לך<//>`;
+  if (p.turn === 'claude') return html`<${Pill} tone="claude">Claude עובד<//>`;
+  if (p.turn === 'render') return html`<${Pill} tone="claude">בתור רינדור<//>`;
+  if (p.turn === 'done') return html`<${Pill} tone="ok">הושלם<//>`;
+  return html`<${Pill}>${p.turn || 'טיוטה'}<//>`;
+}
+function Chips({ options, value, onChange }) {
+  return html`<div className="chips">${options.map((o) => html`<span key=${o} role="button" tabIndex="0" className=${'chip' + (value.includes(o) ? ' on' : '')}
+    onClick=${() => onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o])}
+    onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o]); } }}>${o}</span>`)}</div>`;
+}
+function RejectBox({ stage, onSend, onCancel, sendLabel }) {
+  const [reasons, setReasons] = useState([]); const [note, setNote] = useState('');
+  return html`<div className="pop">
+    <div className="faint">למה? הסיבה נשמרת ביומן ההחלטות ומשמשת ללמידה.</div>
+    <${Chips} options=${REASONS[stage] || []} value=${reasons} onChange=${setReasons} />
+    <textarea placeholder="מה לשנות? (לא חובה)" value=${note} onChange=${(e) => setNote(e.target.value)}></textarea>
+    <div className="row"><button className="primary sm" disabled=${!reasons.length && !note.trim()} onClick=${() => onSend(reasons, note.trim())}>${sendLabel || 'שלח לתיקון'}</button>
+    <button className="ghost sm" onClick=${onCancel}>ביטול</button></div></div>`;
+}
+
+// enqueue a job for Claude and hand the turn to Claude
+async function enqueue(S, kind, production_id, payload, segment_id) {
+  const job = { kind, production_id: production_id || null, segment_id: segment_id || null, payload: payload || {}, status: 'pending', created_at: now() };
+  await safe(S.db.collection('queue').add(job));
+  if (production_id) await safe(S.db.doc('productions/' + production_id).update({ turn: 'claude', updated_at: now() }));
+}
+async function decide(S, rec) {
+  await safe(S.db.collection('decisions').add({ at: now(), by: S.me || null, ...rec }));
+}
+
+// ---------------- App ----------------
+function App() {
+  const [db, setDb] = useState(undefined);
+  const [caps, setCaps] = useState({});
+  const [me, setMe] = useState(null);
+  useEffect(() => {
+    (async () => {
+      const c = window.claude && window.claude.use ? window.claude : null;
+      if (!c) { setDb(null); return; }
+      const [d, user, assets, sample, desktop, downloads] = await Promise.all(['db', 'user', 'assets', 'sample', 'desktop', 'downloads'].map((n) => c.use(n).catch(() => null)));
+      setCaps({ user, assets, sample, desktop, downloads });
+      setDb(d);
+      if (user) { try { setMe(await user.id()); } catch (e) { /* anonymous */ } }
+    })();
+  }, []);
+  if (db === undefined) return html`<div className="wrap" style=${{ padding: 40 }}><div className="empty">טוען את הסטודיו…</div></div>`;
+  if (db === null) return html`<div className="wrap" style=${{ padding: 40 }}><div className="empty">הסטודיו צריך לרוץ בתוך Claude עם מסד הנתונים שלו. פתח את הארטיפקט מתוך Claude או מאפליקציית Claude למחשב.</div></div>`;
+  return html`<${Studio} db=${db} caps=${caps} me=${me} />`;
+}
+
+function Studio({ db, caps, me }) {
+  const productions = useCol(db, 'productions', ['updated_at', 'desc'], 300);
+  const queue = useCol(db, 'queue', ['created_at', 'desc'], 200);
+  const agendas = useCol(db, 'agendas', ['order', 'asc']);
+  const presenters = useCol(db, 'presenters');
+  const structures = useCol(db, 'structures');
+  const tools = useCol(db, 'tools');
+  const nq = useCol(db, 'words_niqqud', ['word', 'asc'], 1000);
+  const banned = useCol(db, 'words_banned', ['word', 'asc'], 1000);
+  const rules = useCol(db, 'rules', ['created_at', 'asc'], 500);
+  const renders = useCol(db, 'renders', ['created_at', 'desc'], 300);
+  const stations = useCol(db, 'stations');
+  const settings = useDoc(db, 'settings/main') || {};
+  const brand = useDoc(db, 'library/brand');
+  const S = { db, caps, me, productions: productions.docs, queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
+  const hash = useHash();
+  const waiting = S.productions.filter((p) => p.turn === 'you').length;
+  const pending = S.queue.filter((q) => q.status === 'pending' || q.status === 'working').length;
+  const rq = S.renders.filter((r) => r.status === 'queued' || r.status === 'rendering').length;
+  let view;
+  if (hash.startsWith('p-')) view = html`<${Production} id=${hash.slice(2)} />`;
+  else if (hash === 'libs') view = html`<${Libraries} />`;
+  else if (hash === 'gens') view = html`<${Generations} />`;
+  else if (hash === 'learn') view = html`<${Learning} />`;
+  else if (hash === 'costs') view = html`<${Costs} />`;
+  else if (hash === 'stations') view = html`<${Stations} />`;
+  else view = html`<${Desk} />`;
+  const nav = (h, label, count) => html`<a href=${'#' + h} className=${hash === h || (h === 'desk' && hash.startsWith('p-')) ? 'on' : ''}><span>${label}</span>${count ? html`<span className="count">${count}</span>` : null}</a>`;
+  return html`<${Ctx.Provider} value=${S}>
+    <div className="app">
+      <nav className="rail" aria-label="ניווט">
+        <div className="mark"><span>סטודיו</span> צמרות</div>
+        ${nav('desk', 'שולחן עבודה', waiting)}
+        ${nav('libs', 'ספריות')}
+        ${nav('gens', 'ספריית יצירות')}
+        ${nav('stations', 'רינדור ותחנות', rq)}
+        ${nav('learn', 'למידה')}
+        ${nav('costs', 'עלויות')}
+        <div className="foot">${pending ? `${pending} משימות בתור של Claude` : 'התור של Claude ריק'}<br/>${settings.check_note || ''}
+          ${pending && settings.wake_trigger_id ? html`<${WakeButton} id=${settings.wake_trigger_id} />` : null}</div>
+      </nav>
+      <main><div className="wrap">${view}</div></main>
+    </div>
+    <${RenderWorker} />
+  <//>`;
+}
+
+// wake Claude now: fires the scheduled check through the viewer's Claude Code Remote connector, when available
+function WakeButton({ id }) {
+  const [state, setState] = useState('');
+  const wake = async () => {
+    setState('…');
+    try {
+      const mcp = await window.claude.use('mcp');
+      if (!mcp) throw new Error('none');
+      await mcp.callTool('Claude Code Remote', 'fire_trigger', { trigger_id: id, text: 'הופעל מכפתור "הער את Claude" בסטודיו' });
+      setState('Claude הופעל');
+    } catch (e) { setState('לא זמין כאן'); }
+  };
+  return html`<div><button className="sm" style=${{ marginTop: 8 }} onClick=${wake}>הער את Claude עכשיו</button> <span>${state}</span></div>`;
+}
+
+// ---------------- Desk ----------------
+function Desk() {
+  const S = useStudio();
+  const [creating, setCreating] = useState(false);
+  const groups = [
+    ['you', 'מחכה לך'], ['claude', 'אצל Claude'], ['render', 'ברינדור'], ['done', 'הושלמו'],
+  ];
+  const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
+  return html`<div className="row between"><div><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
+      <button className="go" onClick=${() => setCreating(true)}>הפקה חדשה</button></div>
+    ${creating ? html`<${NewProduction} onClose=${() => setCreating(false)} />` : null}
+    ${!S.loaded ? html`<div className="empty">${S.slow ? 'הנתונים לא נטענים כרגע. בדוק חיבור.' : 'טוען הפקות…'}</div>` :
+      !S.productions.length ? html`<div className="empty">אין עדיין הפקות. "הפקה חדשה" מתחילה בבריף: נושא, אג׳נדה, מציג ופורמט. Claude כותב את התסריט וחוזר אליך לאישור.</div>` :
+      groups.map(([k, label]) => {
+        const list = S.productions.filter((p) => (p.turn || 'you') === k);
+        if (!list.length) return null;
+        return html`<section key=${k} className="card flat"><h2>${label} <span className="faint">${list.length}</span></h2>
+          <div className="grid3">${list.map((p) => html`<a key=${p.id} href=${'#p-' + p.id} className="card prod">
+            <div className="row between"><b>${p.title || 'ללא שם'}</b><${TurnPill} p=${p} /></div>
+            <div className="row"><${Pill}>${ag(p.agenda)}<//><${Pill}>${p.format}<//>${p.parent_id ? html`<${Pill}>נגזרת<//>` : null}</div>
+            <div className="faint">שלב: ${(STAGES[STAGE_IDX[p.stage]] || {}).label || p.stage} · ${usd(p.cost_usd)} · ${fmtDate(p.updated_at)}</div>
+            ${p.note ? html`<div className="faint">${p.note}</div>` : null}
+          </a>`)}</div></section>`;
+      })}`;
+}
+
+function NewProduction({ onClose, parent }) {
+  const S = useStudio();
+  const [f, setF] = useState(() => ({ title: '', idea: '', agenda: (S.agendas[0] || {}).id || '', presenter: (S.presenters[0] || {}).id || '', format: '9:16', length_sec: 35, structure: (S.structures[0] || {}).id || '', audience: '', facts: '', notes: '' }));
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const agenda = S.agendas.find((a) => a.id === f.agenda);
+  const create = async (send) => {
+    const doc = { ...f, length_sec: Number(f.length_sec) || 35, stage: send ? 'script' : 'brief', turn: send ? 'claude' : 'you', cost_usd: 0, created_at: now(), updated_at: now(), created_by: S.me || null };
+    const ref = await safe(S.db.collection('productions').add(doc));
+    if (send) { await enqueue(S, 'write_script', ref.id, {}); await decide(S, { production_id: ref.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); }
+    onClose(); go('p-' + ref.id);
+  };
+  return html`<div className="card"><div className="row between"><h2>הפקה חדשה</h2><button className="ghost" onClick=${onClose}>סגור</button></div>
+    <div className="field-row">
+      <label className="lbl">כותרת<input id="np-title" value=${f.title} onChange=${set('title')} placeholder="למשל: איך לקנות דירה בשלב הקרקע" /></label>
+      <label className="lbl">אג׳נדה<select id="np-agenda" value=${f.agenda} onChange=${set('agenda')}>${S.agendas.map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select></label>
+      <label className="lbl">מציג<select id="np-presenter" value=${f.presenter} onChange=${set('presenter')}><option value="">בלי מציג (קריינות)</option>${S.presenters.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
+      <label className="lbl">פורמט ראשי<select id="np-format" value=${f.format} onChange=${set('format')}>${Object.keys(FORMATS).map((k) => html`<option key=${k}>${k}</option>`)}</select></label>
+      <label className="lbl">אורך (שניות)<input id="np-len" type="number" min="10" max="120" value=${f.length_sec} onChange=${set('length_sec')} /></label>
+      <label className="lbl">מבנה<select id="np-structure" value=${f.structure} onChange=${set('structure')}>${S.structures.map((s) => html`<option key=${s.id} value=${s.id}>${s.name}</option>`)}</select></label>
+    </div>
+    ${agenda ? html`<div className="faint">סגיר: ${agenda.cta}. ${agenda.cta_rule || ''}</div>` : null}
+    <label className="lbl">הרעיון והמסר<textarea id="np-idea" value=${f.idea} onChange=${set('idea')} placeholder="מה רוצים שהצופה יבין ויעשה"></textarea></label>
+    <div className="field-row">
+      <label className="lbl">קהל<input id="np-aud" value=${f.audience} onChange=${set('audience')} placeholder="למשל: משקיעים ראשונים, 35–55" /></label>
+      <label className="lbl">עובדות שחייבות להופיע<input id="np-facts" value=${f.facts} onChange=${set('facts')} placeholder="מחיר, מיקום, תאריך…" /></label>
+    </div>
+    <label className="lbl">הערות ל־Claude<textarea id="np-notes" value=${f.notes} onChange=${set('notes')}></textarea></label>
+    <div className="row"><button className="go" disabled=${!f.title || !f.idea} onClick=${() => create(true)}>צור ושלח לכתיבת תסריט</button>
+      <button disabled=${!f.title} onClick=${() => create(false)}>שמור כטיוטה</button></div></div>`;
+}
+
+// ---------------- Production ----------------
+function Production({ id }) {
+  const S = useStudio();
+  const p = S.productions.find((x) => x.id === id);
+  const segs = useCol(S.db, 'productions/' + id + '/segments', ['index', 'asc']);
+  const [tab, setTab] = useState(null);
+  const [confirmDel, setConfirmDel] = useState(false);
+  useEffect(() => { setTab(null); }, [id]);
+  if (!p) return html`<div className="empty">${S.loaded ? 'ההפקה לא נמצאה.' : 'טוען…'} <a href="#desk">חזרה לשולחן העבודה</a></div>`;
+  const cur = tab || p.stage || 'brief';
+  const ag = S.agendas.find((a) => a.id === p.agenda) || {};
+  const jobs = S.queue.filter((q) => q.production_id === id && (q.status === 'pending' || q.status === 'working'));
+  const props = { p, segs: segs.docs, segsLoaded: segs.loaded };
+  const views = { brief: Brief, script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, render: RenderStage, outputs: Outputs, publish: Publish, log: ProdLog };
+  const V = views[cur] || Brief;
+  return html`<div className="row between"><div className="row"><a href="#desk" className="faint">שולחן עבודה ›</a><h1>${p.title}</h1><${TurnPill} p=${p} /></div>
+      <div className="row"><span className="faint">${usd(p.cost_usd)} עד עכשיו${p.budget_usd ? ' מתוך ' + usd(p.budget_usd) : ''}</span>
+      ${confirmDel ? html`<button className="danger sm" onClick=${async () => { await safe(S.db.doc('productions/' + id).delete(), 'ההפקה נמחקה'); go('desk'); }}>כן, למחוק</button><button className="sm" onClick=${() => setConfirmDel(false)}>ביטול</button>` : html`<button className="ghost sm danger" onClick=${() => setConfirmDel(true)}>מחיקה</button>`}</div></div>
+    <div className="row"><${Pill}>${ag.label || p.agenda}<//><${Pill}>${p.format}<//><${Pill}>${p.length_sec} שנ׳<//>${p.parent_id ? html`<a href=${'#p-' + p.parent_id}><${Pill}>נגזרת מהפקה קודמת<//></a>` : null}
+      ${jobs.length ? html`<${Pill} tone="claude">${jobs.length} משימות פתוחות אצל Claude<//>` : null}${p.note ? html`<span className="faint">${p.note}</span>` : null}</div>
+    <div className="stepper">${STAGES.map((s, i) => html`<button key=${s.key} className=${(cur === s.key ? 'cur ' : '') + (i < STAGE_IDX[p.stage] ? 'done' : '')} onClick=${() => setTab(s.key)}>${i + 1}. ${s.label}</button>`)}
+      <button className=${cur === 'log' ? 'cur' : ''} onClick=${() => setTab('log')}>יומן</button></div>
+    <${V} ...${props} />`;
+}
+
+function StageGate({ p, stage, children }) {
+  const i = STAGE_IDX[p.stage], j = STAGE_IDX[stage];
+  if (j > i) return html`<div className="empty">השלב הזה ייפתח אחרי שהשלבים הקודמים יאושרו.</div>`;
+  return children;
+}
+
+async function advance(S, p, nextStage, job, payload, note) {
+  await safe(S.db.doc('productions/' + p.id).update({ stage: nextStage, updated_at: now(), note: note || '' }));
+  if (job) await enqueue(S, job, p.id, payload || {});
+  else await safe(S.db.doc('productions/' + p.id).update({ turn: 'you' }));
+}
+
+// ----- Brief -----
+function Brief({ p }) {
+  const S = useStudio();
+  const [f, setF] = useState(p);
+  useEffect(() => setF(p), [p.id]);
+  const editable = p.stage === 'brief';
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = () => safe(S.db.doc('productions/' + p.id).update({ title: f.title, idea: f.idea, agenda: f.agenda, presenter: f.presenter, format: f.format, length_sec: Number(f.length_sec) || 35, structure: f.structure, audience: f.audience || '', facts: f.facts || '', notes: f.notes || '', budget_usd: Number(f.budget_usd) || 0, updated_at: now() }), 'נשמר');
+  return html`<div className="card"><h2>בריף ואג׳נדה</h2>
+    <div className="field-row">
+      <label className="lbl">כותרת<input id="b-title" disabled=${!editable} value=${f.title || ''} onChange=${set('title')} /></label>
+      <label className="lbl">אג׳נדה<select id="b-agenda" disabled=${!editable} value=${f.agenda || ''} onChange=${set('agenda')}>${S.agendas.map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select></label>
+      <label className="lbl">מציג<select id="b-presenter" disabled=${!editable} value=${f.presenter || ''} onChange=${set('presenter')}><option value="">בלי מציג</option>${S.presenters.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}</option>`)}</select></label>
+      <label className="lbl">פורמט<select id="b-format" disabled=${!editable} value=${f.format || '9:16'} onChange=${set('format')}>${Object.keys(FORMATS).map((k) => html`<option key=${k}>${k}</option>`)}</select></label>
+      <label className="lbl">אורך<input id="b-len" type="number" disabled=${!editable} value=${f.length_sec || 35} onChange=${set('length_sec')} /></label>
+      <label className="lbl">תקציב לסרטון ($)<input id="b-budget" type="number" disabled=${!editable} value=${f.budget_usd || ''} onChange=${set('budget_usd')} placeholder="בלי הגבלה" /></label>
+    </div>
+    <label className="lbl">הרעיון והמסר<textarea id="b-idea" disabled=${!editable} value=${f.idea || ''} onChange=${set('idea')}></textarea></label>
+    <div className="field-row"><label className="lbl">קהל<input id="b-aud" disabled=${!editable} value=${f.audience || ''} onChange=${set('audience')} /></label>
+      <label className="lbl">עובדות<input id="b-facts" disabled=${!editable} value=${f.facts || ''} onChange=${set('facts')} /></label></div>
+    <label className="lbl">הערות<textarea id="b-notes" disabled=${!editable} value=${f.notes || ''} onChange=${set('notes')}></textarea></label>
+    ${editable ? html`<div className="row"><button onClick=${save}>שמור</button>
+      <button className="go" onClick=${async () => { await save(); await decide(S, { production_id: p.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); await advance(S, p, 'script', 'write_script'); }}>אשר ושלח לכתיבת תסריט</button></div>` : html`<div className="faint">הבריף נעול אחרי האישור. שינוי מהותי? צור גרסה נגזרת משלב "פלטים והמרה".</div>`}</div>`;
+}
+
+// ----- word highlighting -----
+function Words({ text, flags, onWord, S }) {
+  const tokens = String(text || '').split(/(\s+)/);
+  return html`<div className="words">${tokens.map((tk, i) => {
+    if (/^\s+$/.test(tk) || !tk) return tk;
+    const isBanned = S.banned.some((b) => matchWord(tk, b.word));
+    const isNq = !isBanned && S.nq.some((b) => matchWord(tk, b.word));
+    const isFlag = (flags || []).some((f) => f.token_index === i && f.state !== 'worked' && f.state !== 'replaced');
+    const cls = 'w' + (isBanned ? ' banned' : isNq ? ' nq' : '') + (isFlag ? ' flag' : '');
+    return onWord ? html`<span key=${i} className=${cls} role="button" tabIndex="0" onClick=${() => onWord(tk, i)} onKeyDown=${(e) => { if (e.key === 'Enter') onWord(tk, i); }}>${tk}</span>` : html`<span key=${i} className=${cls}>${tk}</span>`;
+  })}</div>`;
+}
+
+// ----- Script -----
+function Script({ p, segs, segsLoaded }) {
+  const S = useStudio();
+  const [rejecting, setRejecting] = useState(false);
+  const mine = p.stage === 'script' && p.turn === 'you';
+  const round = (p.rounds && p.rounds.script) || 1;
+  const bannedHits = segs.flatMap((s) => String(s.text || '').split(/\s+/).filter((t) => S.banned.some((b) => matchWord(t, b.word))));
+  const total = segs.reduce((a, s) => a + String(s.text || '').split(/\s+/).filter(Boolean).length, 0);
+  return html`<${StageGate} p=${p} stage="script"><div className="card"><div className="row between"><h2>תסריט <span className="faint">סבב ${round}</span></h2>
+      <span className="faint">${segs.length} מקטעים · ${total} מילים · כ־${Math.round(total / 2.4)} שניות</span></div>
+    ${!segsLoaded ? html`<div className="empty">טוען…</div>` : !segs.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude כותב את התסריט. הוא יופיע כאן כשיהיה מוכן.' : 'אין עדיין תסריט.'}</div>` :
+      segs.map((s) => html`<${ScriptSeg} key=${s.id} s=${s} p=${p} editable=${mine} />`)}
+    ${bannedHits.length ? html`<div className="pop"><b>מילים מבנק "לא להשתמש":</b> ${bannedHits.join(', ')}. כדאי להחליף לפני ההקלטה.</div>` : null}
+    ${mine && segs.length ? (rejecting ? html`<${RejectBox} stage="script" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
+        await decide(S, { production_id: p.id, stage: 'script', item: 'script', verdict: 'rejected', reasons, note, attempt: round });
+        await safe(S.db.doc('productions/' + p.id).update({ 'rounds': { ...(p.rounds || {}), script: round + 1 } }));
+        await enqueue(S, 'revise_script', p.id, { reasons, note }); setRejecting(false);
+      }} />` : html`<div className="row"><button className="go" onClick=${async () => {
+        await decide(S, { production_id: p.id, stage: 'script', item: 'script', verdict: 'approved', attempt: round, recipe: { segments: segs.map((s) => ({ role: s.role, text: s.text })) } });
+        await advance(S, p, 'voice', 'voice_all');
+      }}>אשר תסריט ושלח להקלטה</button><button onClick=${() => setRejecting(true)}>בקש תיקון</button></div>`) : null}
+  </div><//>`;
+}
+function ScriptSeg({ s, p, editable }) {
+  const S = useStudio();
+  const [t, setT] = useState(s.text || '');
+  useEffect(() => setT(s.text || ''), [s.text]);
+  return html`<div className="seg"><div className="head"><${Pill}>${s.index + 1}<//><${Pill} tone=${s.role === 'hook' ? 'accent' : ''}>${{ hook: 'הוק', body: 'גוף', cta: 'סגיר' }[s.role] || s.role}<//>
+    ${s.visual_hint ? html`<span className="faint">${s.visual_hint}</span>` : null}</div>
+    ${editable ? html`<textarea id=${'st-' + s.id} value=${t} onChange=${(e) => setT(e.target.value)} onBlur=${() => { if (t !== s.text) safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ text: t, edited_by_you: true }), 'המקטע עודכן'); }}></textarea>` : html`<${Words} text=${s.text} S=${S} />`}
+  </div>`;
+}
+
+// ----- Voice -----
+function Voice({ p, segs }) {
+  const S = useStudio();
+  const all = segs.length && segs.every((s) => s.status === 'approved');
+  const reviewing = segs.filter((s) => s.status === 'voice_review').length;
+  return html`<${StageGate} p=${p} stage="voice"><div className="card"><div className="row between"><h2>קול</h2>
+      <span className="faint">${segs.filter((s) => s.status === 'approved').length} מתוך ${segs.length} מאושרים · ${reviewing} מחכים להאזנה</span></div>
+    <div className="faint">לחיצה על מילה מסמנת אותה כבעייתית. קודם מנסים ניקוד; אם לא עובד, מנסחים מחדש. כל תוצאה נכנסת לבנק המילים.</div>
+    ${segs.map((s) => html`<${VoiceSeg} key=${s.id} s=${s} p=${p} />`)}
+    ${all && p.stage === 'voice' ? html`<div className="row"><button className="go" onClick=${async () => {
+        await decide(S, { production_id: p.id, stage: 'voice', item: 'voice_all', verdict: 'approved', attempt: 1 });
+        await advance(S, p, 'storyboard', 'storyboard');
+      }}>כל הקול מאושר. שלח לסטוריבורד</button></div>` : null}
+  </div><//>`;
+}
+function VoiceSeg({ s, p }) {
+  const S = useStudio();
+  const [sel, setSel] = useState(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [alts, setAlts] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ref = 'productions/' + p.id + '/segments/' + s.id;
+  const takes = s.takes || [];
+  const take = takes.find((t) => t.id === s.current_take) || takes[takes.length - 1];
+  const flags = s.flags || [];
+  const open = flags.filter((f) => f.state === 'tried' || f.state === 'rephrased');
+  const canAct = s.status === 'voice_review';
+  const flagWord = async (action) => {
+    const word = stripNq(sel.token);
+    const known = S.nq.find((b) => matchWord(sel.token, b.word));
+    const nf = [...flags, { word, token: sel.token, token_index: sel.i, action, state: 'requested', at: now(), known_niqqud: known ? known.niqqud : null }];
+    await safe(S.db.doc(ref).update({ flags: nf, status: 'voicing' }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'take', verdict: 'rejected', reasons: ['הגייה'], word, action, attempt: takes.length });
+    await enqueue(S, action === 'niqqud' ? 'niqqud_word' : 'rephrase_segment', p.id, { word, token_index: sel.i }, s.id);
+    setSel(null);
+  };
+  const resolveWorked = async (f) => {
+    const nf = flags.map((x) => x === f ? { ...x, state: 'worked' } : x);
+    const existing = S.nq.find((b) => stripNq(b.word) === stripNq(f.word));
+    const entry = { word: f.word, niqqud: f.niqqud || '', example: s.text, production_id: p.id, attempts: f.attempts || 1, updated_at: now() };
+    if (existing) await safe(S.db.doc('words_niqqud/' + existing.id).update(entry));
+    else await safe(S.db.collection('words_niqqud').add({ ...entry, created_at: now() }));
+    await safe(S.db.doc(ref).update({ flags: nf }), 'נכנס לבנק "לנקד"');
+  };
+  const resolveFailed = async (f) => {
+    const nf = flags.map((x) => x === f ? { ...x, state: 'failed' } : x).concat([{ word: f.word, token: f.token, token_index: f.token_index, action: 'rephrase', state: 'requested', at: now() }]);
+    await safe(S.db.doc(ref).update({ flags: nf, status: 'voicing' }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'niqqud', verdict: 'rejected', reasons: ['הגייה'], word: f.word, note: 'הניקוד לא עזר', attempt: takes.length });
+    await enqueue(S, 'rephrase_segment', p.id, { word: f.word, after_niqqud_failed: true }, s.id);
+  };
+  const approve = async () => {
+    const nf = flags.map((f) => f.state === 'rephrased' ? { ...f, state: 'replaced' } : f);
+    for (const f of flags.filter((x) => x.state === 'rephrased')) {
+      if (!S.banned.some((b) => stripNq(b.word) === stripNq(f.word))) await safe(S.db.collection('words_banned').add({ word: f.word, replacement: f.replacement || '', reason: f.niqqud_tried ? 'ניקוד לא עזר' : 'הגייה', example: f.original_text || '', production_id: p.id, created_at: now() }));
+    }
+    await safe(S.db.doc(ref).update({ status: 'approved', flags: nf, approved_at: now() }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'take', verdict: 'approved', attempt: takes.length, recipe: take ? { model: take.model, voice_id: take.voice_id, settings: take.settings, text_sent: take.text_sent } : null });
+  };
+  const suggest = async () => {
+    const sample = S.caps.sample; if (!sample) return toast('הצעות ניסוח לא זמינות כאן', true);
+    setBusy(true);
+    try {
+      const avoid = S.banned.map((b) => b.word).join(', ');
+      const out = await sample.json(`אתה עורך תסריטים בעברית לסרטון קצר של חברת נדל"ן. נסח מחדש את המשפט הבא ב־3 גרסאות קצרות, טבעיות לדיבור, באותו אורך בערך ובאותה משמעות. אל תשתמש במילים: ${avoid || 'אין'}. פנייה ביחיד בזמן עבר, בלי ציווי ובלי פנייה ברבים.\nהמשפט: "${s.text}"\nהחזר JSON בלבד: {"options":["...","...","..."]}`, { modelTier: 'quick' });
+      setAlts((out && out.options) || []);
+    } catch (e) { toast(e && e.code === 'not_granted' ? 'לא אושר שימוש ב־Claude מתוך הדף' : 'לא הצלחתי להציע ניסוח', true); }
+    setBusy(false);
+  };
+  const useAlt = async (txt) => {
+    await safe(S.db.doc(ref).update({ text: txt, status: 'voicing', prev_text: s.text }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'text', verdict: 'rejected', reasons: ['ניסוח לא טבעי'], note: 'נבחר ניסוח חלופי: ' + txt, attempt: takes.length });
+    await enqueue(S, 'voice_segment', p.id, { reason: 'new_text' }, s.id); setAlts(null);
+  };
+  const statusPill = { voicing: html`<${Pill} tone="claude">Claude מקליט<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
+  return html`<div className=${'seg' + (s.status === 'approved' ? ' approved' : '')}>
+    <div className="head"><${Pill}>${s.index + 1}<//>${statusPill}${takes.length ? html`<span className="faint">ניסיון ${takes.length}${take && take.duration ? ' · ' + secs(take.duration) : ''}</span>` : null}</div>
+    <${Words} text=${s.text} flags=${flags} S=${S} onWord=${canAct ? (tk, i) => setSel({ token: tk, i }) : null} />
+    ${take && take.niqqud_text ? html`<div className="faint">נשלח להקראה: ${take.niqqud_text}</div>` : null}
+    ${take && take.url ? html`<audio controls preload="none" src=${take.url} style=${{ width: '100%' }}></audio>` : null}
+    ${sel ? html`<div className="pop"><div>המילה <b>${sel.token}</b> נשמעת לא טוב?</div>
+      ${S.nq.find((b) => matchWord(sel.token, b.word)) ? html`<div className="faint">בבנק "לנקד" יש לה כבר ניקוד: ${S.nq.find((b) => matchWord(sel.token, b.word)).niqqud}</div>` : null}
+      <div className="row"><button className="primary sm" onClick=${() => flagWord('niqqud')}>לנקד ולהקליט מחדש</button>
+      <button className="sm" onClick=${() => flagWord('rephrase')}>לנסח מחדש בלי המילה</button><button className="ghost sm" onClick=${() => setSel(null)}>ביטול</button></div></div>` : null}
+    ${canAct && open.map((f, k) => f.state === 'tried' ? html`<div key=${k} className="pop"><div>ניסיון ניקוד למילה <b>${f.word}</b>: ${f.niqqud}. איך זה נשמע עכשיו?</div>
+        <div className="row"><button className="primary sm" onClick=${() => resolveWorked(f)}>הניקוד עבד</button><button className="sm" onClick=${() => resolveFailed(f)}>לא עבד, לנסח מחדש</button></div></div>` :
+      html`<div key=${k} className="faint">נוסח מחדש בלי "${f.word}"${f.replacement ? ' (במקומה: ' + f.replacement + ')' : ''}. באישור ההקלטה המילה תיכנס לבנק "לא להשתמש".</div>`)}
+    ${alts ? html`<div className="pop"><b>ניסוחים חלופיים</b>${alts.map((a, k) => html`<div key=${k} className="row between"><span>${a}</span><button className="sm" onClick=${() => useAlt(a)}>להשתמש בזה</button></div>`)}<button className="ghost sm" onClick=${() => setAlts(null)}>סגור</button></div>` : null}
+    ${rejecting ? html`<${RejectBox} stage="voice" sendLabel="להקליט מחדש" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
+        await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'take', verdict: 'rejected', reasons, note, attempt: takes.length });
+        await safe(S.db.doc(ref).update({ status: 'voicing' })); await enqueue(S, 'voice_segment', p.id, { reasons, note }, s.id); setRejecting(false);
+      }} />` : null}
+    ${canAct && !rejecting && !sel ? html`<div className="row"><button className="go sm" disabled=${flags.some((f) => f.state === 'tried')} onClick=${approve}>אשר הקלטה</button>
+      <button className="sm" onClick=${() => setRejecting(true)}>הקלט מחדש</button>
+      <button className="ghost sm" disabled=${busy} onClick=${suggest}>${busy ? 'חושב…' : 'הצע ניסוח אחר'}</button></div>` : null}
+  </div>`;
+}
+
+// ----- Storyboard -----
+function Storyboard({ p, segs }) {
+  const S = useStudio();
+  const [rejecting, setRejecting] = useState(false);
+  const mine = p.stage === 'storyboard' && p.turn === 'you';
+  const est = segs.reduce((a, s) => a + (Number(s.visual && s.visual.cost_estimate) || 0), 0);
+  const kinds = Object.keys(TOOL_KINDS);
+  const setVis = (s, patch) => safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ visual: { ...(s.visual || {}), ...patch } }));
+  return html`<${StageGate} p=${p} stage="storyboard"><div className="card"><div className="row between"><h2>סטוריבורד</h2><span className="faint">הערכת עלות ליצירה: ${usd(est)}</span></div>
+    <div className="faint">לכל מקטע: מה רואים, באיזה כלי, ואיזו גרפיקה עולה מעליו. אפשר להחליף כלי לפני האישור.</div>
+    ${!segs.some((s) => s.visual) ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מכין סטוריבורד.' : 'אין עדיין סטוריבורד.'}</div>` :
+      segs.map((s) => html`<div key=${s.id} className="seg"><div className="head"><${Pill}>${s.index + 1}<//><span className="faint">${secs(s.duration)}</span>
+          ${mine ? html`<select id=${'sb-' + s.id} style=${{ width: 'auto' }} value=${(s.visual || {}).tool || ''} onChange=${(e) => setVis(s, { tool: e.target.value, changed_by_you: true })}>${kinds.map((k) => html`<option key=${k} value=${k}>${TOOL_KINDS[k]}</option>`)}</select>` : html`<${Pill} tone="accent">${TOOL_KINDS[(s.visual || {}).tool] || (s.visual || {}).tool}<//>`}
+          ${(s.visual || {}).cost_estimate ? html`<span className="faint">${usd(s.visual.cost_estimate)}</span>` : null}</div>
+        <div>${s.text}</div>
+        <div className="muted">רואים: ${(s.visual || {}).description || '—'}</div>
+        ${(s.visual || {}).graphics && s.visual.graphics.length ? html`<div className="faint">גרפיקה: ${s.visual.graphics.map((g) => g.template + (g.props && (g.props.bold || g.props.value || g.props.text || g.props.button) ? ' · ' + (g.props.bold || g.props.value || g.props.text || g.props.button) : '')).join(' | ')}</div>` : null}
+        ${(s.visual || {}).rules ? html`<div className="faint">חוקים שהופעלו: ${s.visual.rules.join(', ')}</div>` : null}</div>`)}
+    ${mine ? (rejecting ? html`<${RejectBox} stage="storyboard" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
+        await decide(S, { production_id: p.id, stage: 'storyboard', item: 'storyboard', verdict: 'rejected', reasons, note, attempt: (p.rounds && p.rounds.storyboard) || 1 });
+        await safe(S.db.doc('productions/' + p.id).update({ rounds: { ...(p.rounds || {}), storyboard: ((p.rounds && p.rounds.storyboard) || 1) + 1 } }));
+        await enqueue(S, 'revise_storyboard', p.id, { reasons, note }); setRejecting(false); }} />` :
+      html`<div className="row"><button className="go" onClick=${async () => {
+        await decide(S, { production_id: p.id, stage: 'storyboard', item: 'storyboard', verdict: 'approved', attempt: (p.rounds && p.rounds.storyboard) || 1, recipe: { tools: segs.map((s) => (s.visual || {}).tool) } });
+        const needsLook = segs.some((s) => /^avatar|^zoom/.test((s.visual || {}).tool || ''));
+        await advance(S, p, needsLook ? 'looks' : 'generate', needsLook ? 'generate_looks' : 'generate_clips');
+      }}>אשר סטוריבורד (${usd(est)})</button><button onClick=${() => setRejecting(true)}>בקש שינוי</button></div>`) : null}
+  </div><//>`;
+}
+
+// ----- generations: shared actions -----
+async function rateGen(S, g, rating, reasons, note) {
+  await safe(S.db.doc('generations/' + g.id).update({ rating, reasons: reasons || [], note: note || '', rated_at: now() }));
+}
+function GenThumb({ g, selected, onClick, children }) {
+  const isVid = g.kind === 'video' || /\.(mp4|webm)(\?|$)/.test(g.url || '');
+  return html`<div className=${'thumb' + (selected ? ' sel' : '')} onClick=${onClick}>
+    ${isVid ? html`<video src=${g.url} muted loop playsInline preload="metadata" onMouseEnter=${(e) => e.target.play().catch(() => {})} onMouseLeave=${(e) => e.target.pause()}></video>` : html`<img src=${g.url} alt=${g.title || g.prompt || ''} loading="lazy" />`}
+    <div className="meta">${children}</div></div>`;
+}
+
+// ----- Looks -----
+function Looks({ p }) {
+  const S = useStudio();
+  const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 400);
+  const mine = p.stage === 'looks' && p.turn === 'you';
+  const looks = gens.docs.filter((g) => g.production_id === p.id && g.purpose === 'look');
+  const approved = looks.filter((g) => g.rating === 'great' || g.rating === 'usable');
+  const [rej, setRej] = useState(null);
+  return html`<${StageGate} p=${p} stage="looks"><div className="card"><h2>תמונות ומראות</h2>
+    <div className="faint">לוקיישן, לבוש וזוויות למציג. אשר את מה שמתאים, ופסול עם סיבה את מה שלא. פריט שאושר נשמר בספריית היצירות לשימוש חוזר.</div>
+    ${!looks.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
+      html`<div className="media-grid">${looks.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${g.rating === 'great' || g.rating === 'usable'}>
+        <span>${g.title || g.angle || ''}</span>
+        ${g.rating ? html`<${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>` : mine ? html`<div className="row">
+          <button className="sm go" onClick=${() => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>מעולה</button>
+          <button className="sm" onClick=${() => rateGen(S, g, 'usable').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>שמיש</button>
+          <button className="sm danger" onClick=${() => setRej(g)}>פסול</button></div>` : null}
+      <//>`)}</div>`}
+    ${rej ? html`<${RejectBox} stage="looks" sendLabel="פסול וצור חדשה" onCancel=${() => setRej(null)} onSend=${async (reasons, note) => {
+        await rateGen(S, rej, 'rejected', reasons, note);
+        await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: rej.id, verdict: 'rejected', reasons, note, attempt: rej.attempt || 1, recipe: { prompt: rej.prompt, model: rej.model } });
+        await enqueue(S, 'regenerate_look', p.id, { gen_id: rej.id, reasons, note }); setRej(null); }} />` : null}
+    ${mine && approved.length ? html`<div className="row"><button className="go" onClick=${() => advance(S, p, 'generate', 'generate_clips', { look_ids: approved.map((g) => g.id) })}>המראות מאושרים. שלח ליצירת מקטעים</button></div>` : null}
+  </div><//>`;
+}
+
+// ----- Generate -----
+function Generate({ p, segs }) {
+  const S = useStudio();
+  const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 500);
+  const mine = p.stage === 'generate';
+  const [rej, setRej] = useState(null);
+  const bySeg = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose !== 'look');
+  const ready = segs.length && segs.every((s) => (s.visual || {}).tool === 'motion' || (s.visual && s.visual.selected_gen));
+  const pick = async (s, g) => {
+    await rateGen(S, g, g.rating === 'great' ? 'great' : 'usable');
+    await safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ visual: { ...(s.visual || {}), selected_gen: g.id, selected_url: g.url, selected_kind: g.kind } }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'generate', item: 'clip', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model, provider: g.provider, tool: (s.visual || {}).tool, parent_id: g.parent_id || null } });
+  };
+  return html`<${StageGate} p=${p} stage="generate"><div className="card"><h2>יצירת מקטעים</h2>
+    <div className="faint">לכל מקטע בוחרים את התוצאה הטובה. "מעולה" מסמן פריט לשימוש חוזר בספריית היצירות. פסילה שולחת ל־Claude ליצירה חדשה עם הסיבה.</div>
+    ${segs.map((s) => { const list = bySeg(s); const tool = (s.visual || {}).tool; return html`<div key=${s.id} className=${'seg' + (s.visual && s.visual.selected_gen ? ' approved' : '')}>
+      <div className="head"><${Pill}>${s.index + 1}<//><${Pill} tone="accent">${TOOL_KINDS[tool] || tool || '—'}<//><span className="faint">${(s.visual || {}).description || ''}</span></div>
+      ${tool === 'motion' ? html`<div className="faint">מושן גרפיקס נבנה בציר הזמן עצמו, בלי יצירה.</div>` :
+        !list.length ? html`<div className="faint">${p.turn === 'claude' ? 'Claude מייצר…' : 'אין עדיין תוצאות.'}</div>` :
+        html`<div className="media-grid">${list.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${s.visual && s.visual.selected_gen === g.id}>
+          <span className="faint">${g.model || ''} · ${usd(g.cost_usd)}</span>
+          ${g.rating === 'rejected' ? html`<${Pill} tone="bad">נפסל<//>` : mine ? html`<div className="row"><button className="sm go" onClick=${() => pick(s, g)}>בחר</button>
+            <button className="sm" onClick=${() => rateGen(S, g, 'great')}>מעולה לספרייה</button><button className="sm danger" onClick=${() => setRej({ s, g })}>פסול</button></div>` : null}
+        <//>`)}</div>`}</div>`; })}
+    ${rej ? html`<${RejectBox} stage="generate" sendLabel="פסול וצור חדש" onCancel=${() => setRej(null)} onSend=${async (reasons, note) => {
+        await rateGen(S, rej.g, 'rejected', reasons, note);
+        await decide(S, { production_id: p.id, segment_id: rej.s.id, stage: 'generate', item: 'clip', ref: rej.g.id, verdict: 'rejected', reasons, note, attempt: rej.g.attempt || 1, recipe: { prompt: rej.g.prompt, model: rej.g.model } });
+        await enqueue(S, 'regenerate_clip', p.id, { gen_id: rej.g.id, reasons, note }, rej.s.id); setRej(null); }} />` : null}
+    ${mine && ready ? html`<div className="row"><button className="go" onClick=${() => advance(S, p, 'timeline', 'assemble')}>כל המקטעים מוכנים. הרכב ציר זמן</button></div>` : null}
+  </div><//>`;
+}
+
+// ----- Timeline -----
+function Timeline({ p }) {
+  const S = useStudio();
+  const tlDoc = useDoc(S.db, 'productions/' + p.id + '/timeline/current');
+  const comments = useCol(S.db, 'productions/' + p.id + '/comments', ['t', 'asc']);
+  const canvasRef = useRef(null); const playerRef = useRef(null);
+  const [t, setT] = useState(0); const [playing, setPlaying] = useState(false); const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState(null); const [text, setText] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const tl = tlDoc && tlDoc.data;
+  const version = tlDoc && tlDoc.version;
+  useEffect(() => {
+    if (!tl || !canvasRef.current) return;
+    if (!playerRef.current) playerRef.current = new ZStudioEngine.Player(canvasRef.current, setT);
+    setLoading(true);
+    playerRef.current.load(tl).then(() => setLoading(false));
+    return () => playerRef.current && playerRef.current.stop();
+  }, [version, !!tl]);
+  const open = comments.docs.filter((c) => c.status === 'open');
+  const mine = p.stage === 'timeline' && p.turn === 'you';
+  const toggle = async () => { const pl = playerRef.current; if (!pl) return; if (pl.playing) { pl.pause(); setPlaying(false); } else { await pl.play(); setPlaying(true); } };
+  useEffect(() => { const i = setInterval(() => setPlaying(!!(playerRef.current && playerRef.current.playing)), 300); return () => clearInterval(i); }, []);
+  const onStage = (e) => {
+    if (!tl) return; const r = e.currentTarget.getBoundingClientRect();
+    if (playerRef.current) playerRef.current.pause();
+    setDraft({ t, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+  };
+  const segAt = (time) => { const c = (tl.clips || []).find((c) => c.track === 'main' && time >= c.start && time < c.end); return c ? c.segment_id : null; };
+  const addComment = async () => {
+    if (!text.trim()) return;
+    await safe(S.db.collection('productions/' + p.id + '/comments').add({ t: draft.t, x: draft.x, y: draft.y, segment_id: segAt(draft.t), version, text: text.trim(), status: 'open', by: S.me, at: now() }), 'ההערה נשמרה');
+    setDraft(null); setText('');
+  };
+  const pct = (v) => (tl ? (v / tl.duration) * 100 : 0) + '%';
+  const lanes = tl ? [
+    ['ראשי', (tl.clips || []).filter((c) => c.track !== 'broll'), TRACK_COLORS.main],
+    ['B-roll', (tl.clips || []).filter((c) => c.track === 'broll'), TRACK_COLORS.broll],
+    ['גרפיקה', tl.graphics || [], TRACK_COLORS.graphics],
+    ['כתוביות', tl.captions || [], TRACK_COLORS.captions],
+    ['קול', (tl.audio || []).map((a) => ({ ...a, end: a.end || a.start + (a.duration || 2) })), TRACK_COLORS.audio],
+  ] : [];
+  const seekLane = (e) => { const r = e.currentTarget.getBoundingClientRect(); const v = ((e.clientX - r.left) / r.width) * tl.duration; playerRef.current && playerRef.current.seek(v); };
+  return html`<${StageGate} p=${p} stage="timeline"><div className="card"><div className="row between"><h2>ציר זמן ${version ? html`<span className="faint">גרסה ${version}</span>` : null}</h2>
+      <span className="faint">לחיצה על הווידאו עוצרת ומוסיפה הערה בנקודה הזו</span></div>
+    ${!tl ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מרכיב את ציר הזמן.' : 'אין עדיין ציר זמן.'}</div>` : html`
+    <div className="player">
+      <div className="stage-wrap" onClick=${onStage}><canvas ref=${canvasRef}></canvas>
+        ${comments.docs.filter((c) => Math.abs(c.t - t) < 0.6 && c.x != null).map((c, i) => html`<span key=${c.id} className="pin" style=${{ left: c.x * 100 + '%', top: c.y * 100 + '%' }}>${comments.docs.indexOf(c) + 1}</span>`)}
+        ${draft && draft.x != null ? html`<span className="pin" style=${{ left: draft.x * 100 + '%', top: draft.y * 100 + '%' }}>+</span>` : null}
+        ${loading ? html`<div style=${{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff' }}>טוען מדיה…</div>` : null}</div>
+      <div className="card flat">
+        <div className="row"><button className="primary" onClick=${toggle}>${playing ? 'עצור' : 'נגן'}</button><span className="num">${t.toFixed(1)} / ${tl.duration.toFixed(1)} שנ׳</span>
+          <button className="sm" onClick=${() => { playerRef.current && playerRef.current.pause(); setDraft({ t, x: null, y: null }); }}>הערה בנקודה הזו</button></div>
+        <div className="tracks">${lanes.map(([label, items, color]) => html`<div key=${label} className="track"><span>${label}</span><div className="lane" onClick=${seekLane}>
+          ${items.map((it, k) => html`<i key=${k} style=${{ left: pct(it.start), width: pct(it.end - it.start), background: color }} title=${laneLabel(it)}>${laneLabel(it)}</i>`)}
+          ${label === 'ראשי' ? comments.docs.map((c) => html`<span key=${c.id} className="cm" style=${{ left: pct(c.t) }}></span>`) : null}
+          <span className="ph" style=${{ left: pct(t) }}></span></div></div>`)}</div>
+        ${draft ? html`<div className="pop"><div className="faint">הערה בשנייה ${draft.t.toFixed(1)}${segAt(draft.t) ? ' · מקטע ' + ((tl.clips.find((c) => c.segment_id === segAt(draft.t)) || {}).label || '') : ''}</div>
+          <textarea id="tl-comment" value=${text} onChange=${(e) => setText(e.target.value)} placeholder="מה לשנות כאן?"></textarea>
+          <div className="row"><button className="primary sm" onClick=${addComment}>שמור הערה</button><button className="ghost sm" onClick=${() => setDraft(null)}>ביטול</button></div></div>` : null}
+        <div className="log">${comments.docs.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
+          <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>
+          ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? html` <${Pill} tone="claude">אצל Claude<//>` : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
+      </div></div>`}
+    ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
+          for (const c of open) await safe(S.db.doc('productions/' + p.id + '/comments/' + c.id).update({ status: 'sent' }));
+          await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'rejected', reasons, note, attempt: version, comments: open.map((c) => ({ t: c.t, text: c.text, segment_id: c.segment_id })) });
+          await enqueue(S, 'fix_comments', p.id, { comment_ids: open.map((c) => c.id), reasons, note, version }); setRejecting(false); }} />` :
+      html`<div className="row"><button className="go" disabled=${open.length > 0} onClick=${async () => {
+          await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'approved', attempt: version, recipe: { version } });
+          await advance(S, p, 'render', null, null, 'בחר פורמטים ומועד רינדור');
+        }}>אשר ציר זמן</button>${open.length ? html`<button className="primary" onClick=${() => setRejecting(true)}>שלח ${open.length} הערות לתיקון</button>` : null}</div>`) : null}
+  </div><//>`;
+}
+
+const laneLabel = (it) => it.text || it.label || (it.props && (it.props.bold || it.props.value || it.props.button || it.props.text || (it.props.items || []).join(' · '))) || it.template || '';
+// ----- timeline adaptation to other formats -----
+function adaptTimeline(tl, fmt) {
+  const [w, h] = FORMATS[fmt] || [tl.width, tl.height];
+  return { ...tl, width: w, height: h };
+}
+
+// ----- Render stage -----
+function RenderStage({ p }) {
+  const S = useStudio();
+  const [fmts, setFmts] = useState([p.format || '9:16']);
+  const tlDoc = useDoc(S.db, 'productions/' + p.id + '/timeline/current');
+  const mine = STAGE_IDX[p.stage] >= STAGE_IDX.render;
+  const list = S.renders.filter((r) => r.production_id === p.id);
+  const queueRender = async (priority) => {
+    if (!tlDoc) return toast('אין ציר זמן לרנדר', true);
+    for (const f of fmts) {
+      await safe(S.db.collection('renders').add({ production_id: p.id, title: p.title, format: f, variant: 'main', version: tlDoc.version, duration: (tlDoc.data || {}).duration || null, priority, status: 'queued', progress: 0, created_at: now() }));
+    }
+    await safe(S.db.doc('productions/' + p.id).update({ turn: 'render', stage: STAGE_IDX[p.stage] < STAGE_IDX.outputs ? 'render' : p.stage, updated_at: now(), note: priority === 'now' ? 'רינדור מיידי' : 'רינדור לילי' }), priority === 'now' ? 'נכנס לרינדור מיידי' : 'נכנס לתור הלילה');
+  };
+  return html`<${StageGate} p=${p} stage="render"><div className="card"><h2>רינדור</h2>
+    <div className="faint">הרינדור רץ במחשבים שלכם. "הלילה" נכנס לתור שמתחיל ב־${S.settings.night_start || '18:00'}. "עכשיו" נלקח מיד על ידי תחנה פנויה.</div>
+    <div className="chips">${Object.keys(FORMATS).map((k) => html`<span key=${k} role="button" tabIndex="0" className=${'chip' + (fmts.includes(k) ? ' on' : '')} onClick=${() => setFmts(fmts.includes(k) ? fmts.filter((x) => x !== k) : [...fmts, k])}>${k}</span>`)}</div>
+    ${mine ? html`<div className="row"><button className="go" disabled=${!fmts.length} onClick=${() => queueRender('night')}>רנדר הלילה</button><button className="primary" disabled=${!fmts.length} onClick=${() => queueRender('now')}>רנדר עכשיו</button></div>` : null}
+    <${RenderList} list=${list} /></div><//>`;
+}
+function RenderList({ list }) {
+  const S = useStudio();
+  if (!list.length) return html`<div className="empty">אין רינדורים עדיין.</div>`;
+  return html`<div className="tbl"><table><thead><tr><th>הפקה</th><th>פורמט</th><th>מתי</th><th>סטטוס</th><th>תחנה</th><th>קובץ</th><th></th></tr></thead><tbody>
+    ${list.map((r) => html`<tr key=${r.id}><td>${r.title}</td><td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}</td><td>${r.priority === 'now' ? 'עכשיו' : 'לילה'}</td>
+      <td>${r.status === 'rendering' ? html`<div className="bar" style=${{ minWidth: 80 }}><i style=${{ width: Math.round((r.progress || 0) * 100) + '%' }}></i></div>` : html`<${Pill} tone=${{ done: 'ok', failed: 'bad', queued: 'you' }[r.status]}>${{ queued: 'בתור', done: 'הסתיים', failed: 'נכשל', rendering: 'מרנדר' }[r.status] || r.status}<//>`}${r.error ? html`<div className="faint">${r.error}</div>` : null}</td>
+      <td>${r.station_name || ''}</td><td className="faint">${r.output ? (r.output.path || r.output.filename || '') + (r.output.size ? ' · ' + (r.output.size / 1e6).toFixed(1) + 'MB' : '') : ''}</td>
+      <td>${r.status === 'queued' && r.priority !== 'now' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + r.id).update({ priority: 'now' }), 'הועבר לעכשיו')}>עכשיו</button>` : null}
+        ${r.status === 'failed' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + r.id).update({ status: 'queued', error: '', progress: 0 }), 'חזר לתור')}>נסה שוב</button>` : null}</td></tr>`)}
+  </tbody></table></div>`;
+}
+
+// ----- Outputs -----
+function Outputs({ p }) {
+  const S = useStudio();
+  const [conv, setConv] = useState('');
+  const done = S.renders.filter((r) => r.production_id === p.id && r.status === 'done');
+  const children = S.productions.filter((x) => x.parent_id === p.id);
+  return html`<${StageGate} p=${p} stage="outputs"><div className="card"><h2>פלטים</h2>
+    ${done.length ? html`<${RenderList} list=${done} />` : html`<div className="empty">אין עדיין קבצים מוכנים.</div>`}
+    ${done.length && p.stage === 'render' ? html`<button className="go" onClick=${() => advance(S, p, 'outputs', null, null, '')}>הקבצים בסדר. המשך</button>` : null}</div>
+    <div className="card"><h2>גרסאות לבדיקה</h2><div className="faint">אותו סרטון עם הוק או סגיר אחר. נוצרים מחדש רק המקטעים שמתחלפים.</div>
+      <div className="row"><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'hook', count: 2 })}>2 הוקים חלופיים</button><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'cta', count: 2 })}>2 סגירים חלופיים</button></div></div>
+    <div className="card"><h2>המרה לאג׳נדה אחרת</h2><div className="faint">יוצר הפקה נגזרת: המקטעים המאושרים עוברים, ומתחלפים ההוק, הסגיר ומה שהאג׳נדה החדשה מחייבת.</div>
+      <div className="row"><select id="conv-agenda" style=${{ width: 'auto' }} value=${conv} onChange=${(e) => setConv(e.target.value)}><option value="">בחר אג׳נדה</option>${S.agendas.filter((a) => a.id !== p.agenda).map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select>
+      <button className="go" disabled=${!conv} onClick=${async () => {
+        const ag = S.agendas.find((a) => a.id === conv);
+        const ref = await safe(S.db.collection('productions').add({ title: p.title + ' · ' + (ag ? ag.label : conv), idea: p.idea, agenda: conv, presenter: p.presenter, format: p.format, length_sec: (ag && ag.length_sec) || p.length_sec, structure: p.structure, audience: p.audience || '', facts: p.facts || '', notes: 'המרה מהפקה קיימת', parent_id: p.id, stage: 'script', turn: 'claude', cost_usd: 0, created_at: now(), updated_at: now() }));
+        await enqueue(S, 'convert', ref.id, { parent_id: p.id, agenda: conv }); go('p-' + ref.id); }}>צור המרה</button></div>
+      ${children.length ? html`<div className="faint">נגזרות: ${children.map((c) => html`<a key=${c.id} href=${'#p-' + c.id}>${c.title}</a>`)}</div>` : null}</div>
+    ${p.stage === 'outputs' ? html`<button className="go" onClick=${() => advance(S, p, 'publish', null, null, '')}>עבור לפרסום</button>` : null}<//>`;
+}
+
+// ----- Publish -----
+function Publish({ p }) {
+  const S = useStudio();
+  const [f, setF] = useState(() => p.publish || { platform: 'instagram', url: '', date: '', views: '', leads: '', comments: '', spend: '', notes: '' });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return html`<${StageGate} p=${p} stage="publish"><div className="card"><h2>פרסום וביצועים</h2>
+    <div className="faint">הנתונים חוזרים ללמידה: אילו מבנים, הוקים ואג׳נדות עובדים.</div>
+    <div className="field-row">
+      <label className="lbl">פלטפורמה<select id="pub-pl" value=${f.platform} onChange=${set('platform')}>${['instagram', 'facebook', 'tiktok', 'youtube', 'whatsapp', 'meta_ads'].map((x) => html`<option key=${x}>${x}</option>`)}</select></label>
+      <label className="lbl">קישור<input id="pub-url" value=${f.url} onChange=${set('url')} /></label>
+      <label className="lbl">תאריך<input id="pub-date" type="date" value=${f.date} onChange=${set('date')} /></label>
+      <label className="lbl">צפיות<input id="pub-views" type="number" value=${f.views} onChange=${set('views')} /></label>
+      <label className="lbl">תגובות<input id="pub-com" type="number" value=${f.comments} onChange=${set('comments')} /></label>
+      <label className="lbl">לידים / נרשמים<input id="pub-leads" type="number" value=${f.leads} onChange=${set('leads')} /></label>
+      <label className="lbl">הוצאה (₪)<input id="pub-spend" type="number" value=${f.spend} onChange=${set('spend')} /></label>
+    </div>
+    <label className="lbl">הערות<textarea id="pub-notes" value=${f.notes} onChange=${set('notes')}></textarea></label>
+    <div className="row"><button className="go" onClick=${() => safe(S.db.doc('productions/' + p.id).update({ publish: f, turn: 'done', stage: 'publish', updated_at: now(), note: '' }), 'נשמר')}>שמור</button></div></div><//>`;
+}
+
+// ----- Production log -----
+function ProdLog({ p }) {
+  const S = useStudio();
+  const dec = useCol(S.db, 'decisions', ['at', 'desc'], 1000);
+  const ledger = useCol(S.db, 'ledger', ['at', 'desc'], 1000);
+  const mine = dec.docs.filter((d) => d.production_id === p.id);
+  const costs = ledger.docs.filter((l) => l.production_id === p.id);
+  const jobs = S.queue.filter((q) => q.production_id === p.id);
+  return html`<div className="grid2"><div className="card"><h2>יומן החלטות</h2>${!mine.length ? html`<div className="empty">עוד אין החלטות.</div>` : html`<div className="log">${mine.map((d) => html`<div key=${d.id}><span className="faint">${fmtDate(d.at)}</span>
+      <span><${Pill} tone=${d.verdict === 'approved' ? 'ok' : 'bad'}>${d.verdict === 'approved' ? 'אושר' : 'נדחה'}<//> ${(STAGES[STAGE_IDX[d.stage]] || {}).label || d.stage} · ${d.item}${d.word ? ' · "' + d.word + '"' : ''} · ניסיון ${d.attempt || 1}
+      ${d.reasons && d.reasons.length ? html`<div className="faint">${d.reasons.join(', ')}${d.note ? ' · ' + d.note : ''}</div>` : d.note ? html`<div className="faint">${d.note}</div>` : null}</span></div>`)}</div>`}</div>
+    <div className="card"><h2>משימות ועלויות</h2>
+      <div className="log">${jobs.map((j) => html`<div key=${j.id}><span className="faint">${fmtDate(j.created_at)}</span><span>${j.kind} <${Pill} tone=${{ done: 'ok', failed: 'bad', pending: 'you', working: 'claude' }[j.status]}>${j.status}<//>${j.result_note ? html`<div className="faint">${j.result_note}</div>` : null}</span></div>`)}</div>
+      <div className="faint">עלויות: ${costs.map((c) => `${c.provider} ${usd(c.cost_usd)}`).join(' · ') || 'אין'}</div></div></div>`;
+}
+
+// ---------------- Libraries ----------------
+function EditableList({ path, fields, items, empty, order }) {
+  const S = useStudio();
+  const blank = Object.fromEntries(fields.map((f) => [f.key, f.default || '']));
+  const [draft, setDraft] = useState(blank);
+  const [editing, setEditing] = useState(null);
+  const [q, setQ] = useState('');
+  const shown = items.filter((it) => !q || JSON.stringify(it).includes(q));
+  const input = (f, val, on, id) => f.type === 'select' ? html`<select id=${id} value=${val || ''} onChange=${(e) => on(e.target.value)}>${f.options.map((o) => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select>` :
+    f.type === 'area' ? html`<textarea id=${id} value=${val || ''} onChange=${(e) => on(e.target.value)}></textarea>` : html`<input id=${id} value=${val || ''} onChange=${(e) => on(e.target.value)} />`;
+  return html`<div className="grid2" style=${{ alignItems: 'start' }}>
+    <div className="card"><h3>הוספה</h3>${fields.map((f) => html`<label key=${f.key} className="lbl">${f.label}${input(f, draft[f.key], (v) => setDraft({ ...draft, [f.key]: v }), 'add-' + path + '-' + f.key)}</label>`)}
+      <button className="primary" disabled=${!draft[fields[0].key]} onClick=${async () => { await safe(S.db.collection(path).add({ ...draft, created_at: now(), source: 'manual' }), 'נוסף'); setDraft(blank); }}>הוסף</button></div>
+    <div className="card"><input id=${'q-' + path} placeholder="חיפוש" value=${q} onChange=${(e) => setQ(e.target.value)} />
+      ${!shown.length ? html`<div className="empty">${empty}</div>` : html`<div className="tbl"><table><thead><tr>${fields.filter((f) => !f.hide).map((f) => html`<th key=${f.key}>${f.label}</th>`)}<th></th></tr></thead><tbody>
+      ${shown.map((it) => editing && editing.id === it.id ? html`<tr key=${it.id}>${fields.filter((f) => !f.hide).map((f) => html`<td key=${f.key}>${input(f, editing[f.key], (v) => setEditing({ ...editing, [f.key]: v }), 'ed-' + it.id + '-' + f.key)}</td>`)}
+          <td><button className="sm primary" onClick=${async () => { const { id, ...rest } = editing; await safe(S.db.doc(path + '/' + id).set(rest), 'נשמר'); setEditing(null); }}>שמור</button></td></tr>` :
+        html`<tr key=${it.id}>${fields.filter((f) => !f.hide).map((f) => html`<td key=${f.key}>${f.type === 'select' ? ((f.options.find((o) => o[0] === it[f.key]) || [])[1] || it[f.key]) : String(it[f.key] == null ? '' : it[f.key])}</td>`)}
+          <td style=${{ whiteSpace: 'nowrap' }}><button className="sm ghost" onClick=${() => setEditing(it)}>עריכה</button><button className="sm ghost danger" onClick=${() => safe(S.db.doc(path + '/' + it.id).delete(), 'נמחק')}>מחק</button></td></tr>`)}
+      </tbody></table></div>`}</div></div>`;
+}
+
+function Libraries() {
+  const S = useStudio();
+  const [tab, setTab] = useState('words');
+  const tabs = [['words', 'בנקי מילים'], ['rules', 'חוקים'], ['agendas', 'אג׳נדות וסגירים'], ['structures', 'מבנים'], ['tools', 'ארגז כלים'], ['presenters', 'מציגים'], ['assets', 'נכסים אמיתיים'], ['music', 'מוזיקה'], ['brand', 'מותג']];
+  const assets = useCol(S.db, 'assets', ['created_at', 'desc'], 500);
+  const music = useCol(S.db, 'music', ['created_at', 'desc'], 200);
+  const suggested = S.rules.filter((r) => r.status === 'suggested');
+  return html`<div><h1>ספריות</h1><div className="muted">מה שמשותף לכל הסרטונים. Claude קורא את כל אלה לפני כל כתיבה ויצירה.</div></div>
+    <div className="tabs">${tabs.map(([k, l]) => html`<button key=${k} className=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${l}${k === 'rules' && suggested.length ? ` (${suggested.length} מוצעים)` : ''}</button>`)}</div>
+    ${tab === 'words' ? html`<h2>בנק "לנקד" <span className="faint">${S.nq.length}</span></h2><div className="faint">מילים שנשמעות נכון רק עם ניקוד. Claude מנקד אותן אוטומטית לפני כל הקלטה, לפי ההקשר.</div>
+      <${EditableList} path="words_niqqud" items=${S.nq} empty="הבנק ריק. הוא מתמלא מלולאת המילים בשלב הקול." fields=${[{ key: 'word', label: 'מילה' }, { key: 'niqqud', label: 'ניקוד שעבד' }, { key: 'example', label: 'משפט לדוגמה' }]} />
+      <h2>בנק "לא להשתמש" <span className="faint">${S.banned.length}</span></h2><div className="faint">מילים שגם ניקוד לא הציל. Claude לא כותב אותן בתסריטים, ומשתמש בחלופה.</div>
+      <${EditableList} path="words_banned" items=${S.banned} empty="הבנק ריק." fields=${[{ key: 'word', label: 'מילה' }, { key: 'replacement', label: 'חלופה' }, { key: 'reason', label: 'למה' }, { key: 'example', label: 'משפט מקורי' }]} />` : null}
+    ${tab === 'rules' ? html`${suggested.length ? html`<div className="card"><h2>חוקים שהוצעו מהלמידה</h2>${suggested.map((r) => html`<div key=${r.id} className="row between"><span>${r.text} <span className="faint">${r.evidence || ''}</span></span>
+        <span className="row"><button className="sm go" onClick=${() => safe(S.db.doc('rules/' + r.id).update({ status: 'active', approved_at: now() }), 'החוק הופעל')}>הפעל</button><button className="sm" onClick=${() => safe(S.db.doc('rules/' + r.id).update({ status: 'off' }))}>דחה</button></span></div>`)}</div>` : null}
+      <${EditableList} path="rules" items=${S.rules} empty="אין חוקים." fields=${[{ key: 'text', label: 'החוק', type: 'area' }, { key: 'domain', label: 'תחום', type: 'select', options: [['writing', 'כתיבה'], ['voice', 'קול'], ['visual', 'ויזואל'], ['edit', 'עריכה'], ['ads', 'מודעות'], ['brand', 'מותג']], default: 'writing' }, { key: 'applies', label: 'חל על', default: 'הכול' }, { key: 'status', label: 'מצב', type: 'select', options: [['active', 'פעיל'], ['suggested', 'מוצע'], ['off', 'כבוי']], default: 'active' }]} />` : null}
+    ${tab === 'agendas' ? html`<${EditableList} path="agendas" items=${S.agendas} empty="אין אג׳נדות." fields=${[{ key: 'label', label: 'שם' }, { key: 'channel', label: 'ערוץ', type: 'select', options: [['organic', 'אורגני'], ['ad', 'מודעה'], ['whatsapp', 'וואטסאפ']], default: 'organic' }, { key: 'cta', label: 'סגיר' }, { key: 'cta_rule', label: 'כלל הסגיר', type: 'area' }, { key: 'length_sec', label: 'אורך מומלץ' }, { key: 'metric', label: 'מדד הצלחה' }, { key: 'order', label: 'סדר', hide: true }]} />` : null}
+    ${tab === 'structures' ? html`<div className="grid2">${S.structures.map((s) => html`<div key=${s.id} className="card"><h3>${s.name}</h3><div className="faint">${s.description}</div>
+        <ol>${(s.beats || []).map((b, i) => html`<li key=${i}><b>${b.label}</b> · ${b.goal}${b.share ? ` (${Math.round(b.share * 100)}%)` : ''}</li>`)}</ol></div>`)}</div>` : null}
+    ${tab === 'tools' ? html`<div className="grid3">${S.tools.map((t) => html`<div key=${t.id} className="card"><div className="row between"><h3>${t.name}</h3><${Pill}>${t.provider || 'פנימי'}<//></div><div className="muted">${t.description}</div><div className="faint">${t.cost_hint || ''}</div>${t.when ? html`<div className="faint">מתי: ${t.when}</div>` : null}</div>`)}</div>` : null}
+    ${tab === 'presenters' ? html`<div className="grid2">${S.presenters.map((x) => html`<div key=${x.id} className="card"><h3>${x.name}</h3><div className="faint">קול: ${x.voice_label || x.voice_id} · אווטאר: ${x.heygen_group_id ? 'הייג׳ן' : '—'}</div>
+        <div className="media-grid">${(x.looks || []).map((l) => html`<div key=${l.id} className="thumb">${l.preview ? html`<img src=${l.preview} alt=${l.label} loading="lazy" />` : null}<div className="meta">${l.label}${l.angle ? ' · ' + l.angle : ''}</div></div>`)}</div></div>`)}</div>` : null}
+    ${tab === 'assets' ? html`<div className="faint">חומר אמיתי של צמרות: רנדרים, תוכניות, צילומי רחפן ושטח. נפרד מספריית היצירות של הבינה המלאכותית.</div><${AssetUpload} col="assets" />
+      <div className="media-grid">${assets.docs.map((a) => html`<${GenThumb} key=${a.id} g=${a}><span>${a.title}</span><span className="faint">${(a.tags || []).join(', ')}</span><//>`)}</div>` : null}
+    ${tab === 'music' ? html`<${AssetUpload} col="music" accept="audio/*" /><div className="log">${music.docs.map((m) => html`<div key=${m.id}><span>${m.title}</span><audio controls preload="none" src=${m.url}></audio></div>`)}</div>` : null}
+    ${tab === 'brand' ? html`<${Brand} />` : null}`;
+}
+function AssetUpload({ col, accept }) {
+  const S = useStudio();
+  const [title, setTitle] = useState(''); const [tags, setTags] = useState(''); const [busy, setBusy] = useState(false);
+  if (!S.caps.assets) return html`<div className="faint">העלאת קבצים זמינה רק לעורכי הארטיפקט.</div>`;
+  return html`<div className="card flat"><div className="field-row"><label className="lbl">שם<input id=${'up-t-' + col} value=${title} onChange=${(e) => setTitle(e.target.value)} /></label>
+    <label className="lbl">תגיות (בפסיקים)<input id=${'up-g-' + col} value=${tags} onChange=${(e) => setTags(e.target.value)} /></label>
+    <label className="lbl">קובץ (עד 20MB)<input id=${'up-f-' + col} type="file" accept=${accept || 'image/*,video/*'} disabled=${busy} onChange=${async (e) => {
+      const file = e.target.files[0]; if (!file) return; setBusy(true);
+      try { const r = await S.caps.assets.upload(file); await safe(S.db.collection(col).add({ title: title || file.name, tags: tags.split(',').map((x) => x.trim()).filter(Boolean), url: r.url, asset_id: r.id, kind: file.type.startsWith('video') ? 'video' : file.type.startsWith('audio') ? 'audio' : 'image', created_at: now() }), 'הועלה'); setTitle(''); setTags(''); }
+      catch (err) { toast('ההעלאה נכשלה: ' + (err.message || err.code || ''), true); }
+      setBusy(false); e.target.value = ''; }} /></label></div></div>`;
+}
+function Brand() {
+  const S = useStudio(); const b = S.brand;
+  if (!b) return html`<div className="empty">ספר המותג עוד לא נטען.</div>`;
+  return html`<div className="card"><h2>${b.name || 'צמרות'}</h2><div className="muted">${b.summary || ''}</div>
+    <div className="grid3">${(b.colors || []).map((c) => html`<div key=${c.name}><div className="swatch" style=${{ background: c.hex }}></div><b>${c.name}</b> <span className="faint num">${c.hex}</span><div className="faint">${c.usage}</div></div>`)}</div>
+    <h3>כתיבה</h3><ul>${(b.writing || []).map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>
+    <h3>וידאו</h3><ul>${(b.video || []).map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>
+    ${b.source ? html`<div className="faint">מקור: ${b.source}</div>` : null}</div>`;
+}
+
+// ---------------- Generations library ----------------
+function Generations() {
+  const S = useStudio();
+  const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 1000);
+  const [f, setF] = useState('good'); const [q, setQ] = useState(''); const [kind, setKind] = useState('');
+  const list = gens.docs.filter((g) => (f === 'all' || (f === 'good' ? (g.rating === 'great' || g.rating === 'usable') : f === 'great' ? g.rating === 'great' : g.rating === 'rejected')) && (!kind || g.kind === kind) && (!q || JSON.stringify([g.tags, g.prompt, g.title]).includes(q)));
+  const [sel, setSel] = useState(null);
+  const [tagEdit, setTagEdit] = useState('');
+  return html`<div><h1>ספריית יצירות</h1><div className="muted">כל תמונה וכל וידאו שנוצרו, עם הפרומפט, המודל, העלות והציון. לפני יצירה חדשה Claude מחפש כאן קודם.</div></div>
+    <div className="row"><input id="gq" style=${{ maxWidth: 260 }} placeholder="חיפוש לפי תגית או פרומפט" value=${q} onChange=${(e) => setQ(e.target.value)} />
+      <select id="gk" style=${{ width: 'auto' }} value=${kind} onChange=${(e) => setKind(e.target.value)}><option value="">הכול</option><option value="image">תמונות</option><option value="video">וידאו</option></select>
+      <div className="chips">${[['good', 'מאושרים'], ['great', 'מעולים'], ['rejected', 'נפסלו'], ['all', 'הכול']].map(([k, l]) => html`<span key=${k} role="button" tabIndex="0" className=${'chip' + (f === k ? ' on' : '')} onClick=${() => setF(k)}>${l}</span>`)}</div></div>
+    ${!list.length ? html`<div className="empty">${gens.loaded ? 'אין פריטים בסינון הזה.' : 'טוען…'}</div>` : html`<div className="media-grid">${list.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${sel && sel.id === g.id} onClick=${() => { setSel(g); setTagEdit((g.tags || []).join(', ')); }}>
+      <span className="faint">${g.model || ''}</span><span>${(g.tags || []).slice(0, 3).join(' · ')}</span><//>`)}</div>`}
+    ${sel ? html`<div className="card"><div className="row between"><h3>${sel.title || 'פריט'}</h3><button className="ghost sm" onClick=${() => setSel(null)}>סגור</button></div>
+      <div className="faint">${sel.provider || ''} · ${sel.model || ''} · ${usd(sel.cost_usd)} · ${fmtDate(sel.created_at)}</div>
+      <div><b>פרומפט:</b> ${sel.prompt || '—'}</div>${sel.parent_id ? html`<div className="faint">נוצר מתוך פריט אחר בספרייה</div>` : null}
+      ${sel.reasons && sel.reasons.length ? html`<div className="faint">סיבת פסילה: ${sel.reasons.join(', ')} ${sel.note || ''}</div>` : null}
+      <label className="lbl">תגיות<input id="gen-tags" value=${tagEdit} onChange=${(e) => setTagEdit(e.target.value)} /></label>
+      <div className="row"><button className="sm primary" onClick=${() => safe(S.db.doc('generations/' + sel.id).update({ tags: tagEdit.split(',').map((x) => x.trim()).filter(Boolean) }), 'נשמר')}>שמור תגיות</button>
+        <button className="sm" onClick=${() => rateGen(S, sel, 'great')}>מעולה</button><button className="sm" onClick=${() => rateGen(S, sel, 'usable')}>שמיש</button>
+        ${sel.kind === 'image' ? html`<button className="sm" onClick=${() => enqueue(S, 'animate_image', null, { gen_id: sel.id }).then(() => toast('נשלח ל־Claude ליצירת וידאו מהתמונה'))}>צור וידאו מהתמונה</button>` : null}</div></div>` : null}`;
+}
+
+// ---------------- Learning ----------------
+function Learning() {
+  const S = useStudio();
+  const dec = useCol(S.db, 'decisions', ['at', 'desc'], 2000);
+  const stages = ['script', 'voice', 'storyboard', 'looks', 'generate', 'timeline'];
+  const stats = stages.map((st) => {
+    const all = dec.docs.filter((d) => d.stage === st);
+    const appr = all.filter((d) => d.verdict === 'approved');
+    const first = appr.filter((d) => (d.attempt || 1) <= 1);
+    const last20 = appr.slice(0, 20); const last20first = last20.filter((d) => (d.attempt || 1) <= 1).length;
+    const reasons = {}; all.filter((d) => d.verdict !== 'approved').forEach((d) => (d.reasons || []).forEach((r) => { reasons[r] = (reasons[r] || 0) + 1; }));
+    const level = ((S.settings.autonomy || {})[st]) || 1;
+    return { st, total: all.length, appr: appr.length, firstPct: appr.length ? Math.round((first.length / appr.length) * 100) : null, ready: last20.length >= 20 && last20first / 20 >= 0.9, reasons: Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 4), level };
+  });
+  const setLevel = (st, lv) => safe(S.db.doc('settings/main').set({ ...S.settings, autonomy: { ...(S.settings.autonomy || {}), [st]: lv } }), 'רמת האוטונומיה עודכנה');
+  const words = S.nq.length + S.banned.length;
+  return html`<div><h1>למידה</h1><div className="muted">כמה פעמים כל שלב אושר בניסיון הראשון, מה הסיבות הנפוצות לדחייה, ומתי שלב מוכן לעלות רמת אוטונומיה.</div></div>
+    <div className="kpis"><div className="kpi"><div className="v">${dec.docs.length}</div><div className="l">החלטות ביומן</div></div>
+      <div className="kpi"><div className="v">${words}</div><div className="l">מילים בבנקים</div></div>
+      <div className="kpi"><div className="v">${S.rules.filter((r) => r.status === 'active').length}</div><div className="l">חוקים פעילים</div></div>
+      <div className="kpi"><div className="v">${S.rules.filter((r) => r.status === 'suggested').length}</div><div className="l">חוקים מוצעים</div></div></div>
+    <div className="card"><div className="tbl"><table><thead><tr><th>שלב</th><th>החלטות</th><th>אושרו בניסיון ראשון</th><th>סיבות דחייה נפוצות</th><th>רמת אוטונומיה</th></tr></thead><tbody>
+      ${stats.map((s) => html`<tr key=${s.st}><td><b>${(STAGES[STAGE_IDX[s.st]] || {}).label}</b></td><td className="num">${s.total}</td>
+        <td className="num">${s.firstPct == null ? '—' : s.firstPct + '%'}${s.ready ? html` <${Pill} tone="ok">מוכן לעלות רמה<//>` : null}</td>
+        <td className="faint">${s.reasons.map(([r, n]) => `${r} (${n})`).join(', ') || '—'}</td>
+        <td><select id=${'lv-' + s.st} style=${{ width: 'auto' }} value=${s.level} onChange=${(e) => setLevel(s.st, Number(e.target.value))}><option value="1">1 · כל פריט לאישור</option><option value="2">2 · אוטומטי + מדגם</option><option value="3">3 · אוטומטי, רק חריגים</option></select></td></tr>`)}
+    </tbody></table></div><div className="faint">הרף להצעה: 90% אישור בניסיון ראשון ב־20 האישורים האחרונים. ההחלטה לעלות רמה תמיד שלך.</div></div>`;
+}
+
+// ---------------- Costs ----------------
+function Costs() {
+  const S = useStudio();
+  const ledger = useCol(S.db, 'ledger', ['at', 'desc'], 3000);
+  const sum = (arr) => arr.reduce((a, l) => a + (Number(l.cost_usd) || 0), 0);
+  const by = (key) => { const m = {}; ledger.docs.forEach((l) => { const k = l[key] || '—'; m[k] = (m[k] || 0) + (Number(l.cost_usd) || 0); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const month = new Date().toISOString().slice(0, 7);
+  const thisMonth = ledger.docs.filter((l) => (l.at || '').startsWith(month));
+  const prodName = (id) => (S.productions.find((p) => p.id === id) || {}).title || id;
+  const doneProds = S.productions.filter((p) => p.cost_usd > 0);
+  const [price, setPrice] = useState(S.settings.el_price_per_1k || '');
+  return html`<div><h1>עלויות</h1><div className="muted">כל קריאה לכל ספק נרשמת. עלות שמסומנת כהערכה מחושבת מהיחידות לפי המחירים בהגדרות.</div></div>
+    <div className="kpis"><div className="kpi"><div className="v">${usd(sum(thisMonth))}</div><div className="l">החודש</div></div>
+      <div className="kpi"><div className="v">${usd(sum(ledger.docs))}</div><div className="l">סה״כ</div></div>
+      <div className="kpi"><div className="v">${doneProds.length ? usd(sum(ledger.docs) / doneProds.length) : '—'}</div><div className="l">ממוצע להפקה</div></div>
+      <div className="kpi"><div className="v num">${thisMonth.filter((l) => l.provider === 'elevenlabs').reduce((a, l) => a + ((l.units || {}).chars || 0), 0).toLocaleString()}</div><div className="l">תווים באילבן לאבס החודש</div></div></div>
+    <div className="grid2"><div className="card"><h3>לפי ספק</h3><table><tbody>${by('provider').map(([k, v]) => html`<tr key=${k}><td>${k}</td><td className="num">${usd(v)}</td></tr>`)}</tbody></table></div>
+      <div className="card"><h3>לפי הפקה</h3><table><tbody>${by('production_id').slice(0, 15).map(([k, v]) => html`<tr key=${k}><td>${k === '—' ? 'כללי' : prodName(k)}</td><td className="num">${usd(v)}</td></tr>`)}</tbody></table></div></div>
+    <div className="card"><h3>הגדרות מחיר</h3><label className="lbl" style=${{ maxWidth: 300 }}>אילבן לאבס: דולר לכל 1,000 תווים<input id="el-price" type="number" step="0.01" value=${price} onChange=${(e) => setPrice(e.target.value)} onBlur=${() => safe(S.db.doc('settings/main').set({ ...S.settings, el_price_per_1k: Number(price) || 0 }), 'נשמר')} /></label></div>
+    <div className="card"><h3>פירוט אחרון</h3><div className="tbl"><table><thead><tr><th>מתי</th><th>ספק</th><th>פעולה</th><th>הפקה</th><th>יחידות</th><th>עלות</th></tr></thead><tbody>
+      ${ledger.docs.slice(0, 80).map((l) => html`<tr key=${l.id}><td className="faint">${fmtDate(l.at)}</td><td>${l.provider}</td><td>${l.action}</td><td>${l.production_id ? prodName(l.production_id) : ''}</td><td className="faint">${Object.entries(l.units || {}).map(([k, v]) => k + ': ' + v).join(', ')}</td><td className="num">${usd(l.cost_usd)}${l.estimated ? ' *' : ''}</td></tr>`)}
+    </tbody></table></div></div>`;
+}
+
+// ---------------- Stations & render worker ----------------
+const STATION_KEY = 'zstudio-station-id';
+function getStationId() { try { return localStorage.getItem(STATION_KEY); } catch (e) { return null; } }
+function setStationId(id) { try { localStorage.setItem(STATION_KEY, id); } catch (e) { /* storage blocked */ } }
+function inNight(settings) {
+  const [sh, sm] = String(settings.night_start || '18:00').split(':').map(Number);
+  const [eh, em] = String(settings.night_end || '07:00').split(':').map(Number);
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), s = sh * 60 + sm, e = eh * 60 + em;
+  return s > e ? (m >= s || m < e) : (m >= s && m < e);
+}
+const workerState = { running: false, progress: null, listeners: new Set() };
+function useWorkerState() { const [, f] = useState(0); useEffect(() => { const l = () => f((x) => x + 1); workerState.listeners.add(l); return () => workerState.listeners.delete(l); }, []); return workerState; }
+const emitWorker = () => workerState.listeners.forEach((l) => l());
+
+function RenderWorker() {
+  const S = useStudio();
+  const ref = useRef(S); ref.current = S;
+  useEffect(() => {
+    let stop = false;
+    const loop = async () => {
+      while (!stop) {
+        try { await tick(ref.current); } catch (e) { console.warn('render worker', e); }
+        await new Promise((r) => setTimeout(r, 20000));
+      }
+    };
+    loop();
+    return () => { stop = true; };
+  }, []);
+  return null;
+}
+async function tick(S) {
+  const sid = getStationId(); if (!sid || workerState.running) return;
+  const st = S.stations.find((x) => x.id === sid); if (!st || !st.enabled) return;
+  await S.db.doc('stations/' + sid).update({ last_seen: now() }).catch(() => {});
+  const night = inNight(S.settings);
+  const candidates = S.renders.filter((r) => r.status === 'queued' && (r.priority === 'now' || night)).sort((a, b) => (a.priority === 'now' ? -1 : 1) - (b.priority === 'now' ? -1 : 1) || String(a.created_at).localeCompare(String(b.created_at)));
+  // the weaker station takes shorter jobs first
+  if (st.power === 'low') candidates.sort((a, b) => (a.duration || 99) - (b.duration || 99));
+  for (const r of candidates) {
+    const lease = await S.db.doc('renders/' + r.id).acquire({ holder: sid, ttlMs: 600000 }).catch(() => ({ acquired: false }));
+    if (!lease.acquired) continue;
+    const fresh = await S.db.doc('renders/' + r.id).get();
+    if (!fresh.exists || fresh.data().status !== 'queued') continue;
+    await runRender(S, sid, st, { id: r.id, ...fresh.data() });
+    return;
+  }
+}
+async function runRender(S, sid, st, r) {
+  workerState.running = true; workerState.progress = { id: r.id, title: r.title, p: 0, label: 'מתחיל' }; emitWorker();
+  const rref = S.db.doc('renders/' + r.id);
+  const renew = setInterval(() => rref.acquire({ holder: sid, ttlMs: 600000 }).catch(() => {}), 240000);
+  const started = Date.now();
+  try {
+    await rref.update({ status: 'rendering', station: sid, station_name: st.name, started_at: now(), progress: 0 });
+    const tlDoc = await S.db.doc('productions/' + r.production_id + '/timeline/' + (r.timeline_doc || 'current')).get();
+    if (!tlDoc.exists) throw new Error('לא נמצא ציר זמן');
+    let tl = tlDoc.data().data;
+    if (r.variant && r.variant !== 'main') {
+      const v = await S.db.doc('productions/' + r.production_id + '/timeline/' + r.variant).get();
+      if (v.exists) tl = v.data().data;
+    }
+    tl = adaptTimeline(tl, r.format);
+    let lastWrite = 0;
+    const out = await ZStudioEngine.render(tl, { onProgress: (p, label) => {
+      workerState.progress = { id: r.id, title: r.title, p, label }; emitWorker();
+      if (Date.now() - lastWrite > 4000) { lastWrite = Date.now(); rref.update({ progress: p }).catch(() => {}); }
+    } });
+    const safeTitle = String(r.title || 'video').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+    const filename = `${safeTitle} ${r.format.replace(':', 'x')}${r.variant && r.variant !== 'main' ? ' ' + r.variant : ''} v${r.version || 1}.mp4`;
+    let path = null;
+    const desk = S.caps.desktop;
+    if (desk && desk.fs) {
+      const home = await desk.os.homedir();
+      const folder = st.folder || S.settings.local_folder || (home + '/Zamarot Studio');
+      const dir = folder + '/' + safeTitle;
+      await desk.fs.mkdir(dir, { recursive: true });
+      path = dir + '/' + filename;
+      await desk.fs.writeFile(path, out.bytes);
+    } else if (S.caps.downloads) {
+      await S.caps.downloads.save({ filename, data: new Blob([out.bytes], { type: 'video/mp4' }) }).catch(() => {});
+    }
+    await rref.update({ status: 'done', progress: 1, finished_at: now(), seconds: Math.round((Date.now() - started) / 1000), output: { path, filename, size: out.bytes.length, codec: out.codec, audio: out.audio } });
+    const left = (await S.db.collection('renders').where('production_id', '==', r.production_id).get()).docs.filter((d) => ['queued', 'rendering'].includes(d.data().status) && d.id !== r.id);
+    if (!left.length) await S.db.doc('productions/' + r.production_id).update({ turn: 'you', stage: 'outputs', note: 'הרינדור הסתיים', updated_at: now() }).catch(() => {});
+  } catch (e) {
+    await rref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});
+  } finally {
+    clearInterval(renew); workerState.running = false; workerState.progress = null; emitWorker();
+  }
+}
+
+function Stations() {
+  const S = useStudio();
+  const ws = useWorkerState();
+  const sid = getStationId();
+  const mine = S.stations.find((x) => x.id === sid);
+  const [name, setName] = useState(''); const [power, setPower] = useState('high');
+  const [ns, setNs] = useState(S.settings.night_start || '18:00'); const [ne, setNe] = useState(S.settings.night_end || '07:00');
+  const [folder, setFolder] = useState(S.settings.local_folder || '');
+  const desk = S.caps.desktop;
+  const [installState, setInstallState] = useState(null);
+  useEffect(() => { if (desk && desk.install && !desk.fs) desk.install.state().then(setInstallState).catch(() => {}); }, [desk]);
+  const register = async () => {
+    let platform = '';
+    try { platform = desk && desk.os ? await desk.os.platform() : navigator.platform; } catch (e) { platform = ''; }
+    const ref = await safe(S.db.collection('stations').add({ name: name || 'תחנה', power, enabled: true, platform, created_at: now(), last_seen: now(), desktop: !!(desk && desk.fs) }), 'המחשב נרשם כתחנת רינדור');
+    setStationId(ref.id);
+  };
+  const queued = S.renders.filter((r) => r.status === 'queued' || r.status === 'rendering');
+  return html`<div><h1>רינדור ותחנות</h1><div className="muted">כל מחשב שהאפליקציה פתוחה בו ונרשם כתחנה מרנדר מהתור. "עכשיו" נלקח מיד, השאר מתחיל בשעת הלילה.</div></div>
+    ${desk && desk.fs ? null : html`<div className="card flat"><b>שמירה מקומית דורשת את האפליקציה במחשב.</b>
+      <div className="faint">בלי התקנה התחנה עדיין מרנדרת, אבל כל קובץ יורד דרך חלון שמירה. מותקנת, היא שומרת ישר לתיקייה במחשב.</div>
+      ${installState === 'available' ? html`<button className="go" onClick=${() => desk.install.request()}>התקן כאפליקציה במחשב</button>` : html`<div className="faint">ההתקנה נעשית מתפריט הארטיפקט באפליקציית Claude למחשב: "Install as app".</div>`}</div>`}
+    <div className="grid2"><div className="card"><h2>המחשב הזה</h2>
+      ${mine ? html`<div className="row"><b>${mine.name}</b><${Pill} tone=${mine.enabled ? 'ok' : ''}>${mine.enabled ? 'פעילה' : 'מושבתת'}<//><${Pill}>${mine.power === 'low' ? 'עבודות קלות' : 'כל העבודות'}<//></div>
+        <div className="row"><button onClick=${() => safe(S.db.doc('stations/' + mine.id).update({ enabled: !mine.enabled }))}>${mine.enabled ? 'השבת' : 'הפעל'}</button>
+          <button className="ghost" onClick=${() => { setStationId(''); toast('המחשב הוסר מהתחנות'); }}>הסר את המחשב הזה</button></div>
+        ${ws.progress ? html`<div><div className="faint">מרנדר עכשיו: ${ws.progress.title} · ${ws.progress.label}</div><div className="bar"><i style=${{ width: Math.round(ws.progress.p * 100) + '%' }}></i></div></div>` : html`<div className="faint">${inNight(S.settings) ? 'שעת לילה: התחנה לוקחת כל עבודה בתור.' : 'שעות היום: התחנה לוקחת רק עבודות "עכשיו".'} האפליקציה צריכה להישאר פתוחה והמחשב ער.</div>`}` :
+        html`<div className="field-row"><label className="lbl">שם המחשב<input id="st-name" value=${name} onChange=${(e) => setName(e.target.value)} placeholder="למשל: המחשב החזק במשרד" /></label>
+          <label className="lbl">עוצמה<select id="st-power" value=${power} onChange=${(e) => setPower(e.target.value)}><option value="high">חזק: כל העבודות</option><option value="low">חלש: עבודות קצרות קודם</option></select></label></div>
+          <button className="go" onClick=${register}>רשום את המחשב כתחנת רינדור</button>`}</div>
+      <div className="card"><h2>הגדרות</h2><div className="field-row"><label className="lbl">תחילת לילה<input id="night-s" type="time" value=${ns} onChange=${(e) => setNs(e.target.value)} /></label>
+        <label className="lbl">סוף לילה<input id="night-e" type="time" value=${ne} onChange=${(e) => setNe(e.target.value)} /></label></div>
+        <label className="lbl">תיקיית שמירה במחשב<input id="local-folder" value=${folder} onChange=${(e) => setFolder(e.target.value)} placeholder="ברירת מחדל: Zamarot Studio בתיקיית הבית" /></label>
+        <button className="primary" onClick=${() => safe(S.db.doc('settings/main').set({ ...S.settings, night_start: ns, night_end: ne, local_folder: folder }), 'נשמר')}>שמור</button></div></div>
+    <div className="card"><h2>תחנות</h2>${!S.stations.length ? html`<div className="empty">אין תחנות רשומות.</div>` : html`<div className="tbl"><table><thead><tr><th>שם</th><th>עוצמה</th><th>מצב</th><th>נראתה לאחרונה</th></tr></thead><tbody>${S.stations.map((x) => html`<tr key=${x.id}><td>${x.name}${x.id === sid ? ' (המחשב הזה)' : ''}</td><td>${x.power === 'low' ? 'חלשה' : 'חזקה'}</td><td>${x.enabled ? 'פעילה' : 'מושבתת'}</td><td className="faint">${fmtDate(x.last_seen)}</td></tr>`)}</tbody></table></div>`}</div>
+    <div className="card"><h2>תור רינדור <span className="faint">${queued.length}</span></h2><${RenderList} list=${S.renders.slice(0, 60)} /></div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+})();
+</script>

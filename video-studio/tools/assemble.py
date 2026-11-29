@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Build the timeline document for one production from its approved segments.
+
+usage: python3 -I assemble.py <input.json> <output.json> <version>
+input.json: {"production": {...}, "segments": [...], "music": {"src", "volume"} | null, "accent": "#hex"}
+Each segment carries: index, duration, takes/current_take (audio url + words), visual
+{tool, selected_url, selected_kind, zoom, graphics:[{template, props, at, dur}]}.
+Output: {"version": N, "data": timeline} ready for ArtifactData set on productions/<id>/timeline/current.
+"""
+import json, sys
+
+FORMATS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+GAP = 0.12
+
+def take_of(seg):
+    takes = seg.get("takes") or []
+    return next((t for t in takes if t.get("id") == seg.get("current_take")), takes[-1] if takes else {})
+
+def caption_groups(words, offset, max_chars=22, max_words=4):
+    out, cur = [], []
+    for w in words:
+        cur.append(w)
+        text = " ".join(x["w"] for x in cur)
+        if len(cur) >= max_words or len(text) >= max_chars or w["w"].endswith((".", ",", "?", "!", ":")):
+            out.append({"start": round(offset + cur[0]["s"], 3), "end": round(offset + cur[-1]["e"] + 0.08, 3), "text": text})
+            cur = []
+    if cur:
+        out.append({"start": round(offset + cur[0]["s"], 3), "end": round(offset + cur[-1]["e"] + 0.08, 3), "text": " ".join(x["w"] for x in cur)})
+    return out
+
+def main():
+    inp, outp, version = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    d = json.load(open(inp, encoding="utf8"))
+    p, segs = d["production"], sorted(d["segments"], key=lambda s: s["index"])
+    w, h = FORMATS.get(p.get("format", "9:16"), FORMATS["9:16"])
+    tl = {"fps": 30, "width": w, "height": h, "clips": [], "graphics": [], "captions": [], "audio": [], "music": d.get("music"),
+          "brand": {"accent": d.get("accent", "#E3A33B")}}
+    t = 0.0
+    for s in segs:
+        tk = take_of(s)
+        dur = float(tk.get("duration") or s.get("duration") or 2.0)
+        start, end = round(t, 3), round(t + dur + GAP, 3)
+        if tk.get("url"):
+            tl["audio"].append({"src": tk["url"], "start": start, "duration": dur, "segment_id": s["id"]})
+        v = s.get("visual") or {}
+        tool = v.get("tool", "motion")
+        src, kind = v.get("selected_url"), v.get("selected_kind") or "video"
+        if src and tool != "motion":
+            zoom = v.get("zoom") or ({"from": 1.18, "to": 1.22} if tool == "zoom" else {"from": 1.0, "to": 1.08} if kind == "image" else {"from": 1, "to": 1})
+            tl["clips"].append({"id": "c" + s["id"], "track": "main", "start": start, "end": end, "src": src, "type": "image" if kind == "image" else "video",
+                                "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)})
+        for i, b in enumerate(v.get("broll") or []):
+            if b.get("url"):
+                bs = round(start + float(b.get("at", 0)), 3)
+                tl["clips"].append({"id": f"b{s['id']}{i}", "track": "broll", "start": bs, "end": round(min(end, bs + float(b.get("dur", dur))), 3), "src": b["url"],
+                                    "type": "image" if b.get("kind") == "image" else "video", "in": 0, "zoom": {"from": 1.0, "to": 1.06}, "segment_id": s["id"]})
+        hide_caps = False
+        for i, g in enumerate(v.get("graphics") or []):
+            gs = round(start + float(g.get("at", 0)), 3)
+            ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
+            tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
+            if g["template"] in ("cta", "stat"):
+                hide_caps = True
+        if not hide_caps:
+            tl["captions"] += caption_groups(tk.get("words") or [], start)
+        t = end
+    tl["duration"] = round(t + 0.3, 3)
+    json.dump({"version": version, "data": tl}, open(outp, "w", encoding="utf8"), ensure_ascii=False)
+    print(json.dumps({"duration": tl["duration"], "clips": len(tl["clips"]), "graphics": len(tl["graphics"]), "captions": len(tl["captions"])}))
+
+if __name__ == "__main__":
+    main()
