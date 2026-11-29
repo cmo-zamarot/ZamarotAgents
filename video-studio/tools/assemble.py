@@ -2,7 +2,10 @@
 """Build the timeline document for one production from its approved segments.
 
 usage: python3 -I assemble.py <input.json> <output.json> <version>
-input.json: {"production": {...}, "segments": [...], "music": {"src", "volume"} | null, "accent": "#hex"}
+input.json: {"production": {...}, "segments": [...], "music": {"src", "volume"} | null, "accent": "#hex", "presenter_name": "אמיר"}
+Presenter layout: production.presenter_layout ("full" default | "pip" | "hook_full": first avatar segment full screen, the rest in a window),
+or visual.layout per segment ("full" | "pip"). In "pip" the avatar clip goes on the 'pip' track (a small video-call window) and the
+segment's first b-roll/illustration fills the screen from second 0.
 Each segment carries: index, duration, takes/current_take (audio url + words), visual
 {tool, selected_url, selected_kind, zoom, graphics:[{template, props, at, dur}]}.
 Output: {"version": N, "data": timeline} ready for ArtifactData set on productions/<id>/timeline/current.
@@ -36,6 +39,9 @@ def main():
     tl = {"fps": 30, "width": w, "height": h, "clips": [], "graphics": [], "captions": [], "audio": [], "music": d.get("music"),
           "brand": {"accent": d.get("accent", "#E3A33B")}}
     t = 0.0
+    layout_all = p.get("presenter_layout") or "full"
+    AVATAR = ("avatar", "avatar_angle", "zoom")
+    first_avatar = next((x["id"] for x in segs if (x.get("visual") or {}).get("tool") in AVATAR), None)
     for s in segs:
         tk = take_of(s)
         dur = float(tk.get("duration") or s.get("duration") or 2.0)
@@ -45,12 +51,21 @@ def main():
         v = s.get("visual") or {}
         tool = v.get("tool", "motion")
         src, kind = v.get("selected_url"), v.get("selected_kind") or "video"
+        layout = v.get("layout") or ("full" if layout_all == "full" or (layout_all == "hook_full" and s["id"] == first_avatar) else "pip")
+        brolls = [b for b in (v.get("broll") or []) if b.get("url")]
+        if src and tool in AVATAR and layout == "pip":
+            until = float(v.get("avatar_until") or dur + GAP)
+            tl["clips"].append({"id": "p" + s["id"], "track": "pip", "start": start, "end": round(min(end, start + until + 0.05), 3), "src": src,
+                                "type": "image" if kind == "image" else "video", "in": float(v.get("in") or 0), "segment_id": s["id"], "label": d.get("presenter_name") or ""})
+            if brolls:   # the first picture covers the screen from the start of the segment
+                b0 = dict(brolls[0]); b0["dur"] = float(b0.get("dur", dur)) + float(b0.get("at", 0)); b0["at"] = 0; brolls[0] = b0
+            src = None
         if src and tool != "motion":
             zoom = v.get("zoom") or ({"from": 1.18, "to": 1.22} if tool == "zoom" else {"from": 1.0, "to": 1.08} if kind == "image" else {"from": 1, "to": 1})
             main_end = round(start + float(v["avatar_until"]) + 0.05, 3) if v.get("avatar_until") else end
             tl["clips"].append({"id": "c" + s["id"], "track": "main", "start": start, "end": min(end, main_end), "src": src, "type": "image" if kind == "image" else "video",
                                 "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)})
-        for i, b in enumerate(v.get("broll") or []):
+        for i, b in enumerate(brolls):
             if b.get("url"):
                 bs = round(start + float(b.get("at", 0)), 3)
                 tl["clips"].append({"id": f"b{s['id']}{i}", "track": "broll", "start": bs, "end": round(min(end, bs + float(b.get("dur", dur))), 3), "src": b["url"],

@@ -2,7 +2,8 @@
    The same drawFrame() paints both, so what is approved in the player is what gets rendered.
    Timeline shape:
    { fps, width, height, duration,
-     clips:    [{id, track:'main'|'broll', start, end, src, type:'video'|'image', in, zoom:{from,to}, segment_id}],
+     clips:    [{id, track:'main'|'broll'|'pip', start, end, src, type:'video'|'image', in, zoom:{from,to}, segment_id, label}],
+               'pip' = the presenter in a small video-call window over the picture (top-start corner); hidden while a 'stat' or 'cta' graphic is up.
      graphics: [{id, template:'title'|'stat'|'bullets'|'cta'|'tag'|'wordmark', start, end, props:{...}}],
      captions: [{start, end, text}],
      audio:    [{src, start, volume}],
@@ -91,6 +92,37 @@
       const v = media.videos.get(c.id);
       if (v && v.readyState >= 2) drawCover(ctx, v, W, H, zoom, v.videoWidth, v.videoHeight);
     }
+  }
+
+  // Presenter in a small rounded "video call" window. Face sits in the upper part of the source frame.
+  function drawPip(ctx, c, t, media, W, H, B, hide) {
+    const v = c.type === 'image' ? media.images.get(c.src) : media.videos.get(c.id);
+    const nw = c.type === 'image' ? v && v.naturalWidth : v && v.readyState >= 2 && v.videoWidth;
+    const nh = c.type === 'image' ? v && v.naturalHeight : v && v.videoHeight;
+    if (!nw || !nh) return;
+    const inA = ease(clamp((t - c.start) / 0.35, 0, 1)), outA = ease(clamp((c.end - t) / 0.3, 0, 1));
+    const a = Math.min(inA, outA) * (1 - hide);
+    if (a <= 0.01) return;
+    const w = W * 0.36, h = w * 1.22, x = W * 0.06, y = H * 0.16, r = W * 0.03;
+    const sc = 0.92 + 0.08 * a;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.translate(x + w / 2, y + h / 2); ctx.scale(sc, sc); ctx.translate(-(x + w / 2), -(y + h / 2));
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = W * 0.03; ctx.shadowOffsetY = W * 0.008;
+    ctx.fillStyle = '#ffffff'; roundRect(ctx, x - W * 0.006, y - W * 0.006, w + W * 0.012, h + W * 0.012, r + W * 0.006); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.save(); roundRect(ctx, x, y, w, h, r); ctx.clip();
+    const s = Math.max(w / nw, h / nh) * 1.6;           // crop in: head and shoulders
+    const dw = nw * s, dh = nh * s;
+    ctx.drawImage(v, x + (w - dw) / 2, y - dh * 0.15, dw, dh);
+    ctx.restore();
+    if (c.label) {
+      ctx.font = font(500, W * 0.028, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      const tw = ctx.measureText(c.label).width, ph = W * 0.05, pw = tw + W * 0.045;
+      const lx = x + w - W * 0.02 - pw, ly = y + h - W * 0.02 - ph;
+      ctx.fillStyle = 'rgba(20,24,40,0.72)'; roundRect(ctx, lx, ly, pw, ph, ph / 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillText(c.label, lx + pw - W * 0.022, ly + ph * 0.68);
+    }
+    ctx.restore();
   }
 
   function font(weight, px, fam) { return `${weight} ${Math.round(px)}px "${fam}", "Heebo", "Arial Hebrew", Arial, sans-serif`; }
@@ -238,11 +270,14 @@
     ctx.save();
     ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
     const clips = activeAt(tl.clips, t);
-    for (const c of clips.filter((c) => c.track !== 'broll')) drawClip(ctx, c, t, media, W, H);
+    for (const c of clips.filter((c) => c.track === 'main' || !c.track)) drawClip(ctx, c, t, media, W, H);
     for (const c of clips.filter((c) => c.track === 'broll')) {
       const fadeIn = clamp((t - c.start) / 0.15, 0, 1), fadeOut = clamp((c.end - t) / 0.15, 0, 1);
       ctx.globalAlpha = Math.min(fadeIn, fadeOut); drawClip(ctx, c, t, media, W, H); ctx.globalAlpha = 1;
     }
+    const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
+      .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
+    for (const c of clips.filter((c) => c.track === 'pip')) drawPip(ctx, c, t, media, W, H, B, big);
     for (const g of activeAt(tl.graphics, t)) {
       const fn = TEMPLATES[g.template];
       if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B);

@@ -189,7 +189,7 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 :root { --drawer-w: 360px; }
 main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .app.drawer-open main { margin-inline-end: var(--drawer-w); }
-.cdrawer { position: fixed; inset-block: 0; inset-inline-end: 0; width: var(--drawer-w); z-index: 30; background: rgb(var(--surface)); border-inline-start: 1px solid rgb(var(--line)); box-shadow: 0 0 40px -18px rgb(var(--shadow) / .35); display: grid; grid-template-rows: auto auto 1fr auto; transform: translateX(-100%); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+.cdrawer { position: fixed; inset-block: 0; inset-inline-end: 0; width: var(--drawer-w); z-index: 30; background: rgb(var(--surface)); border-inline-start: 1px solid rgb(var(--line)); box-shadow: 0 0 40px -18px rgb(var(--shadow) / .35); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; transform: translateX(-100%); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
 .cdrawer.open { transform: translateX(0); }
 .cdrawer .cd-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgb(var(--line)); }
 .cdrawer .cd-head h2 { font-size: 15px; margin: 0; flex: 1; }
@@ -208,6 +208,62 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .cd-job .bar { height: 3px; border-radius: 3px; background: rgb(var(--s-violet) / .15); overflow: hidden; }
 .cd-job .bar i { display: block; height: 100%; width: 40%; background: rgb(var(--s-violet)); border-radius: 3px; animation: cdBar 1.6s ease-in-out infinite; }
 .cd-done { display: grid; gap: 2px; font-size: 12.5px; padding-inline-start: 10px; border-inline-start: 2px solid rgb(var(--s-green) / .5); }
+.cd-body.chat { gap: 10px; padding-top: 14px; }
+.msg { display: grid; gap: 3px; max-width: 88%; animation: cdIn .3s ease both; }
+.msg .b { padding: 9px 12px; border-radius: 16px; font-size: 13px; line-height: 1.55; }
+.msg.claude { justify-self: start; }
+.msg.claude .b { background: rgb(var(--surface-3)); border-start-start-radius: 6px; }
+.msg.claude.live .b { background: rgb(var(--s-violet-bg)); }
+.msg.claude.failed .b { background: rgb(var(--s-red-bg)); }
+.msg.me { justify-self: end; text-align: start; }
+.msg.me .b { background: rgb(var(--brand)); color: rgb(var(--on-brand)); border-start-end-radius: 6px; }
+.msg .faint { font-size: 11.5px; padding-inline: 4px; }
+.sysline { justify-self: center; font-size: 11.5px; color: rgb(var(--ink-faint)); background: rgb(var(--surface-2)); border: 1px dashed rgb(var(--line)); border-radius: 999px; padding: 2px 10px; }
+.typing { display: inline-flex; gap: 4px; align-items: center; height: 10px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: #D97757; animation: tdot 1.1s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes tdot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-5px); opacity: 1; } }
+.mascot { display: inline-grid; flex: none; }
+.mascot .m-body { fill: #D97757; }
+.mascot .m-eye { fill: #fff; transform-box: fill-box; transform-origin: center; animation: blink 5.2s infinite; }
+.mascot .m-eyes { transition: transform .5s ease; }
+.mascot .m-mouth { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+.mascot.busy svg { animation: bob 1.6s ease-in-out infinite; }
+.mascot.busy .m-eye { animation-duration: 2.6s; }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .typing i, .mascot svg, .mascot .m-eye { animation: none; } }
+.gen-top { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.gen-progress { display: grid; gap: 8px; justify-items: start; font-size: 13px; }
+.gen-progress .dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.gen-progress .dot { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; text-decoration: none; color: rgb(var(--s-amber)); background: rgb(var(--s-amber-bg)); border: 1px solid rgb(var(--s-amber) / .3); }
+.gen-progress .dot.ok { color: rgb(var(--s-green)); background: rgb(var(--s-green-bg)); border-color: rgb(var(--s-green) / .3); }
+.gen-progress .dot.motion { color: rgb(var(--ink-faint)); background: rgb(var(--surface-2)); border-color: rgb(var(--line)); }
+.gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; align-items: start; }
+.gen-card { border: 1px solid rgb(var(--line)); border-radius: 16px; padding: 10px; display: grid; gap: 8px; background: rgb(var(--surface)); scroll-margin: 80px; }
+.gen-card.ok { border-color: rgb(var(--s-green) / .45); }
+.gc-head { display: flex; align-items: center; gap: 6px; }
+.gc-head .num { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: rgb(var(--ink)); color: rgb(var(--bg)); font-size: 12px; font-weight: 600; }
+.gc-head .check { margin-inline-start: auto; color: rgb(var(--s-green)); font-weight: 700; }
+.gc-text { font-size: 12.5px; color: rgb(var(--ink-muted)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gc-motion { height: 120px; display: grid; place-items: center; border-radius: 12px; background: rgb(var(--surface-2)); border: 1px dashed rgb(var(--line)); font-size: 12.5px; color: rgb(var(--ink-faint)); }
+.gc-sub { font-size: 11px; color: rgb(var(--ink-faint)); }
+.gc-desc summary { font-size: 11.5px; color: rgb(var(--ink-faint)); cursor: pointer; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { width: 108px; }
+.opt { position: relative; }
+.opt.small { width: 76px; }
+.opt.small .opt-act .icon { width: 26px; height: 26px; }
+.opt .thumb { border-radius: 12px; }
+.opt .thumb .meta { display: none; }
+.opt.rej { opacity: .45; }
+.opt .badge { position: absolute; top: 6px; inset-inline-start: 6px; font-size: 11px; background: rgb(var(--s-green)); color: #fff; border-radius: 999px; padding: 1px 8px; pointer-events: none; }
+.opt .badge.bad { background: rgb(var(--s-red)); }
+.opt .at { position: absolute; top: 6px; inset-inline-end: 6px; font-size: 10.5px; background: rgb(0 0 0 / .6); color: #fff; border-radius: 6px; padding: 0 5px; pointer-events: none; }
+.opt-act { display: flex; gap: 4px; margin-top: 6px; }
+.opt-act .sm.go { flex: 1; }
+.opt-act .icon { width: 30px; padding: 0; display: grid; place-items: center; }
+.opt-act .icon.on { color: #b7791f; border-color: #b7791f; }
 .cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
 .cdrawer .cd-foot textarea { min-height: 64px; resize: vertical; }
 .cd-tab { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; z-index: 25; display: flex; align-items: center; gap: 8px; height: 36px; padding-inline: 10px 14px; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--lift); font-size: 13px; color: rgb(var(--ink)); }
@@ -511,49 +567,61 @@ function useDrawer(S) {
 }
 const PanelIcon = () => html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>`;
 function sinceText(iso) { if (!iso) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'עכשיו' : s < 3600 ? `לפני ${Math.round(s / 60)} דק׳` : fmtDate(iso); }
+// A small Claude mascot: blinks now and then, looks around; busier while working.
+function Mascot({ busy, size }) {
+  const [look, setLook] = useState(0);
+  useEffect(() => { const i = setInterval(() => setLook((Math.random() * 3 | 0) - 1), busy ? 1400 : 3200); return () => clearInterval(i); }, [busy]);
+  const z = size || 30; const dx = look * 1.6;
+  return html`<span className=${'mascot' + (busy ? ' busy' : '')} style=${{ width: z, height: z }} aria-hidden="true">
+    <svg viewBox="0 0 40 40" width=${z} height=${z}><path className="m-body" d="M20 3c9 0 17 6.5 17 16.5S30 37 20 37 3 29.5 3 19.5 11 3 20 3z"/>
+      <g className="m-eyes" style=${{ transform: `translateX(${dx}px)` }}><ellipse className="m-eye" cx="14.5" cy="19" rx="2.6" ry="3.4"/><ellipse className="m-eye" cx="25.5" cy="19" rx="2.6" ry="3.4"/></g>
+      <path className="m-mouth" d=${busy ? 'M17 27q3 1.6 6 0' : 'M16.5 26.5q3.5 3 7 0'} fill="none"/></svg></span>`;
+}
+const Typing = () => html`<span className="typing" aria-label="Claude עובד"><i></i><i></i><i></i></span>`;
 function ClaudeDrawer({ open, setOpen }) {
   const S = useStudio(); useNow(10000);
   const st = claudeState(S);
   const title = (id) => (S.productions.find((p) => p.id === id) || {}).title || '';
-  const done = S.queue.filter((q) => q.status === 'done' || q.status === 'failed').sort((a, b) => String(b.finished_at || '').localeCompare(String(a.finished_at || ''))).slice(0, 8);
-  const pending = st.jobs.filter((j) => j.status === 'pending');
+  const label = (j) => JOB_LABEL[j.kind] || (j.kind === 'message' ? 'הודעה' : j.kind);
+  const t = (j) => j.finished_at || j.started_at || j.created_at || '';
+  const done = S.queue.filter((q) => q.status === 'done' || q.status === 'failed').sort((x, y) => String(t(x)).localeCompare(String(t(y)))).slice(-14);
+  const pending = st.jobs.filter((j) => j.status === 'pending').sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
   const [msg, setMsg] = useState(''); const [wake, setWake] = useState('');
+  const feed = useRef(null);
+  const sig = done.map((j) => j.id).join() + '|' + st.working.map((j) => j.id + j.progress_label).join() + '|' + pending.length;
+  useEffect(() => { const el = feed.current; if (el) el.scrollTop = el.scrollHeight; }, [sig, open]);
   const send = async () => {
     const text = msg.trim(); if (!text) return;
-    await safe(S.db.collection('queue').add({ kind: 'message', payload: { text }, production_id: (location.hash.match(/^#p-(.+)$/) || [])[1] || null, segment_id: null, status: 'pending', created_at: now(), by: S.me || null }), 'נשלח ל־Claude');
+    await safe(S.db.collection('queue').add({ kind: 'message', payload: { text }, production_id: (location.hash.match(/^#p-(.+)$/) || [])[1] || null, segment_id: null, status: 'pending', created_at: now(), by: S.me || null }));
     setMsg(''); await wakeClaude(S, 'הודעה מהמגירה', true);
   };
   const cls = st.online ? ' cd-on' : st.calling ? ' cd-calling' : '';
-  const stateLine = st.online ? 'עובד עכשיו' : st.calling ? 'נשלחה קריאה · מתחיל תוך רגע' : st.jobs.length ? 'לא פעיל כרגע · העבודה תתחיל כשיופעל' : 'פנוי';
-  const total = st.jobs.reduce((a, j) => a + (ETA_SEC[j.kind] || 120), 0);
+  const stateLine = st.online ? 'עובד עכשיו' : st.calling ? 'מתעורר…' : st.jobs.length ? 'לא פעיל כרגע · אתחיל כשאופעל' : 'פנוי';
+  const meta = (j) => html`<span className="faint">${title(j.production_id) ? title(j.production_id) + ' · ' : ''}${sinceText(t(j))}${j.production_id ? html` · <a href=${'#p-' + j.production_id}>להפקה</a>` : null}</span>`;
+  const bubble = (j) => j.kind === 'message'
+    ? html`<div key=${j.id} className="msg me"><div className="b">${(j.payload || {}).text}</div></div>
+           ${j.result_note || j.error ? html`<div key=${j.id + 'r'} className="msg claude"><div className="b">${j.result_note || j.error}</div>${meta(j)}</div>` : null}`
+    : html`<div key=${j.id} className=${'msg claude' + (j.status === 'failed' ? ' failed' : '')}><div className="b"><b>${label(j)}</b>${j.result_note || j.error ? html`<br/>${j.result_note || j.error}` : null}</div>${meta(j)}</div>`;
   return html`
-    ${!open ? html`<button className=${'cd-tab' + cls} onClick=${() => setOpen(true)} aria-label="פתח את Claude"><span className="cd-mark">C<span className="dot"></span></span>Claude${st.jobs.length ? html` · <span className="faint">${st.online ? 'עובד' : st.jobs.length + ' בתור'}</span>` : null}</button>` : null}
+    ${!open ? html`<button className=${'cd-tab' + cls} onClick=${() => setOpen(true)} aria-label="פתח את Claude"><${Mascot} busy=${st.online} size=${24} />Claude${st.jobs.length ? html` · <span className="faint">${st.online ? 'עובד' : st.jobs.length + ' בתור'}</span>` : null}</button>` : null}
     <aside className=${'cdrawer' + (open ? ' open' : '') + cls} aria-label="Claude" inert=${open ? undefined : ''}>
-      <div className="cd-head"><span className="cd-mark">C<span className="dot"></span></span><h2>Claude</h2>
+      <div className="cd-head"><${Mascot} busy=${st.online} /><div style=${{ flex: 1, display: 'grid' }}><b>Claude</b><span className="faint" style=${{ fontSize: 12 }}>${stateLine}${st.jobs.length ? ` · ${st.jobs.length} משימות` : ''}</span></div>
         <button className="icon-btn" title="סגור את המגירה" aria-label="סגור את המגירה" onClick=${() => setOpen(false)}><${PanelIcon} /></button></div>
-      <div className="cd-state"><b>${stateLine}</b>
-        <span className="faint">${st.jobs.length ? `${st.jobs.length} משימות · זמן משוער ${fmtDur(total)}` : 'אין משימות פתוחות'}${st.w.last_seen ? ` · נראה ${sinceText(st.w.last_seen)}` : ''}</span></div>
-      <div className="cd-body">
-        ${st.working.length ? html`<div className="cd-sec">עובד על</div>${st.working.map((j) => html`<div key=${j.id} className="cd-job working">
-          <span className="t">${JOB_LABEL[j.kind] || j.kind}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>
-          ${j.progress_label ? html`<span>${j.progress_label}</span>` : null}
-          <div className="bar"><i></i></div><span className="faint">התחיל ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}` : null}
-        ${pending.length ? html`<div className="cd-sec">בתור</div>${pending.map((j) => html`<div key=${j.id} className="cd-job"><span className="t">${JOB_LABEL[j.kind] || (j.kind === 'message' ? 'הודעה' : j.kind)}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>${j.kind === 'message' ? html`<span className="faint">${(j.payload || {}).text}</span>` : null}</div>`)}` : null}
-        ${!st.jobs.length ? html`<div className="faint">כשתשלח משהו לעבודה, אראה כאן מה אני עושה ובאיזה שלב.</div>` : null}
-        ${done.length ? html`<div className="cd-sec">הסתיים לאחרונה</div>${done.map((j) => html`<div key=${j.id} className="cd-done">
-          <span><b>${JOB_LABEL[j.kind] || (j.kind === 'message' ? 'הודעה' : j.kind)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</span>
-          ${j.kind === 'message' ? html`<span className="faint">את/ה: ${(j.payload || {}).text}</span>` : null}
-          ${j.result_note || j.error ? html`<span>${j.result_note || j.error}</span>` : null}
-          <span className="faint">${sinceText(j.finished_at)}${j.production_id ? html` · <a href=${'#p-' + j.production_id}>להפקה</a>` : null}</span></div>`)}` : null}
+      <div className="cd-body chat" ref=${feed}>
+        ${!done.length && !st.jobs.length ? html`<div className="faint" style=${{ textAlign: 'center', padding: '24px 8px' }}>כשתשלח משהו לעבודה, אכתוב כאן מה אני עושה.</div>` : null}
+        ${done.map(bubble)}
+        ${pending.map((j) => j.kind === 'message' ? html`<div key=${j.id} className="msg me"><div className="b">${(j.payload || {}).text}</div><span className="faint">ממתין</span></div>`
+          : html`<div key=${j.id} className="sysline">בתור: ${label(j)}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</div>`)}
+        ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}<div style=${{ marginTop: 6 }}><${Typing} /></div></div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
+        ${!st.online && st.calling ? html`<div className="msg claude live"><div className="b"><${Typing} /></div></div>` : null}
       </div>
       <div className="cd-foot">
-        <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
+        <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה (Ctrl+Enter לשליחה)" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
         <div className="row"><button className="primary sm" disabled=${!msg.trim()} onClick=${send}>שלח</button>
-          <button className="sm" onClick=${async () => { setWake('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setWake(r === 'sent' ? 'נשלחה קריאה' : r === 'recent' ? 'נשלח לפני רגע' : 'לא הצלחתי לקרוא'); }}>קריאה ל־Claude עכשיו</button>
+          <button className="sm ghost" onClick=${async () => { setWake('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setWake(r === 'sent' ? 'נשלחה קריאה' : r === 'recent' ? 'נשלח לפני רגע' : 'לא הצלחתי לקרוא'); }}>קריאה ל־Claude עכשיו</button>
           ${wake ? html`<span className="faint">${wake}</span>` : null}</div></div>
     </aside>`;
 }
-
 function RailClaude({ open }) {
   const S = useStudio(); useNow(15000); const st = claudeState(S);
   return html`<div className=${'status-box' + (st.online ? ' on' : st.calling ? ' calling' : '')} style=${{ alignItems: 'center' }}><span className="dot" style=${{ marginTop: 0 }}></span>
@@ -1056,33 +1124,61 @@ function Generate({ p, segs }) {
   const [rej, setRej] = useState(null);
   const bySeg = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose !== 'look' && g.purpose !== 'broll');
   const brollOf = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose === 'broll');
-  const ready = segs.length && segs.every((s) => (s.visual || {}).tool === 'motion' || (s.visual && s.visual.selected_gen));
+  const needs = segs.filter((s) => (s.visual || {}).tool !== 'motion');
+  const chosen = needs.filter((s) => s.visual && s.visual.selected_gen);
+  const ready = segs.length && chosen.length === needs.length;
   const pick = async (s, g) => {
     await rateGen(S, g, g.rating === 'great' ? 'great' : 'usable');
     await safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ visual: { ...(s.visual || {}), selected_gen: g.id, selected_url: g.url, selected_kind: g.kind } }));
     await decide(S, { production_id: p.id, segment_id: s.id, stage: 'generate', item: 'clip', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model, provider: g.provider, tool: (s.visual || {}).tool, parent_id: g.parent_id || null } });
   };
-  return html`<${StageGate} p=${p} stage="generate"><div className="card"><h2>יצירת מקטעים</h2>
-    <div className="faint">לכל מקטע בוחרים את התוצאה הטובה. "מעולה" מסמן פריט לשימוש חוזר בספריית היצירות. פסילה שולחת ל־Claude ליצירה חדשה עם הסיבה.</div>
-    ${segs.map((s) => { const list = bySeg(s); const tool = (s.visual || {}).tool; return html`<div key=${s.id} className=${'seg' + (s.visual && s.visual.selected_gen ? ' approved' : '')}>
-      <div className="head"><${Pill}>${s.index + 1}<//><${Pill} tone="accent">${TOOL_KINDS[tool] || tool || '—'}<//><span className="faint">${(s.visual || {}).description || ''}</span></div>
-      ${tool === 'motion' ? html`<div className="faint">מושן גרפיקס נבנה בציר הזמן עצמו, בלי יצירה.</div>` :
-        !list.length ? html`<div className="faint">${p.turn === 'claude' ? 'Claude מייצר…' : 'אין עדיין תוצאות.'}</div>` :
-        html`<div className="media-grid">${list.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${s.visual && s.visual.selected_gen === g.id}>
-          <span className="faint">${g.model || ''} · ${usd(g.cost_usd)}</span>
-          ${g.rating === 'rejected' ? html`<${Pill} tone="bad">נפסל<//>` : mine ? html`<div className="row"><button className="sm go" onClick=${() => pick(s, g)}>בחר</button>
-            <button className="sm" onClick=${() => rateGen(S, g, 'great')}>מעולה לספרייה</button><button className="sm danger" onClick=${() => setRej({ s, g })}>פסול</button></div>` : null}
-        <//>`)}</div>`}
-      ${brollOf(s).length ? html`<div className="faint">בתוך המקטע (נכנס אוטומטית לפי הסטוריבורד):</div><div className="media-grid">${brollOf(s).map((g) => html`<${GenThumb} key=${g.id} g=${g}>
-          <span className="faint">${g.title || ''}${g.at != null ? ' · משנייה ' + g.at : ''}</span>
-          ${g.rating === 'rejected' ? html`<${Pill} tone="bad">נפסל<//>` : mine ? html`<div className="row"><button className="sm" onClick=${() => rateGen(S, g, 'great')}>מעולה לספרייה</button><button className="sm danger" onClick=${() => setRej({ s, g })}>פסול</button></div>` : null}
-        <//>`)}</div>` : null}</div>`; })}
+  const singles = needs.filter((s) => !(s.visual && s.visual.selected_gen)).map((s) => [s, bySeg(s).filter((g) => g.rating !== 'rejected')]).filter(([, l]) => l.length === 1);
+  const dur = (s) => { const tk = (s.takes || []).find((x) => x.id === s.current_take); return tk && tk.duration ? tk.duration.toFixed(1) + ' שנ׳' : ''; };
+  const Opt = ({ s, g, small }) => { const sel = s.visual && s.visual.selected_gen === g.id; return html`<div className=${'opt' + (sel ? ' sel' : '') + (g.rating === 'rejected' ? ' rej' : '') + (small ? ' small' : '')}>
+      <${GenThumb} g=${g} selected=${sel} />
+      ${small && g.at != null ? html`<span className="at">${g.at}″</span>` : null}
+      ${sel ? html`<span className="badge">נבחר</span>` : g.rating === 'rejected' ? html`<span className="badge bad">נפסל</span>` : null}
+      ${mine && g.rating !== 'rejected' ? html`<div className="opt-act">
+        ${!small && !sel ? html`<button className="sm go" title="בחר למקטע" onClick=${() => pick(s, g)}>בחר</button>` : null}
+        <button className=${'sm icon' + (g.rating === 'great' ? ' on' : '')} title="מעולה: לשמור בספרייה" aria-label="מעולה" onClick=${() => rateGen(S, g, 'great')}>★</button>
+        <button className="sm icon danger" title="פסול וצור חדש" aria-label="פסול" onClick=${() => setRej({ s, g })}>✕</button></div>` : null}
+    </div>`; };
+  return html`<${StageGate} p=${p} stage="generate"><div className="card gen-page">
+    <div className="gen-top"><div><h2>יצירת מקטעים</h2><div className="faint">בכל מקטע בוחרים תוצאה אחת. ★ שומר בספרייה, ✕ פוסל ושולח ל־Claude ליצירה חדשה. לחיצה על תמונה מגדילה אותה.</div></div>
+      <div className="gen-progress"><b>${chosen.length} מתוך ${needs.length}</b> מקטעים נבחרו${segs.length - needs.length ? html` <span className="faint">· ${segs.length - needs.length} מושן בלי יצירה</span>` : null}
+        <div className="dots">${segs.map((s) => { const t = (s.visual || {}).tool; const ok = t === 'motion' || (s.visual && s.visual.selected_gen); return html`<a key=${s.id} href=${'#seg-' + p.id + '-' + s.id} onClick=${(e) => { e.preventDefault(); const el = document.getElementById('seg-' + p.id + '-' + s.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className=${'dot' + (ok ? ' ok' : '') + (t === 'motion' ? ' motion' : '')} title=${'מקטע ' + (s.index + 1)}>${s.index + 1}</a>`; })}</div>
+        ${mine && singles.length ? html`<button className="sm" onClick=${async () => { for (const [sg, l] of singles) await pick(sg, l[0]); }}>בחר את האפשרות היחידה ב־${singles.length} מקטעים</button>` : null}
+        ${mine && ready ? html`<button className="go" onClick=${() => advance(S, p, 'timeline', 'assemble')}>הרכב ציר זמן</button>` : null}</div></div>
+    <${PresenterLayout} p=${p} />
+    <div className="gen-grid">${segs.map((s) => { const list = bySeg(s); const v = s.visual || {}; const tool = v.tool; const br = brollOf(s); const ok = tool === 'motion' || v.selected_gen;
+      return html`<section key=${s.id} id=${'seg-' + p.id + '-' + s.id} className=${'gen-card' + (ok ? ' ok' : '')}>
+        <div className="gc-head"><span className="num">${s.index + 1}</span><${Pill} tone="accent">${TOOL_KINDS[tool] || tool || '—'}<//><span className="faint">${dur(s)}</span>${ok ? html`<span className="check" aria-label="מוכן">✓</span>` : null}</div>
+        <div className="gc-text" title=${s.text || ''}>${s.text || ''}</div>
+        ${tool === 'motion' ? html`<div className="gc-motion">מושן גרפיקס · נבנה בציר הזמן</div>` :
+          !list.length ? html`<div className="gc-motion">${p.turn === 'claude' ? html`<${Typing} /> Claude מייצר` : 'אין עדיין תוצאות'}</div>` :
+          html`<div className="opts">${list.map((g) => html`<${Opt} key=${g.id} s=${s} g=${g} />`)}</div>`}
+        ${br.length ? html`<div className="gc-sub">בתוך המקטע</div><div className="opts">${br.map((g) => html`<${Opt} key=${g.id} s=${s} g=${g} small=${true} />`)}</div>` : null}
+        <details className="gc-desc"><summary>סטוריבורד</summary><div className="faint">${v.description || ''}</div></details>
+      </section>`; })}</div>
     ${rej ? html`<${RejectBox} stage="generate" sendLabel="פסול וצור חדש" onCancel=${() => setRej(null)} onSend=${async (reasons, note) => {
         await rateGen(S, rej.g, 'rejected', reasons, note);
         await decide(S, { production_id: p.id, segment_id: rej.s.id, stage: 'generate', item: 'clip', ref: rej.g.id, verdict: 'rejected', reasons, note, attempt: rej.g.attempt || 1, recipe: { prompt: rej.g.prompt, model: rej.g.model } });
         await enqueue(S, 'regenerate_clip', p.id, { gen_id: rej.g.id, reasons, note }, rej.s.id); setRej(null); }} />` : null}
-    ${mine && ready ? html`<div className="row"><button className="go" onClick=${() => advance(S, p, 'timeline', 'assemble')}>כל המקטעים מוכנים. הרכב ציר זמן</button></div>` : null}
   </div><//>`;
+}
+
+// Where the presenter appears: full screen, or a small video-call window over the picture.
+const LAYOUTS = [['full', 'מסך מלא'], ['hook_full', 'פתיח מלא, אחר כך חלון'], ['pip', 'חלון צף כל הזמן']];
+function PresenterLayout({ p }) {
+  const S = useStudio(); const cur = p.presenter_layout || 'full';
+  const set = async (v) => {
+    if (v === cur) return;
+    await safe(S.db.doc('productions/' + p.id).update({ presenter_layout: v, updated_at: now() }));
+    if (p.stage === 'timeline') await enqueue(S, 'assemble', p.id, { reason: 'presenter_layout', layout: v });
+  };
+  return html`<div className="row" style=${{ gap: 10, alignItems: 'center' }}><span className="faint">המציג בסרטון:</span>
+    <div className="seg-ctl" role="group" aria-label="תצוגת המציג">${LAYOUTS.map(([k, l]) => html`<button key=${k} className=${cur === k ? 'on' : ''} aria-pressed=${cur === k} onClick=${() => set(k)}>${l}</button>`)}</div>
+    ${cur !== 'full' ? html`<span className="faint">החלון מוסתר אוטומטית כשעולה מספר גדול או מסך סגיר</span>` : null}</div>`;
 }
 
 // ----- Timeline -----
@@ -1129,6 +1225,7 @@ function Timeline({ p }) {
   const seekLane = (e) => { const r = e.currentTarget.getBoundingClientRect(); const v = ((e.clientX - r.left) / r.width) * tl.duration; playerRef.current && playerRef.current.seek(v); };
   return html`<${StageGate} p=${p} stage="timeline"><div className="card"><div className="row between"><h2>ציר זמן ${version ? html`<span className="faint">גרסה ${version}</span>` : null}</h2>
       <span className="faint">לחיצה על הווידאו עוצרת ומוסיפה הערה בנקודה הזו</span></div>
+    <${PresenterLayout} p=${p} />
     ${!tl ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מרכיב את ציר הזמן.' : 'אין עדיין ציר זמן.'}</div>` : html`
     <div className="player">
       <div className="stage-wrap" onClick=${onStage}><canvas ref=${canvasRef}></canvas>

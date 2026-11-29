@@ -67,7 +67,7 @@ Keep each file under 20 MB (shorten or compress with ffmpeg if needed).
   broll_ai / render3d / image_motion: Higgsfield (`generate_video`, Seedance 2.5 default; start image from an approved generation or asset; no text in the frame).
   broll_stock: pick from `assets` by tags.
   Save every result as `generations` (purpose `clip`, segment_id, prompt, model, cost). The user picks.
-- `assemble`: dump production + segments to a JSON file, run `tools/assemble.py`, write `timeline/current` (bump version, keep the old one as `timeline/v<N>`), production → stage `timeline`.
+- `assemble` (payload may carry `reason: presenter_layout`): dump production + segments to a JSON file (add `presenter_name` from the presenter), run `tools/assemble.py`; it honours `production.presenter_layout` (`full` | `hook_full` | `pip`: the presenter in a small video-call window over the segment's first picture), write `timeline/current` (bump version, keep the old one as `timeline/v<N>`), production → stage `timeline`.
 - `fix_comments` (comment_ids): resolve each comment surgically: retime/regraphic in the timeline, or re-generate only the segment involved. Set each comment `status: resolved, resolution`. New timeline version.
 - `variant` (kind hook|cta, count): write alternative hook/CTA texts, voice them, and save `timeline/<variant-key>` documents (same timeline with those segments swapped). Add them to the render list only when the user asks.
 - `convert` (parent_id, agenda): copy approved segments from the parent, rewrite hook and CTA for the new agenda (respect its `cta_rule`, e.g. no "comment a word" in ads), production stage `script` for review.
