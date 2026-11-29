@@ -38,7 +38,7 @@ Keep each file under 20 MB (shorten or compress with ffmpeg if needed).
 ## Jobs
 - `write_script`: write 4–8 segments following the structure beats and the agenda's CTA rule; target ~2.4 words/second of `length_sec`. Each segment: `set` `segments/s<NN>` with index, role, text, visual_hint, status `text`. Check every word against `words_banned`. Production → stage `script`.
 - `revise_script` (payload reasons, note): rewrite only what the reasons point at; keep segments the user edited (`edited_by_you`).
-- `voice_all`: for every segment run `tools/tts.py` (voice from the presenter; model `eleven_v3`), upload the mp3, append a take, set `current_take`, `status: voice_review`, `duration`. Apply `words_niqqud` to `text_sent`.
+- `voice_all`: for every segment run `tools/tts.py` (voice_id and `tts_model` from the presenter; default `eleven_v4`, which is what the team uses — v3 drifts from Amir's real voice), upload the mp3, append a take, set `current_take`, `status: voice_review`, `duration`. Apply `words_niqqud` to `text_sent`.
 - `voice_segment`: re-record one segment (reasons / new text). Same as above.
 - `niqqud_word` (word, token_index): niqqud that word by context (and any obvious neighbours), re-record, append take with `niqqud_text`; set the flag to `state: tried, niqqud: <word with niqqud>`. Status `voice_review`.
 - `rephrase_segment` (word): rewrite the sentence without the word, same meaning and length; flag → `state: rephrased, replacement, original_text, niqqud_tried`; update `text`; re-record. The app moves the word to `words_banned` when the take is approved.
