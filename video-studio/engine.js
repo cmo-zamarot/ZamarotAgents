@@ -83,7 +83,30 @@
     return z.from + (z.to - z.from) * clamp(p, 0, 1);
   }
 
+  // Draw cover-fit, scaled by z around a focus point (fx, fy in 0..1 of the source), kept inside the frame.
+  function drawCoverFocus(ctx, el, W, H, z, fx, fy, natW, natH) {
+    if (!natW || !natH) return;
+    const s = Math.max(W / natW, H / natH) * z, dw = natW * s, dh = natH * s;
+    const x = clamp(W / 2 - fx * dw, W - dw, 0), y = clamp(H * 0.42 - fy * dh, H - dh, 0);
+    ctx.drawImage(el, x, y, dw, dh);
+  }
+  // punch: [{at, z, fx, fy}] shots relative to the clip start; each shot drifts in slowly (+4%) until the next cut.
+  function punchAt(c, t) {
+    const rel = t - c.start, list = c.punch;
+    let i = 0; while (i + 1 < list.length && list[i + 1].at <= rel) i++;
+    const cur = list[i], nextAt = i + 1 < list.length ? list[i + 1].at : c.end - c.start;
+    const k = clamp((rel - cur.at) / Math.max(0.3, nextAt - cur.at), 0, 1);
+    return { z: cur.z * (1 + 0.04 * k), fx: cur.fx == null ? 0.5 : cur.fx, fy: cur.fy == null ? 0.33 : cur.fy };
+  }
+
   function drawClip(ctx, c, t, media, W, H) {
+    if (c.punch && c.punch.length) {
+      const q = punchAt(c, t);
+      const el = c.type === 'image' ? media.images.get(c.src) : media.videos.get(c.id);
+      if (!el) return;
+      const nw = c.type === 'image' ? el.naturalWidth : (el.readyState >= 2 && el.videoWidth), nh = c.type === 'image' ? el.naturalHeight : el.videoHeight;
+      return drawCoverFocus(ctx, el, W, H, q.z, q.fx, q.fy, nw, nh);
+    }
     const zoom = clipZoom(c, t);
     if (c.type === 'image') {
       const img = media.images.get(c.src);
@@ -339,7 +362,7 @@
         wrapLines(ctx, d.label || '', bw * 1.6).slice(0, 2).forEach((l, i) => ctx.fillText(l, cx, base + W * 0.07 + i * W * 0.055));
         ctx.globalAlpha = alpha;
       });
-      const ga = ease((p.inT - 2.0) / 0.6);
+      const ga = ease((p.inT - (g.props.gap_at == null ? 2.0 : +g.props.gap_at)) / 0.6);
       if (ga > 0) {
         ctx.globalAlpha = alpha * ga;
         const gx = W * 0.5, y1 = tops[1], y2 = tops[0];
@@ -506,7 +529,9 @@
       if (!this.buffers) this.buffers = await decodeAll(this.tl, this.ac);
       this.playing = true;
       this.startedAt = performance.now(); this.from = this.t;
-      this.nodes = scheduleMix(this.ac, this.tl, this.buffers, this.from, this.ac.destination);
+      if (!this.master) { this.master = this.ac.createGain(); this.master.connect(this.ac.destination); }
+      this.master.gain.value = this.muted ? 0 : 1;
+      this.nodes = scheduleMix(this.ac, this.tl, this.buffers, this.from, this.master);
       const tick = () => {
         if (!this.playing) return;
         this.t = this.from + (performance.now() - this.startedAt) / 1000;
@@ -534,6 +559,7 @@
       if (this.media) for (const v of this.media.videos.values()) v.pause();
     }
     stop() { this.pause(); }
+    setMuted(m) { this.muted = !!m; if (this.master) this.master.gain.value = this.muted ? 0 : 1; }
   }
 
   // ---------- final render (WebCodecs + mp4-muxer) ----------

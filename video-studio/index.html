@@ -145,6 +145,26 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .player { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .stage-wrap { position: relative; background: #000; border-radius: 16px; overflow: hidden; }
 .stage-wrap canvas { width: 100%; display: block; }
+.stage-wrap:fullscreen { display: grid; place-items: center; border-radius: 0; }
+.stage-wrap:fullscreen canvas { width: auto; height: 100vh; }
+.stage-col { display: grid; gap: 8px; min-width: 0; }
+.big-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; border: 0; background: rgb(255 255 255 / .9); color: #222944; font-size: 22px; padding-inline-start: 5px; box-shadow: 0 8px 30px rgb(0 0 0 / .35); }
+.big-play:hover { background: #fff; transform: scale(1.04); }
+.transport { display: grid; gap: 6px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); border-radius: 14px; padding: 8px 10px; outline: none; }
+.transport:focus-visible { box-shadow: 0 0 0 2px rgb(var(--focus)); }
+.scrub { position: relative; height: 18px; cursor: pointer; direction: ltr; touch-action: none; }
+.scrub .srail { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 4px; background: rgb(var(--surface-3)); overflow: hidden; }
+.scrub .fill { height: 100%; background: rgb(var(--ink)); }
+.scrub .tick { position: absolute; top: 4px; width: 2px; height: 10px; margin-left: -1px; background: rgb(var(--line-strong)); border-radius: 1px; }
+.scrub .cdot { position: absolute; top: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: rgb(var(--s-amber)); }
+.scrub .cdot.done { background: rgb(var(--s-green)); }
+.scrub .knob { position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: rgb(var(--ink)); box-shadow: 0 0 0 3px rgb(var(--surface)); }
+.tbar { display: flex; align-items: center; gap: 4px; }
+.tbtn { height: 32px; min-width: 32px; padding: 0 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: rgb(var(--ink)); display: inline-grid; place-items: center; font-size: 12.5px; }
+.tbtn:hover { background: rgb(var(--surface-3)); }
+.tbtn.main { background: rgb(var(--ink)); color: rgb(var(--bg)); width: 38px; height: 38px; border-radius: 50%; }
+.tbtn.wide { border-color: rgb(var(--line)); }
+.tt { font-size: 12.5px; color: rgb(var(--ink-muted)); padding-inline: 6px; }
 .pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgb(var(--s-amber-bg)); color: rgb(var(--s-amber)); font-size: 11px; font-weight: 600; display: grid; place-items: center; border: 2px solid #fff; box-shadow: var(--pop); }
 .tracks { display: grid; gap: 4px; position: relative; user-select: none; }
 .track { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px; align-items: center; font-size: 11px; color: rgb(var(--ink-faint)); }
@@ -1181,12 +1201,44 @@ function PresenterLayout({ p }) {
     ${cur !== 'full' ? html`<span className="faint">החלון מוסתר אוטומטית כשעולה מספר גדול או מסך סגיר</span>` : null}</div>`;
 }
 
+// Player transport under the video: play, ±5s, time, scrub bar with segments and comments, mute, full screen.
+const fmtT = (v) => { v = Math.max(0, v || 0); const m = Math.floor(v / 60), s = Math.floor(v % 60); return m + ':' + String(s).padStart(2, '0'); };
+function Transport({ tl, t, playing, toggle, player, stageRef, comments, onComment }) {
+  const barRef = useRef(null); const [muted, setMuted] = useState(false); const [drag, setDrag] = useState(null);
+  const D = tl.duration || 1; const shown = drag != null ? drag : t;
+  const at = (e) => { const r = barRef.current.getBoundingClientRect(); return Math.min(D, Math.max(0, ((e.clientX - r.left) / r.width) * D)); };
+  const seek = (v) => player.current && player.current.seek(v);
+  const down = (e) => { e.preventDefault(); barRef.current.setPointerCapture(e.pointerId); setDrag(at(e)); };
+  const move = (e) => { if (drag != null) setDrag(at(e)); };
+  const up = (e) => { if (drag == null) return; const v = at(e); setDrag(null); seek(v); };
+  const segs = (tl.clips || []).filter((c) => c.track === 'main' || c.track === 'pip').map((c) => c.start).filter((v, i, a) => v > 0.05 && a.indexOf(v) === i);
+  const keys = (e) => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+    if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'ArrowLeft') seek(Math.min(D, t + 5)); else if (e.key === 'ArrowRight') seek(Math.max(0, t - 5)); };
+  const full = () => { const el = stageRef.current; if (!el) return; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
+  return html`<div className="transport" tabIndex="0" onKeyDown=${keys}>
+    <div className="scrub" ref=${barRef} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} role="slider" aria-label="מיקום בסרטון" aria-valuemin="0" aria-valuemax=${Math.round(D)} aria-valuenow=${Math.round(shown)}>
+      <div className="srail"><div className="fill" style=${{ width: (shown / D) * 100 + '%' }}></div></div>
+      ${segs.map((v) => html`<span key=${'s' + v} className="tick" style=${{ left: (v / D) * 100 + '%' }}></span>`)}
+      ${comments.map((c) => html`<span key=${c.id} className=${'cdot' + (c.status === 'resolved' ? ' done' : '')} style=${{ left: (c.t / D) * 100 + '%' }} title=${c.text}></span>`)}
+      <span className="knob" style=${{ left: (shown / D) * 100 + '%' }}></span></div>
+    <div className="tbar">
+      <button className="tbtn main" onClick=${toggle} aria-label=${playing ? 'השהה' : 'נגן'}>${playing ? html`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>` : html`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>`}</button>
+      <button className="tbtn" onClick=${() => seek(Math.max(0, t - 5))} aria-label="5 שניות אחורה" title="5 שניות אחורה">−5</button>
+      <button className="tbtn" onClick=${() => seek(Math.min(D, t + 5))} aria-label="5 שניות קדימה" title="5 שניות קדימה">+5</button>
+      <span className="num tt" dir="ltr">${fmtT(shown)} / ${fmtT(D)}</span>
+      <span style=${{ flex: 1 }}></span>
+      <button className="tbtn wide" onClick=${onComment} title="הערה בנקודה הזו">+ הערה</button>
+      <button className="tbtn" onClick=${() => { const m = !muted; setMuted(m); player.current && player.current.setMuted(m); }} aria-label=${muted ? 'הפעל קול' : 'השתק'} title=${muted ? 'הפעל קול' : 'השתק'}>${muted ? '🔇' : '🔊'}</button>
+      <button className="tbtn" onClick=${full} aria-label="מסך מלא" title="מסך מלא"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+    </div></div>`;
+}
+
 // ----- Timeline -----
 function Timeline({ p }) {
   const S = useStudio();
   const tlDoc = useDoc(S.db, 'productions/' + p.id + '/timeline/current');
   const comments = useCol(S.db, 'productions/' + p.id + '/comments', ['t', 'asc']);
-  const canvasRef = useRef(null); const playerRef = useRef(null);
+  const canvasRef = useRef(null); const playerRef = useRef(null); const stageRef = useRef(null);
   const [t, setT] = useState(0); const [playing, setPlaying] = useState(false); const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState(null); const [text, setText] = useState('');
   const [rejecting, setRejecting] = useState(false);
@@ -1228,13 +1280,14 @@ function Timeline({ p }) {
     <${PresenterLayout} p=${p} />
     ${!tl ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מרכיב את ציר הזמן.' : 'אין עדיין ציר זמן.'}</div>` : html`
     <div className="player">
-      <div className="stage-wrap" onClick=${onStage}><canvas ref=${canvasRef}></canvas>
+      <div className="stage-col"><div className="stage-wrap" ref=${stageRef} onClick=${onStage}><canvas ref=${canvasRef}></canvas>
         ${comments.docs.filter((c) => Math.abs(c.t - t) < 0.6 && c.x != null).map((c, i) => html`<span key=${c.id} className="pin" style=${{ left: c.x * 100 + '%', top: c.y * 100 + '%' }}>${comments.docs.indexOf(c) + 1}</span>`)}
         ${draft && draft.x != null ? html`<span className="pin" style=${{ left: draft.x * 100 + '%', top: draft.y * 100 + '%' }}>+</span>` : null}
-        ${loading ? html`<div style=${{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff' }}>טוען מדיה…</div>` : null}</div>
+        ${loading ? html`<div style=${{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff' }}>טוען מדיה…</div>` : null}
+        ${!playing && !loading ? html`<button className="big-play" aria-label="נגן" onClick=${(e) => { e.stopPropagation(); toggle(); }}>▶</button>` : null}</div>
+        <${Transport} tl=${tl} t=${t} playing=${playing} toggle=${toggle} player=${playerRef} stageRef=${stageRef}
+          comments=${comments.docs} onComment=${() => { playerRef.current && playerRef.current.pause(); setDraft({ t, x: null, y: null }); }} /></div>
       <div className="card flat">
-        <div className="row"><button className="primary" onClick=${toggle}>${playing ? 'עצור' : 'נגן'}</button><span className="num">${t.toFixed(1)} / ${tl.duration.toFixed(1)} שנ׳</span>
-          <button className="sm" onClick=${() => { playerRef.current && playerRef.current.pause(); setDraft({ t, x: null, y: null }); }}>הערה בנקודה הזו</button></div>
         <div className="tracks">${lanes.map(([label, items, color]) => html`<div key=${label} className="track"><span>${label}</span><div className="lane" onClick=${seekLane}>
           ${items.map((it, k) => html`<i key=${k} style=${{ left: pct(it.start), width: pct(it.end - it.start), background: color }} title=${laneLabel(it)}>${laneLabel(it)}</i>`)}
           ${label === 'ראשי' ? comments.docs.map((c) => html`<span key=${c.id} className="cm" style=${{ left: pct(c.t) }}></span>`) : null}

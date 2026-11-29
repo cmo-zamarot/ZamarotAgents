@@ -19,6 +19,26 @@ def take_of(seg):
     takes = seg.get("takes") or []
     return next((t for t in takes if t.get("id") == seg.get("current_take")), takes[-1] if takes else {})
 
+SHOTS = [(1.32, 0.30), (1.75, 0.29), (1.12, 0.33)]   # medium, close, wide: (zoom, face height in the source frame)
+
+def punches(words, until, tool, seed):
+    """Cut between framings at natural breaks (punctuation, or every ~1.6 s), like a two-camera edit."""
+    fx = 0.47 if tool == "avatar_angle" else 0.5
+    cuts, last = [0.0], 0.0
+    for w in words:
+        if w["e"] >= until - 0.6:
+            break
+        if (w["w"].endswith((".", ",", "?", "!", ":")) and w["e"] - last >= 1.1) or w["e"] - last >= 2.2:
+            last = round(w["e"] + 0.04, 3)
+            cuts.append(last)
+    out = []
+    for i, at in enumerate(cuts):
+        z, fy = SHOTS[(i + seed) % len(SHOTS)]
+        if tool == "zoom":
+            z *= 1.08
+        out.append({"at": at, "z": z, "fx": fx, "fy": fy})
+    return out
+
 def caption_groups(words, offset, max_chars=22, max_words=4):
     out, cur = [], []
     for w in words:
@@ -63,22 +83,26 @@ def main():
         if src and tool != "motion":
             zoom = v.get("zoom") or ({"from": 1.18, "to": 1.22} if tool == "zoom" else {"from": 1.0, "to": 1.08} if kind == "image" else {"from": 1, "to": 1})
             main_end = round(start + float(v["avatar_until"]) + 0.05, 3) if v.get("avatar_until") else end
-            tl["clips"].append({"id": "c" + s["id"], "track": "main", "start": start, "end": min(end, main_end), "src": src, "type": "image" if kind == "image" else "video",
-                                "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)})
+            clip = {"id": "c" + s["id"], "track": "main", "start": start, "end": min(end, main_end), "src": src, "type": "image" if kind == "image" else "video",
+                    "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)}
+            if tool in AVATAR and v.get("punch") is not False:
+                clip["punch"] = v.get("punch") or punches(tk.get("words") or [], float(v.get("avatar_until") or dur), tool, s["index"])
+            tl["clips"].append(clip)
         for i, b in enumerate(brolls):
             if b.get("url"):
                 bs = round(start + float(b.get("at", 0)), 3)
                 tl["clips"].append({"id": f"b{s['id']}{i}", "track": "broll", "start": bs, "end": round(min(end, bs + float(b.get("dur", dur))), 3), "src": b["url"],
                                     "type": "image" if b.get("kind") == "image" else "video", "in": 0, "zoom": {"from": 1.0, "to": 1.06}, "segment_id": s["id"]})
-        hide_caps = False
+        blocked = []   # captions step aside while a big number, a full-screen scene or the closing screen is up
         for i, g in enumerate(v.get("graphics") or []):
             gs = round(start + float(g.get("at", 0)), 3)
             ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
             tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
-            if g["template"] in ("cta", "stat"):
-                hide_caps = True
-        if not hide_caps:
-            tl["captions"] += caption_groups(tk.get("words") or [], start)
+            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "bullets", "title"):
+                blocked.append((gs, ge))
+        for c in caption_groups(tk.get("words") or [], start):
+            if not any(c["start"] < ge and c["end"] > gs for gs, ge in blocked):
+                tl["captions"].append(c)
         t = end
     tl["duration"] = round(t + 0.3, 3)
     json.dump({"version": version, "data": tl}, open(outp, "w", encoding="utf8"), ensure_ascii=False)
