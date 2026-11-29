@@ -98,7 +98,7 @@ def main():
             gs = round(start + float(g.get("at", 0)), 3)
             ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
             tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
-            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "bullets", "title"):
+            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "bullets", "title"):
                 blocked.append((gs, ge))
         for c in caption_groups(tk.get("words") or [], start):
             if not any(c["start"] < ge and c["end"] > gs for gs, ge in blocked):

@@ -405,6 +405,41 @@
       sceneTitle(ctx, g.props.title, W, H, B);
       ctx.globalAlpha = 1;
     },
+    // trend: props {title, items:[{label, dir:'up'|'flat'|'down'}], at:[seconds each row appears]}
+    trend(ctx, g, p, W, H, B) {
+      const a = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a * (1 - out);
+      ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const items = (g.props.items || []).slice(0, 4), times = g.props.at || items.map((_, i) => 0.4 + i * 1.3);
+      const rowH = W * 0.26, top = H * 0.36, cardX = W * 0.07, cardW = W * 0.86;
+      ctx.direction = 'rtl';
+      items.forEach((it, i) => {
+        const ap = ease((p.inT - times[i]) / 0.45); if (ap <= 0) return;
+        const y = top + i * (rowH + W * 0.035) + (1 - ap) * W * 0.03;
+        ctx.globalAlpha = alpha * ap;
+        const flat = it.dir === 'flat', col = flat ? '#F0EEDF' : B.accent;
+        ctx.fillStyle = flat ? 'rgba(240,238,223,0.08)' : 'rgba(227,163,59,0.12)'; roundRect(ctx, cardX, y, cardW, rowH, W * 0.035); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.056, B.font);
+        ctx.fillText(it.label || '', cardX + cardW - W * 0.05, y + rowH * 0.58);
+        // mini chart on the start side, drawn left to right as it appears
+        const gx = cardX + W * 0.05, gw = W * 0.3, gy = y + rowH * 0.78, gh = rowH * 0.56;
+        const k = ease((p.inT - times[i] - 0.15) / 0.9), n = 24;
+        ctx.strokeStyle = col; ctx.lineWidth = W * 0.012; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+        for (let j = 0; j <= n * k; j++) {
+          const u = j / n, wob = Math.sin(u * 9 + i) * 0.04;
+          const v = flat ? 0.5 + wob * 0.3 : it.dir === 'down' ? 0.9 - u * 0.75 + wob : 0.1 + u * u * 0.8 + wob;
+          const px = gx + u * gw, py = gy - v * gh;
+          j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.stroke();
+        if (k > 0.98) {
+          const ex = gx + gw, ey = gy - (flat ? 0.5 : it.dir === 'down' ? 0.15 : 0.9) * gh;
+          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex, ey, W * 0.016, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+      ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B);
+      ctx.globalAlpha = 1;
+    },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.globalAlpha = a * 0.95;
@@ -440,7 +475,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
