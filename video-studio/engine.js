@@ -125,6 +125,13 @@
     ctx.restore();
   }
 
+  // Scene titles live in the top-end half, so the presenter window (top-start) never covers them.
+  function sceneTitle(ctx, text, W, H, B) {
+    if (!text) return;
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.062, B.font);
+    wrapLines(ctx, text, W * 0.46).slice(0, 3).forEach((l, i) => ctx.fillText(l, W - W * 0.07, H * 0.2 + i * W * 0.075));
+  }
+
   function font(weight, px, fam) { return `${weight} ${Math.round(px)}px "${fam}", "Heebo", "Arial Hebrew", Arial, sans-serif`; }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -242,6 +249,139 @@
       ctx.fillStyle = '#ffffff'; ctx.fillText(label, x + bw / 2, y + bh * 0.66);
       ctx.globalAlpha = 1;
     },
+    // ---- full-screen explainer scenes (draw their own navy background) ----
+    // dial: props {title, labels:[early, right, late], lock: seconds until the needle locks on the middle, sub}
+    dial(ctx, g, p, W, H, B) {
+      const a = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a * (1 - out);
+      ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const cx = W / 2, cy = H * 0.68, R = W * 0.3, lw = W * 0.065;
+      const segs = [[Math.PI, Math.PI * 1.36, '#5a607a'], [Math.PI * 1.38, Math.PI * 1.62, B.accent], [Math.PI * 1.64, Math.PI * 2, '#5a607a']];
+      const lock = g.props.lock == null ? 2.2 : +g.props.lock;
+      const locked = ease((p.inT - lock) / 0.6);
+      segs.forEach(([s0, s1, col], i) => {
+        const grow = ease((p.inT - 0.2 - i * 0.15) / 0.5);
+        ctx.strokeStyle = col; ctx.lineWidth = lw * (i === 1 ? 1 + 0.25 * locked : 1); ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.arc(cx, cy, R, s0, s0 + (s1 - s0) * grow); ctx.stroke();
+      });
+      const labels = g.props.labels || ['מוקדם מדי', 'בדיוק בזמן', 'מאוחר מדי'];
+      ctx.textAlign = 'center'; ctx.direction = 'rtl';
+      // side labels sit under the two ends of the arc, the middle one above it
+      [[cx + R, cy + W * 0.1, 0], [cx, cy - R - W * 0.1, 1], [cx - R, cy + W * 0.1, 2]].forEach(([lx, ly, i]) => {
+        const la = ease((p.inT - 0.5 - i * 0.15) / 0.4);
+        ctx.globalAlpha = alpha * la;
+        ctx.fillStyle = i === 1 ? B.accent : '#c3c8d6'; ctx.font = font(i === 1 ? 440 : 200, W * (i === 1 ? 0.05 : 0.042), B.font);
+        ctx.fillText(labels[i] || '', lx, ly);
+      });
+      ctx.globalAlpha = alpha;
+      // needle: sweeps between the ends, then locks on the middle
+      const wander = Math.PI * 1.5 + Math.sin(p.inT * 2.4) * Math.PI * 0.42 * (1 - locked);
+      const ang = wander * (1 - locked) + Math.PI * 1.5 * locked;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = W * 0.014; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * R * 0.86, cy + Math.sin(ang) * R * 0.86); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, W * 0.03, 0, Math.PI * 2); ctx.fill();
+      if (locked > 0) { ctx.globalAlpha = alpha * locked * (0.5 + 0.5 * Math.sin(p.inT * 5)); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.006;
+        ctx.beginPath(); ctx.arc(cx, cy, R + lw * 0.9, Math.PI * 1.38, Math.PI * 1.62); ctx.stroke(); ctx.globalAlpha = alpha; }
+      sceneTitle(ctx, g.props.title, W, H, B);
+      if (g.props.sub) { ctx.globalAlpha = alpha * locked; ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.05, B.font); ctx.fillText(g.props.sub, cx, cy + W * 0.22); }
+      ctx.globalAlpha = 1;
+    },
+    // steps: props {title, items:[...], stop: index the marker stops on, stop_label, at:[seconds each step lights]}
+    steps(ctx, g, p, W, H, B) {
+      const a = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a * (1 - out);
+      ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const items = (g.props.items || []).slice(0, 6), n = items.length || 1;
+      const top = H * 0.42, bottom = H * 0.84, gap = (bottom - top) / Math.max(1, n - 1);
+      const x = W * 0.84, stop = g.props.stop == null ? n - 1 : +g.props.stop;
+      const times = g.props.at || items.map((_, i) => 0.6 + i * 0.9);
+      const markerT = times[stop] != null ? times[stop] : 0.6 + stop * 0.9;
+      // marker climbs from the bottom step up to "stop" (first item is at the bottom)
+      const prog = ease((p.inT - 0.4) / Math.max(0.5, markerT - 0.2));
+      const yOf = (i) => bottom - i * gap;
+      ctx.strokeStyle = '#3a4160'; ctx.lineWidth = W * 0.01; ctx.beginPath(); ctx.moveTo(x, yOf(0)); ctx.lineTo(x, yOf(n - 1)); ctx.stroke();
+      const my = yOf(0) + (yOf(stop) - yOf(0)) * prog;
+      ctx.strokeStyle = B.accent; ctx.beginPath(); ctx.moveTo(x, yOf(0)); ctx.lineTo(x, my); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.direction = 'rtl';
+      items.forEach((it, i) => {
+        const on = p.inT >= (times[i] != null ? times[i] : 0.6 + i * 0.9) && i <= stop;
+        const ap = ease((p.inT - 0.2 - i * 0.12) / 0.4);
+        ctx.globalAlpha = alpha * ap;
+        ctx.fillStyle = on ? B.accent : '#3a4160'; ctx.beginPath(); ctx.arc(x, yOf(i), W * (on ? 0.032 : 0.024), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = on ? '#ffffff' : '#8f95ad'; ctx.font = font(on ? 440 : 200, W * 0.05, B.font);
+        ctx.fillText(it, x - W * 0.07, yOf(i) + W * 0.017);
+      });
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, my, W * 0.02, 0, Math.PI * 2); ctx.fill();
+      if (g.props.stop_label) {
+        const la = ease((p.inT - markerT) / 0.5); ctx.globalAlpha = alpha * la;
+        ctx.font = font(440, W * 0.04, B.font); const tw = ctx.measureText(g.props.stop_label).width, bw = tw + W * 0.06, bh = W * 0.075;
+        const bx = x - W * 0.07 - bw, by = yOf(stop) + W * 0.045;
+        ctx.fillStyle = B.accent; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+        ctx.fillStyle = B.charcoal; ctx.textAlign = 'center'; ctx.fillText(g.props.stop_label, bx + bw / 2, by + bh * 0.66);
+      }
+      ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B);
+      ctx.globalAlpha = 1;
+    },
+    // compare: props {title, a:{label, value}, b:{label, value}, gap_label}  (b is the bigger one; values are relative)
+    compare(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a0 * (1 - out);
+      ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const A = g.props.a || { label: 'מחיר היום', value: 40 }, Bv = g.props.b || { label: 'שווי בסוף הדרך', value: 100 };
+      const mx = Math.max(+A.value || 1, +Bv.value || 1), base = H * 0.8, maxH = H * 0.34, bw = W * 0.22;
+      const cols = [[W * 0.66, A, '#F0EEDF', 0.4], [W * 0.34, Bv, B.accent, 1.0]];
+      const tops = [];
+      cols.forEach(([cx, d, col, delay]) => {
+        const gr = ease((p.inT - delay) / 1.0), h = maxH * ((+d.value || 0) / mx) * gr;
+        ctx.fillStyle = col; roundRect(ctx, cx - bw / 2, base - h, bw, h, W * 0.015); ctx.fill();
+        tops.push(base - h);
+        ctx.globalAlpha = alpha * ease((p.inT - delay - 0.3) / 0.4);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.045, B.font);
+        wrapLines(ctx, d.label || '', bw * 1.6).slice(0, 2).forEach((l, i) => ctx.fillText(l, cx, base + W * 0.07 + i * W * 0.055));
+        ctx.globalAlpha = alpha;
+      });
+      const ga = ease((p.inT - 2.0) / 0.6);
+      if (ga > 0) {
+        ctx.globalAlpha = alpha * ga;
+        const gx = W * 0.5, y1 = tops[1], y2 = tops[0];
+        ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008; ctx.setLineDash([W * 0.02, W * 0.015]);
+        ctx.beginPath(); ctx.moveTo(W * 0.34 + bw / 2, y1); ctx.lineTo(W * 0.66 + bw / 2, y1); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(227,163,59,0.18)'; ctx.fillRect(W * 0.66 - bw / 2, y1, bw, (y2 - y1) * ga);
+        if (g.props.gap_label) { ctx.fillStyle = B.accent; ctx.font = font(440, W * 0.048, B.font); ctx.textAlign = 'center'; ctx.fillText(g.props.gap_label, W * 0.66, y1 + (y2 - y1) / 2 + W * 0.018); }
+      }
+      ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B);
+      ctx.globalAlpha = 1;
+    },
+    // checklist: props {title, items:[...], at:[seconds each item is ticked]}
+    checklist(ctx, g, p, W, H, B) {
+      const a = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a * (1 - out);
+      ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const items = (g.props.items || []).slice(0, 5), times = g.props.at || items.map((_, i) => 1 + i * 1.4);
+      const cardX = W * 0.08, cardW = W * 0.84, rowH = W * 0.2, top = H * 0.46;
+      ctx.textAlign = 'right'; ctx.direction = 'rtl';
+      items.forEach((it, i) => {
+        const ap = ease((p.inT - 0.3 - i * 0.2) / 0.5); if (ap <= 0) return;
+        const y = top + i * (rowH + W * 0.03) + (1 - ap) * W * 0.03;
+        ctx.globalAlpha = alpha * ap;
+        const tick = ease((p.inT - times[i]) / 0.45);
+        ctx.fillStyle = tick > 0 ? 'rgba(227,163,59,0.14)' : 'rgba(255,255,255,0.05)'; roundRect(ctx, cardX, y, cardW, rowH, W * 0.03); ctx.fill();
+        const bx = cardX + cardW - W * 0.06 - W * 0.07, by = y + (rowH - W * 0.07) / 2, bs = W * 0.07;
+        ctx.strokeStyle = tick > 0 ? B.accent : '#5a607a'; ctx.lineWidth = W * 0.007; roundRect(ctx, bx, by, bs, bs, W * 0.015); ctx.stroke();
+        if (tick > 0) {
+          ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.011; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          const p1 = [bx + bs * 0.2, by + bs * 0.52], p2 = [bx + bs * 0.42, by + bs * 0.74], p3 = [bx + bs * 0.82, by + bs * 0.28];
+          ctx.beginPath(); ctx.moveTo(...p1);
+          if (tick < 0.4) ctx.lineTo(p1[0] + (p2[0] - p1[0]) * tick / 0.4, p1[1] + (p2[1] - p1[1]) * tick / 0.4);
+          else { ctx.lineTo(...p2); const k = (tick - 0.4) / 0.6; ctx.lineTo(p2[0] + (p3[0] - p2[0]) * k, p2[1] + (p3[1] - p2[1]) * k); }
+          ctx.stroke();
+        }
+        ctx.fillStyle = tick > 0 ? '#ffffff' : '#c3c8d6'; ctx.font = font(tick > 0 ? 440 : 200, W * 0.05, B.font);
+        ctx.fillText(it, bx - W * 0.04, y + rowH * 0.6);
+      });
+      ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B);
+      ctx.globalAlpha = 1;
+    },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.globalAlpha = a * 0.95;
@@ -277,8 +417,12 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1 };
+    const gfx = activeAt(tl.graphics, t);
+    const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
+    gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
     for (const c of clips.filter((c) => c.track === 'pip')) drawPip(ctx, c, t, media, W, H, B, big);
-    for (const g of activeAt(tl.graphics, t)) {
+    for (const g of gfx.filter((g) => !SCENES[g.template])) {
       const fn = TEMPLATES[g.template];
       if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B);
     }
