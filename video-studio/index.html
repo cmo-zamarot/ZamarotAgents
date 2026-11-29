@@ -157,6 +157,17 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .progress .st.view { color: rgb(var(--ink)); text-decoration: underline; }
 .progress .st:focus-visible { outline: 2px solid rgb(var(--focus) / .5); outline-offset: 2px; }
 .now { border-inline-start: 3px solid rgb(var(--brass)); }
+.inbox-item { border: 1px solid rgb(var(--line)); border-radius: 16px; background: rgb(var(--surface)); overflow: hidden; }
+.inbox-item.open { box-shadow: var(--lift); border-color: rgb(var(--line-strong)); }
+.inbox-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; cursor: pointer; background: rgb(var(--surface-2)); }
+.inbox-item.open .inbox-head { border-bottom: 1px solid rgb(var(--line)); }
+.inbox-head:hover { background: rgb(var(--surface-3)); }
+.inbox-head:focus-visible { outline: 2px solid rgb(var(--focus) / .5); outline-offset: -2px; }
+.inbox-head .ttl { font-weight: 600; font-size: 15px; }
+.inbox-head .chev { color: rgb(var(--ink-faint)); width: 14px; }
+.inbox-head .grow { flex: 1; min-width: 120px; }
+.inbox-body { padding: 12px; display: grid; gap: 10px; }
+.inbox-body > .card { border: 0; padding: 4px; background: transparent; }
 .howto { border-radius: 20px; background: rgb(var(--surface-2)); padding: 12px 16px; font-size: 12.5px; color: rgb(var(--ink-muted)); }
 .status-box { display: flex; gap: 10px; align-items: flex-start; border: 1px solid rgb(var(--line)); border-radius: 16px; padding: 10px 12px; background: rgb(var(--surface)); color: rgb(var(--ink)); font-size: 12.5px; }
 .status-box .dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ink-faint)); margin-top: 6px; flex: none; }
@@ -459,19 +470,30 @@ function Inbox({ stage }) {
   const S = useStudio();
   const label = (INBOX.find((x) => x[0] === stage) || [])[1] || stage;
   const list = S.productions.filter((p) => p.stage === stage && p.turn !== 'done');
-  const working = [];
-  return html`<div className="page-head"><h1>${label}</h1><div className="muted">${list.length ? `${list.length} הפקות בשלב הזה. עובדים אחת אחרי השנייה, בלי להיכנס לכל הפקה.` : 'אין כרגע הפקות בשלב הזה.'}${working.length ? ` ${working.length} נוספות אצל Claude.` : ''}</div></div>
-    ${list.map((p) => html`<${InboxItem} key=${p.id} p=${p} stage=${stage} />`)}`;
+  const [openId, setOpenId] = useState(null);
+  const firstMine = (list.find((p) => p.turn === 'you') || list[0] || {}).id;
+  const current = openId === null ? firstMine : openId;
+  return html`<div className="page-head"><h1>${label}</h1><div className="muted">${list.length ? `${list.length} הפקות בשלב הזה. כל הפקה נפתחת בנפרד; פתיחה של אחת סוגרת את הקודמת.` : 'אין כרגע הפקות בשלב הזה.'}</div></div>
+    <div className="stack">${list.map((p) => html`<${InboxItem} key=${p.id} p=${p} stage=${stage} open=${current === p.id} onToggle=${() => setOpenId(current === p.id ? '' : p.id)} />`)}</div>`;
 }
-function InboxItem({ p, stage }) {
+function InboxItem({ p, stage, open, onToggle }) {
   const S = useStudio();
   const segs = useCol(S.db, 'productions/' + p.id + '/segments', ['index', 'asc']);
   const views = { script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, outputs: Outputs };
   const V = views[stage];
   const ag = (S.agendas.find((a) => a.id === p.agenda) || {}).label || p.agenda;
-  return html`<section className="card flat now"><div className="row between"><div className="row"><h2>${p.title}</h2><${TurnPill} p=${p} /><${Pill}>${ag}<//><${Pill}>${p.length_sec} שנ׳<//></div>
-      <a href=${'#p-' + p.id}>להפקה המלאה</a></div>${p.note ? html`<div className="faint">${p.note}</div>` : null}
-    ${V ? html`<${V} p=${p} segs=${segs.docs} segsLoaded=${segs.loaded} />` : null}</section>`;
+  const d = segs.docs;
+  const summary = stage === 'voice' ? `${d.filter((x) => x.status === 'approved').length} מתוך ${d.length} מאושרים · ${d.filter((x) => x.status === 'voice_review').length} מחכים להאזנה` :
+    stage === 'script' ? `${d.length} מקטעים` : '';
+  return html`<section className=${'inbox-item' + (open ? ' open' : '')}>
+    <button className="inbox-head" aria-expanded=${open} onClick=${onToggle}>
+      <span className="chev" aria-hidden="true">${open ? '▾' : '◂'}</span>
+      <span className="ttl">${p.title}</span><${TurnPill} p=${p} /><span className="pill">${ag}</span>
+      <span className="faint grow">${summary}</span>
+      <a href=${'#p-' + p.id} className="faint" onClick=${(e) => e.stopPropagation()}>להפקה המלאה</a>
+    </button>
+    ${open ? html`<div className="inbox-body">${p.note ? html`<div className="faint">${p.note}</div>` : null}${V ? html`<${V} p=${p} segs=${d} segsLoaded=${segs.loaded} />` : null}</div>` : null}
+  </section>`;
 }
 
 // ---------------- Desk ----------------
