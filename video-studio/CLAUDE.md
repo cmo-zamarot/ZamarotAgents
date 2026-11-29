@@ -18,6 +18,9 @@ The user (Hebrew speaker) works only in the app. You work behind it: read the qu
 
 Always pin writes with `if_version` from your last read.
 
+## Hard rule (from the user)
+Never generate an image if it can be built better in code. Explanations, numbers, steps, comparisons and lists are motion graphics in the engine. A model image or video only for a real place, people or a mood that code cannot give. If a needed scene does not exist as an engine template, build the template.
+
 ## Before writing anything
 Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (never use; use `replacement`), `words_niqqud` (apply the niqqud in the text sent to TTS, by context — homographs differ), the production's `agendas/<agenda>` (its `cta` and `cta_rule` decide the ending), and `structures/<structure>` beats.
 
