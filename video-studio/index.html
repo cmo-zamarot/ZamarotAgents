@@ -132,6 +132,16 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .thumb img, .thumb video { width: 100%; aspect-ratio: 9/16; object-fit: cover; object-position: top; display: block; background: #000; }
 .thumb .meta { padding: 8px 10px; font-size: 12px; display: grid; gap: 4px; }
 .thumb.sel { outline: 2px solid rgb(var(--ink)); outline-offset: -1px; }
+.thumb .zoomable { cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; z-index: 100; background: rgb(0 0 0 / .88); display: grid; grid-template-rows: 1fr auto; place-items: center; padding: 24px 16px 16px; }
+.lightbox img, .lightbox video { max-width: min(92vw, 1100px); max-height: calc(100vh - 120px); object-fit: contain; border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / .5); }
+.lightbox .lb-cap { color: #fff; font-size: 14px; text-align: center; max-width: 900px; display: grid; gap: 4px; }
+.lightbox .lb-cap .faint { color: rgb(255 255 255 / .65); }
+.lightbox button.lb { position: fixed; background: rgb(255 255 255 / .12); color: #fff; border: 1px solid rgb(255 255 255 / .25); border-radius: 999px; width: 44px; height: 44px; font-size: 20px; padding: 0; display: grid; place-items: center; }
+.lightbox button.lb:hover { background: rgb(255 255 255 / .22); }
+.lightbox .lb-close { top: 16px; left: 16px; }
+.lightbox .lb-prev { right: 16px; top: 50%; }
+.lightbox .lb-next { left: 16px; top: 50%; }
 .player { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .stage-wrap { position: relative; background: #000; border-radius: 16px; overflow: hidden; }
 .stage-wrap canvas { width: 100%; display: block; }
@@ -420,6 +430,7 @@ function Studio({ db, caps, me }) {
           <${WakeButton} /></div>
       </nav>
       <main><div className="wrap">${view}</div></main>
+      <${Lightbox} />
     </div>
     <${RenderWorker} />
   <//>`;
@@ -844,11 +855,47 @@ function Storyboard({ p, segs }) {
 function genPurpose(g) { return g.purpose === 'look' ? 'look' : (g.purpose === 'illustration' || g.tool === 'illustration') ? 'illustration' : g.purpose === 'broll' ? 'broll' : 'clip'; }
 async function rateGen(S, g, rating, reasons, note) {
   await safe(S.db.doc('generations/' + g.id).update({ rating, reasons: reasons || [], note: note || '', rated_at: now() }));
+  // A rejected image is rejected everywhere: the same file in other productions is rejected too.
+  if (rating === 'rejected' && (g.asset_id || g.url)) {
+    const field = g.asset_id ? 'asset_id' : 'url';
+    const res = await safe(S.db.collection('generations').where(field, '==', g[field]).get());
+    const docs = (res && (res.docs || res)) || [];
+    for (const d of docs) {
+      const id = d.id; const data = d.data ? (typeof d.data === 'function' ? d.data() : d.data) : d;
+      if (id && id !== g.id && data.rating !== 'rejected') await safe(S.db.doc('generations/' + id).update({ rating, reasons: reasons || [], note: note || '', rated_at: now(), rejected_via: g.id }));
+    }
+  }
+}
+function openLightbox(e) {
+  e.stopPropagation();
+  const el = e.currentTarget; const grid = el.closest('.media-grid');
+  const items = [...(grid ? grid.querySelectorAll('[data-zoom-src]') : [el])].map((n) => ({ src: n.dataset.zoomSrc, kind: n.dataset.zoomKind, title: n.dataset.zoomTitle || '', sub: n.dataset.zoomSub || '' }));
+  const index = Math.max(0, items.findIndex((x) => x.src === el.dataset.zoomSrc));
+  window.dispatchEvent(new CustomEvent('z-lightbox', { detail: { items, index } }));
+}
+function Lightbox() {
+  const [st, setSt] = useState(null);
+  useEffect(() => { const on = (e) => setSt(e.detail); window.addEventListener('z-lightbox', on); return () => window.removeEventListener('z-lightbox', on); }, []);
+  const go = (d) => setSt((s) => s && { ...s, index: (s.index + d + s.items.length) % s.items.length });
+  useEffect(() => {
+    if (!st) return;
+    const key = (e) => { if (e.key === 'Escape') setSt(null); else if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [!!st]);
+  if (!st) return null;
+  const it = st.items[st.index]; const many = st.items.length > 1;
+  return html`<div className="lightbox" role="dialog" aria-modal="true" aria-label="תצוגה מוגדלת" onClick=${() => setSt(null)}>
+    ${it.kind === 'video' ? html`<video key=${it.src} src=${it.src} controls autoPlay loop playsInline onClick=${(e) => e.stopPropagation()}></video>` : html`<img key=${it.src} src=${it.src} alt=${it.title} onClick=${(e) => e.stopPropagation()} />`}
+    <div className="lb-cap" onClick=${(e) => e.stopPropagation()}><b>${it.title}</b>${it.sub ? html`<span className="faint">${it.sub}</span>` : null}${many ? html`<span className="faint">${st.index + 1} מתוך ${st.items.length} · חיצים במקלדת למעבר · Esc לסגירה</span>` : null}</div>
+    <button className="lb lb-close" aria-label="סגור" onClick=${() => setSt(null)}>✕</button>
+    ${many ? html`<button className="lb lb-prev" aria-label="הקודם" onClick=${(e) => { e.stopPropagation(); go(-1); }}>›</button><button className="lb lb-next" aria-label="הבא" onClick=${(e) => { e.stopPropagation(); go(1); }}>‹</button>` : null}
+  </div>`;
 }
 function GenThumb({ g, selected, onClick, children }) {
   const isVid = g.kind === 'video' || /\.(mp4|webm)(\?|$)/.test(g.url || '');
+  const zoom = { 'data-zoom-src': g.url, 'data-zoom-kind': isVid ? 'video' : 'image', 'data-zoom-title': g.title || '', 'data-zoom-sub': [g.model, g.rating === 'rejected' ? 'נפסל' : g.rating ? 'מאושר' : ''].filter(Boolean).join(' · '), className: 'zoomable', onClick: openLightbox, title: 'לחץ להגדלה' };
   return html`<div className=${'thumb' + (selected ? ' sel' : '')} onClick=${onClick}>
-    ${isVid ? html`<video src=${g.url} muted loop playsInline preload="metadata" onMouseEnter=${(e) => e.target.play().catch(() => {})} onMouseLeave=${(e) => e.target.pause()}></video>` : html`<img src=${g.url} alt=${g.title || g.prompt || ''} loading="lazy" />`}
+    ${isVid ? html`<video ...${zoom} src=${g.url} muted loop playsInline preload="metadata" onMouseEnter=${(e) => e.target.play().catch(() => {})} onMouseLeave=${(e) => e.target.pause()}></video>` : html`<img ...${zoom} src=${g.url} alt=${g.title || g.prompt || ''} loading="lazy" />`}
     <div className="meta">${children}</div></div>`;
 }
 
