@@ -677,6 +677,7 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
   const [rejecting, setRejecting] = useState(false);
   const [alts, setAlts] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
   const ref = 'productions/' + p.id + '/segments/' + s.id;
   const takes = s.takes || [];
   const take = takes.find((t) => t.id === s.current_take) || takes[takes.length - 1];
@@ -724,6 +725,12 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
     } catch (e) { toast(e && e.code === 'not_granted' ? 'לא אושר שימוש ב־Claude מתוך הדף' : 'לא הצלחתי להציע ניסוח', true); }
     setBusy(false);
   };
+  const sendEdited = async () => {
+    const txt = (editing || '').trim(); if (!txt || txt === s.text) { setEditing(null); return; }
+    await safe(S.db.doc(ref).update({ text: txt, prev_text: s.text, status: 'voicing', edited_by_you: true }));
+    await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'text', verdict: 'rejected', reasons: ['ניסוח לא טבעי'], note: 'המשפט נערך ידנית: ' + txt, attempt: takes.length, recipe: { before: s.text, after: txt } });
+    await enqueue(S, 'voice_segment', p.id, { reason: 'edited_text' }, s.id); setEditing(null);
+  };
   const useAlt = async (txt) => {
     await safe(S.db.doc(ref).update({ text: txt, status: 'voicing', prev_text: s.text }));
     await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'text', verdict: 'rejected', reasons: ['ניסוח לא טבעי'], note: 'נבחר ניסוח חלופי: ' + txt, attempt: takes.length });
@@ -739,7 +746,10 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
     ${sel ? html`<div className="pop"><div>המילה <b>${sel.token}</b> נשמעת לא טוב?</div>
       ${S.nq.find((b) => matchWord(sel.token, b.word)) ? html`<div className="faint">בבנק "לנקד" יש לה כבר ניקוד: ${S.nq.find((b) => matchWord(sel.token, b.word)).niqqud}</div>` : null}
       <div className="row"><button className="primary sm" onClick=${() => flagWord('niqqud')}>לנקד ולהקליט מחדש</button>
-      <button className="sm" onClick=${() => flagWord('rephrase')}>לנסח מחדש בלי המילה</button><button className="ghost sm" onClick=${() => setSel(null)}>ביטול</button></div></div>` : null}
+      <button className="sm" onClick=${() => flagWord('rephrase')}>לנסח מחדש בלי המילה</button><button className="sm" onClick=${() => { setSel(null); setEditing(s.text); }}>לכתוב את המשפט מחדש בעצמי</button><button className="ghost sm" onClick=${() => setSel(null)}>ביטול</button></div></div>` : null}
+    ${editing != null ? html`<div className="pop"><label className="lbl">המשפט החדש<textarea id=${'ve-' + s.id} value=${editing} onChange=${(e) => setEditing(e.target.value)}></textarea></label>
+      <div className="faint">אחרי השליחה Claude מקליט את המשפט החדש. ההקלטה הקודמת נשמרת.</div>
+      <div className="row"><button className="primary sm" disabled=${!editing.trim() || editing.trim() === s.text} onClick=${sendEdited}>שמירה ושליחה להקלטה</button><button className="ghost sm" onClick=${() => setEditing(null)}>ביטול</button></div></div>` : null}
     ${canAct && open.map((f, k) => f.state === 'tried' ? html`<div key=${k} className="pop"><div>ניסיון ניקוד למילה <b>${f.word}</b>: ${f.niqqud}. איך זה נשמע עכשיו?</div>
         <div className="row"><button className="primary sm" onClick=${() => resolveWorked(f)}>הניקוד עבד</button><button className="sm" onClick=${() => resolveFailed(f)}>לא עבד, לנסח מחדש</button></div></div>` :
       html`<div key=${k} className="faint">נוסח מחדש בלי "${f.word}"${f.replacement ? ' (במקומה: ' + f.replacement + ')' : ''}. באישור ההקלטה המילה תיכנס לבנק "לא להשתמש".</div>`)}
@@ -748,8 +758,9 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
         await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'take', verdict: 'rejected', reasons, note, attempt: takes.length });
         await safe(S.db.doc(ref).update({ status: 'voicing' })); await enqueue(S, 'voice_segment', p.id, { reasons, note }, s.id); setRejecting(false);
       }} />` : null}
-    ${canAct && !rejecting && !sel ? html`<div className="row"><button className="go sm" disabled=${flags.some((f) => f.state === 'tried')} onClick=${approve}>אשר הקלטה</button>
+    ${canAct && !rejecting && !sel && editing == null ? html`<div className="row"><button className="go sm" disabled=${flags.some((f) => f.state === 'tried')} onClick=${approve}>אשר הקלטה</button>
       <button className="sm" onClick=${() => setRejecting(true)}>הקלט מחדש</button>
+      <button className="sm" onClick=${() => setEditing(s.text)}>ערוך משפט והקלט</button>
       <button className="ghost sm" disabled=${busy} onClick=${suggest}>${busy ? 'חושב…' : 'הצע ניסוח אחר'}</button></div>` : null}
   </div>`;
 }
