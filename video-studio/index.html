@@ -945,7 +945,8 @@ function Generate({ p, segs }) {
   const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 500);
   const mine = p.stage === 'generate';
   const [rej, setRej] = useState(null);
-  const bySeg = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose !== 'look');
+  const bySeg = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose !== 'look' && g.purpose !== 'broll');
+  const brollOf = (s) => gens.docs.filter((g) => g.production_id === p.id && g.segment_id === s.id && g.purpose === 'broll');
   const ready = segs.length && segs.every((s) => (s.visual || {}).tool === 'motion' || (s.visual && s.visual.selected_gen));
   const pick = async (s, g) => {
     await rateGen(S, g, g.rating === 'great' ? 'great' : 'usable');
@@ -962,7 +963,11 @@ function Generate({ p, segs }) {
           <span className="faint">${g.model || ''} · ${usd(g.cost_usd)}</span>
           ${g.rating === 'rejected' ? html`<${Pill} tone="bad">נפסל<//>` : mine ? html`<div className="row"><button className="sm go" onClick=${() => pick(s, g)}>בחר</button>
             <button className="sm" onClick=${() => rateGen(S, g, 'great')}>מעולה לספרייה</button><button className="sm danger" onClick=${() => setRej({ s, g })}>פסול</button></div>` : null}
-        <//>`)}</div>`}</div>`; })}
+        <//>`)}</div>`}
+      ${brollOf(s).length ? html`<div className="faint">בתוך המקטע (נכנס אוטומטית לפי הסטוריבורד):</div><div className="media-grid">${brollOf(s).map((g) => html`<${GenThumb} key=${g.id} g=${g}>
+          <span className="faint">${g.title || ''}${g.at != null ? ' · משנייה ' + g.at : ''}</span>
+          ${g.rating === 'rejected' ? html`<${Pill} tone="bad">נפסל<//>` : mine ? html`<div className="row"><button className="sm" onClick=${() => rateGen(S, g, 'great')}>מעולה לספרייה</button><button className="sm danger" onClick=${() => setRej({ s, g })}>פסול</button></div>` : null}
+        <//>`)}</div>` : null}</div>`; })}
     ${rej ? html`<${RejectBox} stage="generate" sendLabel="פסול וצור חדש" onCancel=${() => setRej(null)} onSend=${async (reasons, note) => {
         await rateGen(S, rej.g, 'rejected', reasons, note);
         await decide(S, { production_id: p.id, segment_id: rej.s.id, stage: 'generate', item: 'clip', ref: rej.g.id, verdict: 'rejected', reasons, note, attempt: rej.g.attempt || 1, recipe: { prompt: rej.g.prompt, model: rej.g.model } });

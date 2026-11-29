@@ -47,7 +47,8 @@ def main():
         src, kind = v.get("selected_url"), v.get("selected_kind") or "video"
         if src and tool != "motion":
             zoom = v.get("zoom") or ({"from": 1.18, "to": 1.22} if tool == "zoom" else {"from": 1.0, "to": 1.08} if kind == "image" else {"from": 1, "to": 1})
-            tl["clips"].append({"id": "c" + s["id"], "track": "main", "start": start, "end": end, "src": src, "type": "image" if kind == "image" else "video",
+            main_end = round(start + float(v["avatar_until"]) + 0.05, 3) if v.get("avatar_until") else end
+            tl["clips"].append({"id": "c" + s["id"], "track": "main", "start": start, "end": min(end, main_end), "src": src, "type": "image" if kind == "image" else "video",
                                 "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)})
         for i, b in enumerate(v.get("broll") or []):
             if b.get("url"):
