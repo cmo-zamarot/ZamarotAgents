@@ -161,7 +161,7 @@ const STAGES = [
   { key: 'publish', label: 'פרסום וביצועים' },
 ];
 const STAGE_IDX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
-const FORMATS = { '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080], '16:9': [1920, 1080] };
+const FORMATS = { '9:16': [1080, 1920], '3:4': [1080, 1440], '4:5': [1080, 1350], '1:1': [1080, 1080], '16:9': [1920, 1080] };
 const REASONS = {
   script: ['לא מתאים למסר', 'הוק חלש', 'ארוך מדי', 'סגיר לא מתאים לאג׳נדה', 'לא בשפת המותג', 'עובדה לא נכונה', 'ניסוח לא טבעי'],
   voice: ['הגייה', 'הטעמה', 'קצב', 'אינטונציה', 'רגש לא מתאים', 'איכות שמע'],
@@ -171,7 +171,7 @@ const REASONS = {
   timeline: ['קצב', 'מעבר לא חלק', 'גרפיקה', 'כתוביות', 'מוזיקה', 'סדר'],
 };
 const TRACK_COLORS = { main: '#222944', broll: '#5e7a55', graphics: '#e3a33b', captions: '#2f5b8a', audio: '#8a5a00' };
-const TOOL_KINDS = { avatar: 'אווטאר', avatar_angle: 'אווטאר · זווית שנייה', zoom: 'אווטאר עם זום', motion: 'מושן גרפיקס', broll_ai: 'B-roll ממודל', broll_stock: 'B-roll מהנכסים', render3d: 'הדמיה מתוכניות', image_motion: 'תמונה בתנועה' };
+const TOOL_KINDS = { avatar: 'אווטאר', avatar_angle: 'אווטאר · זווית שנייה', zoom: 'אווטאר עם זום', motion: 'מושן גרפיקס', broll_ai: 'B-roll ממודל', broll_stock: 'B-roll מהנכסים', render3d: 'הדמיה מתוכניות', image_motion: 'תמונה בתנועה', illustration: 'איור מונפש' };
 const now = () => new Date().toISOString();
 const fmtDate = (s) => { if (!s) return ''; const d = new Date(s); return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); };
 const usd = (n) => '$' + (Number(n) || 0).toFixed(2);
@@ -240,7 +240,7 @@ const go = (h) => { location.hash = h; };
 function Pill({ tone, children }) { return html`<span className=${'pill ' + (tone || '')}>${children}</span>`; }
 function TurnPill({ p }) {
   if (p.turn === 'you') return html`<${Pill} tone="you">מחכה לך<//>`;
-  if (p.turn === 'claude') return html`<${Pill} tone="claude">Claude עובד<//>`;
+  if (p.turn === 'claude') return html`<${Pill} tone="claude">בתור של Claude<//>`;
   if (p.turn === 'render') return html`<${Pill} tone="claude">בתור רינדור<//>`;
   if (p.turn === 'done') return html`<${Pill} tone="ok">הושלם<//>`;
   return html`<${Pill}>${p.turn || 'טיוטה'}<//>`;
@@ -382,7 +382,7 @@ function Desk() {
   const S = useStudio();
   const [creating, setCreating] = useState(false);
   const groups = [
-    ['you', 'מחכה לך'], ['claude', 'אצל Claude'], ['render', 'ברינדור'], ['done', 'הושלמו'],
+    ['you', 'מחכה לך'], ['claude', 'בתור של Claude'], ['render', 'ברינדור'], ['done', 'הושלמו'],
   ];
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
   return html`<div className="row between"><div><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
@@ -481,7 +481,7 @@ function Brief({ p }) {
   useEffect(() => setF(p), [p.id]);
   const editable = p.stage === 'brief';
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = () => safe(S.db.doc('productions/' + p.id).update({ title: f.title, idea: f.idea, agenda: f.agenda, presenter: f.presenter, format: f.format, length_sec: Number(f.length_sec) || 35, structure: f.structure, audience: f.audience || '', facts: f.facts || '', notes: f.notes || '', budget_usd: Number(f.budget_usd) || 0, updated_at: now() }), 'נשמר');
+  const save = () => safe(S.db.doc('productions/' + p.id).update({ voice_source: f.voice_source || 'tts', title: f.title, idea: f.idea, agenda: f.agenda, presenter: f.presenter, format: f.format, length_sec: Number(f.length_sec) || 35, structure: f.structure, audience: f.audience || '', facts: f.facts || '', notes: f.notes || '', budget_usd: Number(f.budget_usd) || 0, updated_at: now() }), 'נשמר');
   return html`<div className="card"><h2>בריף ואג׳נדה</h2>
     <div className="field-row">
       <label className="lbl">כותרת<input id="b-title" disabled=${!editable} value=${f.title || ''} onChange=${set('title')} /></label>
@@ -491,12 +491,26 @@ function Brief({ p }) {
       <label className="lbl">אורך<input id="b-len" type="number" disabled=${!editable} value=${f.length_sec || 35} onChange=${set('length_sec')} /></label>
       <label className="lbl">תקציב לסרטון ($)<input id="b-budget" type="number" disabled=${!editable} value=${f.budget_usd || ''} onChange=${set('budget_usd')} placeholder="בלי הגבלה" /></label>
     </div>
+    <div className="field-row"><label className="lbl">מקור הקול<select id="b-vsrc" disabled=${!editable} value=${f.voice_source || 'tts'} onChange=${set('voice_source')}><option value="tts">הקראה בקול של המציג (אילבן לאבס)</option><option value="recording">הקלטה קיימת (זום, ראיון)</option></select></label></div>
+    ${(f.voice_source || p.voice_source) === 'recording' ? html`<${RecordingUpload} p=${p} />` : null}
     <label className="lbl">הרעיון והמסר<textarea id="b-idea" disabled=${!editable} value=${f.idea || ''} onChange=${set('idea')}></textarea></label>
     <div className="field-row"><label className="lbl">קהל<input id="b-aud" disabled=${!editable} value=${f.audience || ''} onChange=${set('audience')} /></label>
       <label className="lbl">עובדות<input id="b-facts" disabled=${!editable} value=${f.facts || ''} onChange=${set('facts')} /></label></div>
     <label className="lbl">הערות<textarea id="b-notes" disabled=${!editable} value=${f.notes || ''} onChange=${set('notes')}></textarea></label>
     ${editable ? html`<div className="row"><button onClick=${save}>שמור</button>
-      <button className="go" onClick=${async () => { await save(); await decide(S, { production_id: p.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); await advance(S, p, 'script', 'write_script'); }}>אשר ושלח לכתיבת תסריט</button></div>` : html`<div className="faint">הבריף נעול אחרי האישור. שינוי מהותי? צור גרסה נגזרת משלב "פלטים והמרה".</div>`}</div>`;
+      <button className="go" onClick=${async () => { await save(); await decide(S, { production_id: p.id, stage: 'brief', item: 'brief', verdict: 'approved', attempt: 1 }); await advance(S, p, 'script', (f.voice_source || p.voice_source) === 'recording' ? 'transcribe_recording' : 'write_script'); }}>${(f.voice_source || p.voice_source) === 'recording' ? 'אשר: לתמלל ולחתוך את ההקלטה' : 'אשר ושלח לכתיבת תסריט'}</button></div>` : html`<div className="faint">הבריף נעול אחרי האישור. שינוי מהותי? צור גרסה נגזרת משלב "פלטים והמרה".</div>`}</div>`;
+}
+
+function RecordingUpload({ p }) {
+  const S = useStudio(); const [busy, setBusy] = useState(false);
+  const rec = p.recording;
+  return html`<div className="pop"><b>הקלטת המקור</b>
+    ${rec ? html`<div className="row"><audio controls preload="none" src=${rec.url} style=${{ maxWidth: 360 }}></audio><span className="faint">${rec.name || ''}</span></div>` : html`<div className="faint">עדיין לא הועלתה הקלטה. Claude ינקה את הרעש, יתמלל, ויחתוך את המקטעים לפי התסריט.</div>`}
+    ${S.caps.assets ? html`<label className="lbl">${rec ? 'להחליף הקלטה' : 'להעלות הקלטה'} (שמע או וידאו, עד 20MB)<input id="rec-file" type="file" accept="audio/*,video/*" disabled=${busy} onChange=${async (e) => {
+      const file = e.target.files[0]; if (!file) return; setBusy(true);
+      try { const r = await S.caps.assets.upload(file); await safe(S.db.doc('productions/' + p.id).update({ recording: { url: r.url, asset_id: r.id, name: file.name, size: file.size, at: now() }, updated_at: now() }), 'ההקלטה הועלתה'); }
+      catch (err) { toast('ההעלאה נכשלה: ' + (err.message || err.code || 'הקובץ גדול מדי או בפורמט לא נתמך'), true); }
+      setBusy(false); e.target.value = ''; }} /></label>` : null}</div>`;
 }
 
 // ----- word highlighting -----
@@ -548,19 +562,37 @@ function ScriptSeg({ s, p, editable }) {
 // ----- Voice -----
 function Voice({ p, segs }) {
   const S = useStudio();
+  const [cur, setCur] = useState(-1);
+  const audioRef = useRef(null);
+  const urlOf = (s) => { const t = (s.takes || []).find((x) => x.id === s.current_take) || (s.takes || [])[(s.takes || []).length - 1]; return t && t.url; };
+  const stopAll = () => { const a = audioRef.current; if (a) { a.onended = null; a.ontimeupdate = null; a.pause(); } audioRef.current = null; setCur(-1); };
+  const playFrom = (i) => {
+    const old = audioRef.current; if (old) { old.onended = null; old.ontimeupdate = null; }
+    while (i < segs.length && !urlOf(segs[i])) i++;
+    if (i >= segs.length) { audioRef.current = null; setCur(-1); return; }
+    const a = new Audio(urlOf(segs[i])); audioRef.current = a; let moved = false;
+    const next = () => { if (moved) return; moved = true; playFrom(i + 1); };
+    a.ontimeupdate = () => { if (a.duration && a.currentTime >= a.duration - 0.15) next(); };
+    a.onended = next;
+    a.play().catch(() => stopAll());
+    setCur(i);
+    const el = document.getElementById('vs-' + segs[i].id); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  useEffect(() => () => { const a = audioRef.current; if (a) { a.onended = null; a.ontimeupdate = null; a.pause(); } }, []);
   const all = segs.length && segs.every((s) => s.status === 'approved');
   const reviewing = segs.filter((s) => s.status === 'voice_review').length;
   return html`<${StageGate} p=${p} stage="voice"><div className="card"><div className="row between"><h2>קול</h2>
-      <span className="faint">${segs.filter((s) => s.status === 'approved').length} מתוך ${segs.length} מאושרים · ${reviewing} מחכים להאזנה</span></div>
+      <div className="row"><span className="faint">${segs.filter((s) => s.status === 'approved').length} מתוך ${segs.length} מאושרים · ${reviewing} מחכים להאזנה</span>
+      ${segs.some(urlOf) ? (cur >= 0 ? html`<button className="primary sm" onClick=${stopAll}>עצור (${cur + 1}/${segs.length})</button>` : html`<button className="primary sm" onClick=${() => playFrom(0)}>נגן הכול ברצף</button>`) : null}</div></div>
     <div className="faint">לחיצה על מילה מסמנת אותה כבעייתית. קודם מנסים ניקוד; אם לא עובד, מנסחים מחדש. כל תוצאה נכנסת לבנק המילים.</div>
-    ${segs.map((s) => html`<${VoiceSeg} key=${s.id} s=${s} p=${p} />`)}
+    ${segs.map((s, i) => html`<${VoiceSeg} key=${s.id} s=${s} p=${p} active=${cur === i} onPlayFrom=${() => playFrom(i)} />`)}
     ${all && p.stage === 'voice' ? html`<div className="row"><button className="go" onClick=${async () => {
         await decide(S, { production_id: p.id, stage: 'voice', item: 'voice_all', verdict: 'approved', attempt: 1 });
         await advance(S, p, 'storyboard', 'storyboard');
       }}>כל הקול מאושר. שלח לסטוריבורד</button></div>` : null}
   </div><//>`;
 }
-function VoiceSeg({ s, p }) {
+function VoiceSeg({ s, p, active, onPlayFrom }) {
   const S = useStudio();
   const [sel, setSel] = useState(null);
   const [rejecting, setRejecting] = useState(false);
@@ -619,8 +651,8 @@ function VoiceSeg({ s, p }) {
     await enqueue(S, 'voice_segment', p.id, { reason: 'new_text' }, s.id); setAlts(null);
   };
   const statusPill = { voicing: html`<${Pill} tone="claude">Claude מקליט<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
-  return html`<div className=${'seg' + (s.status === 'approved' ? ' approved' : '')}>
-    <div className="head"><${Pill}>${s.index + 1}<//>${statusPill}${takes.length ? html`<span className="faint">ניסיון ${takes.length}${take && take.duration ? ' · ' + secs(take.duration) : ''}</span>` : null}</div>
+  return html`<div id=${'vs-' + s.id} className=${'seg' + (s.status === 'approved' ? ' approved' : '')} style=${active ? { outline: '3px solid var(--accent)' } : null}>
+    <div className="head"><${Pill}>${s.index + 1}<//>${statusPill}${take && take.url ? html`<button className="ghost sm" onClick=${onPlayFrom}>${active ? 'מתנגן…' : 'נגן מכאן והלאה'}</button>` : null}${takes.length ? html`<span className="faint">ניסיון ${takes.length}${take && take.duration ? ' · ' + secs(take.duration) : ''}</span>` : null}</div>
     <${Words} text=${s.text} flags=${flags} S=${S} onWord=${canAct ? (tk, i) => setSel({ token: tk, i }) : null} />
     ${take && take.niqqud_text ? html`<div className="faint">נשלח להקראה: ${take.niqqud_text}</div>` : null}
     ${take && take.url ? html`<audio controls preload="none" src=${take.url} style=${{ width: '100%' }}></audio>` : null}
