@@ -412,7 +412,7 @@ function Studio({ db, caps, me }) {
         ${INBOX.map(([k, label]) => nav('q-' + k, label, S.productions.filter((p) => p.stage === k && p.turn === 'you').length))}
         <div className="sec">כלים</div>
         ${nav('libs', 'ספריות')}
-        ${nav('gens', 'ספריית יצירות')}
+        ${nav('gens', 'מדיה מאושרת')}
         ${nav('stations', 'רינדור ותחנות', rq)}
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
@@ -841,6 +841,7 @@ function Storyboard({ p, segs }) {
 }
 
 // ----- generations: shared actions -----
+function genPurpose(g) { return g.purpose === 'look' ? 'look' : (g.purpose === 'illustration' || g.tool === 'illustration') ? 'illustration' : g.purpose === 'broll' ? 'broll' : 'clip'; }
 async function rateGen(S, g, rating, reasons, note) {
   await safe(S.db.doc('generations/' + g.id).update({ rating, reasons: reasons || [], note: note || '', rated_at: now() }));
 }
@@ -858,11 +859,22 @@ function Looks({ p }) {
   const mine = p.stage === 'looks' && p.turn === 'you';
   const looks = gens.docs.filter((g) => g.production_id === p.id && g.purpose === 'look');
   const approved = looks.filter((g) => g.rating === 'great' || g.rating === 'usable');
+  const shown = looks.filter((g) => g.rating !== 'rejected');
   const [rej, setRej] = useState(null);
+  const have = new Set(looks.map((g) => g.asset_id || g.url));
+  const libSeen = new Set();
+  const lib = gens.docs.filter((g) => g.purpose === 'look' && g.production_id !== p.id && (g.rating === 'great' || g.rating === 'usable') && (!g.presenter || g.presenter === p.presenter))
+    .filter((g) => { const k = g.asset_id || g.url; if (have.has(k) || libSeen.has(k)) return false; libSeen.add(k); return true; });
+  const reuse = async (g) => {
+    const { id, version, rated_at, reasons, note, ...rest } = g;
+    await safe(S.db.collection('generations').add({ ...rest, production_id: p.id, rating: g.rating, reused_from: g.id, cost_usd: 0, created_at: now() }), 'נוסף להפקה מהספרייה');
+    await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: 1, reused: true, recipe: { prompt: g.prompt, model: g.model } });
+  };
   return html`<${StageGate} p=${p} stage="looks"><div className="card"><h2>תמונות ומראות</h2>
     <div className="faint">לוקיישן, לבוש וזוויות למציג. אשר את מה שמתאים, ופסול עם סיבה את מה שלא. פריט שאושר נשמר בספריית היצירות לשימוש חוזר.</div>
-    ${!looks.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
-      html`<div className="media-grid">${looks.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${g.rating === 'great' || g.rating === 'usable'}>
+    ${looks.some((g) => g.rating === 'rejected') ? html`<div className="faint">${looks.filter((g) => g.rating === 'rejected').length} תמונות שנפסלו מוסתרות. הן נשמרות בספרייה תחת "נפסלו".</div>` : null}
+    ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
+      html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${g.rating === 'great' || g.rating === 'usable'}>
         <span>${g.title || g.angle || ''}</span>
         ${g.rating ? html`<${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>` : mine ? html`<div className="row">
           <button className="sm go" onClick=${() => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>מעולה</button>
@@ -874,7 +886,10 @@ function Looks({ p }) {
         await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: rej.id, verdict: 'rejected', reasons, note, attempt: rej.attempt || 1, recipe: { prompt: rej.prompt, model: rej.model } });
         await enqueue(S, 'regenerate_look', p.id, { gen_id: rej.id, reasons, note }); setRej(null); }} />` : null}
     ${mine && approved.length ? html`<div className="row"><button className="go" onClick=${() => advance(S, p, 'generate', 'generate_clips', { look_ids: approved.map((g) => g.id) })}>המראות מאושרים. שלח ליצירת מקטעים</button></div>` : null}
-  </div><//>`;
+  </div>
+  ${lib.length ? html`<div className="card"><h3>מראות מאושרים מהספרייה</h3><div className="faint">מראות שכבר אישרת בהפקות אחרות. "השתמש" מוסיף אותם להפקה הזו, בלי יצירה ובלי עלות.</div>
+    <div className="media-grid">${lib.map((g) => html`<${GenThumb} key=${'lib' + g.id} g=${g}><span>${g.title || g.angle || ''}</span>
+      ${mine ? html`<div className="row"><button className="sm go" onClick=${() => reuse(g)}>השתמש</button></div>` : null}<//>`)}</div></div>` : null}<//>`;
 }
 
 // ----- Generate -----
@@ -1155,13 +1170,16 @@ function Brand() {
 function Generations() {
   const S = useStudio();
   const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 1000);
-  const [f, setF] = useState('good'); const [q, setQ] = useState(''); const [kind, setKind] = useState('');
-  const list = gens.docs.filter((g) => (f === 'all' || (f === 'good' ? (g.rating === 'great' || g.rating === 'usable') : f === 'great' ? g.rating === 'great' : g.rating === 'rejected')) && (!kind || g.kind === kind) && (!q || JSON.stringify([g.tags, g.prompt, g.title]).includes(q)));
+  const [f, setF] = useState('good'); const [q, setQ] = useState(''); const [kind, setKind] = useState(''); const [purpose, setPurpose] = useState('');
+  const seen = new Set();
+  const list = gens.docs.filter((g) => (f === 'all' || (f === 'good' ? (g.rating === 'great' || g.rating === 'usable') : f === 'great' ? g.rating === 'great' : g.rating === 'rejected')) && (!kind || g.kind === kind) && (!purpose || genPurpose(g) === purpose) && (!q || JSON.stringify([g.tags, g.prompt, g.title]).includes(q)))
+    .filter((g) => { const k = g.asset_id || g.url || g.id; if (seen.has(k)) return false; seen.add(k); return true; });
   const [sel, setSel] = useState(null);
   const [tagEdit, setTagEdit] = useState('');
-  return html`<div className="page-head"><h1>ספריית יצירות</h1><div className="muted">כל תמונה וכל וידאו שנוצרו, עם הפרומפט, המודל, העלות והציון. לפני יצירה חדשה Claude מחפש כאן קודם.</div></div>
+  return html`<div className="page-head"><h1>מדיה מאושרת</h1><div className="muted">כל תמונה וכל וידאו שאישרת נשמרים כאן לשימוש חוזר: מראות של המציג, איורים, B-roll וקליפים. לפני יצירה חדשה Claude מחפש כאן קודם, ובשלב "תמונות ומראות" אפשר לבחור מכאן בלי לייצר מחדש.</div></div>
     <div className="row"><input id="gq" style=${{ maxWidth: 260 }} placeholder="חיפוש לפי תגית או פרומפט" value=${q} onChange=${(e) => setQ(e.target.value)} />
       <select id="gk" style=${{ width: 'auto' }} value=${kind} onChange=${(e) => setKind(e.target.value)}><option value="">הכול</option><option value="image">תמונות</option><option value="video">וידאו</option></select>
+      <div className="chips">${[['', 'כל הסוגים'], ['look', 'מראות מציג'], ['illustration', 'איורים'], ['broll', 'B-roll'], ['clip', 'קליפים']].map(([k, l]) => html`<span key=${'p' + k} role="button" tabIndex="0" className=${'chip' + (purpose === k ? ' on' : '')} onClick=${() => setPurpose(k)}>${l}</span>`)}</div>
       <div className="chips">${[['good', 'מאושרים'], ['great', 'מעולים'], ['rejected', 'נפסלו'], ['all', 'הכול']].map(([k, l]) => html`<span key=${k} role="button" tabIndex="0" className=${'chip' + (f === k ? ' on' : '')} onClick=${() => setF(k)}>${l}</span>`)}</div></div>
     ${!list.length ? html`<div className="empty">${gens.loaded ? 'אין פריטים בסינון הזה.' : 'טוען…'}</div>` : html`<div className="media-grid">${list.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${sel && sel.id === g.id} onClick=${() => { setSel(g); setTagEdit((g.tags || []).join(', ')); }}>
       <span className="faint">${g.model || ''}</span><span>${(g.tags || []).slice(0, 3).join(' · ')}</span><//>`)}</div>`}
