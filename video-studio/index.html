@@ -67,6 +67,15 @@ th, td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--lin
 th { color: var(--ink-2); font-size: 13px; }
 .tbl { overflow-x: auto; }
 .num { font-variant-numeric: tabular-nums; }
+.progress { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.progress .st { all: unset; cursor: default; border-top: 3px solid var(--line); padding-top: 6px; font-size: 12px; color: var(--ink-3); line-height: 1.3; }
+.progress .st.done { border-top-color: var(--ok); color: var(--ink-2); cursor: pointer; }
+.progress .st.cur { border-top-color: var(--accent); color: var(--ink); font-weight: 440; cursor: pointer; }
+.progress .st.view { color: var(--ink); text-decoration: underline; }
+.progress .st:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rail .sec { font-size: 12px; opacity: .6; padding: 14px 12px 4px; }
+.now { border-inline-start: 4px solid var(--accent); }
+@media (max-width: 700px) { .progress { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 10px; } }
 .stepper { display: flex; gap: 4px; flex-wrap: wrap; }
 .stepper button { border-radius: var(--r-sm); font-size: 13px; padding: 6px 10px; }
 .stepper button.cur { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
@@ -302,6 +311,7 @@ function Studio({ db, caps, me }) {
   const rq = S.renders.filter((r) => r.status === 'queued' || r.status === 'rendering').length;
   let view;
   if (hash.startsWith('p-')) view = html`<${Production} id=${hash.slice(2)} />`;
+  else if (hash.startsWith('q-')) view = html`<${Inbox} stage=${hash.slice(2)} />`;
   else if (hash === 'libs') view = html`<${Libraries} />`;
   else if (hash === 'gens') view = html`<${Generations} />`;
   else if (hash === 'learn') view = html`<${Learning} />`;
@@ -314,6 +324,9 @@ function Studio({ db, caps, me }) {
       <nav className="rail" aria-label="ניווט">
         <div className="mark"><span>סטודיו</span> צמרות</div>
         ${nav('desk', 'שולחן עבודה', waiting)}
+        <div className="sec">מחכה לאישור שלך</div>
+        ${INBOX.map(([k, label]) => nav('q-' + k, label, S.productions.filter((p) => p.stage === k && p.turn === 'you').length))}
+        <div className="sec">כלים</div>
         ${nav('libs', 'ספריות')}
         ${nav('gens', 'ספריית יצירות')}
         ${nav('stations', 'רינדור ותחנות', rq)}
@@ -341,6 +354,27 @@ function WakeButton({ id }) {
     } catch (e) { setState('לא זמין כאן'); }
   };
   return html`<div><button className="sm" style=${{ marginTop: 8 }} onClick=${wake}>הער את Claude עכשיו</button> <span>${state}</span></div>`;
+}
+
+// ---------------- Inbox: everything waiting at one stage, across productions ----------------
+const INBOX = [['script', 'תסריטים'], ['voice', 'קול'], ['storyboard', 'סטוריבורד'], ['looks', 'תמונות ומראות'], ['generate', 'מקטעים'], ['timeline', 'צירי זמן'], ['outputs', 'פלטים']];
+function Inbox({ stage }) {
+  const S = useStudio();
+  const label = (INBOX.find((x) => x[0] === stage) || [])[1] || stage;
+  const list = S.productions.filter((p) => p.stage === stage && p.turn === 'you');
+  const working = S.productions.filter((p) => p.stage === stage && p.turn === 'claude');
+  return html`<div><h1>${label}</h1><div className="muted">${list.length ? `${list.length} הפקות מחכות לך בשלב הזה. עובדים אחת אחרי השנייה, בלי להיכנס לכל הפקה.` : 'אין כרגע מה לאשר בשלב הזה.'}${working.length ? ` ${working.length} נוספות אצל Claude.` : ''}</div></div>
+    ${list.map((p) => html`<${InboxItem} key=${p.id} p=${p} stage=${stage} />`)}`;
+}
+function InboxItem({ p, stage }) {
+  const S = useStudio();
+  const segs = useCol(S.db, 'productions/' + p.id + '/segments', ['index', 'asc']);
+  const views = { script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, outputs: Outputs };
+  const V = views[stage];
+  const ag = (S.agendas.find((a) => a.id === p.agenda) || {}).label || p.agenda;
+  return html`<section className="card flat now"><div className="row between"><div className="row"><h2>${p.title}</h2><${Pill}>${ag}<//><${Pill}>${p.length_sec} שנ׳<//></div>
+      <a href=${'#p-' + p.id}>להפקה המלאה</a></div>${p.note ? html`<div className="faint">${p.note}</div>` : null}
+    ${V ? html`<${V} p=${p} segs=${segs.docs} segsLoaded=${segs.loaded} />` : null}</section>`;
 }
 
 // ---------------- Desk ----------------
@@ -420,8 +454,11 @@ function Production({ id }) {
       ${confirmDel ? html`<button className="danger sm" onClick=${async () => { await safe(S.db.doc('productions/' + id).delete(), 'ההפקה נמחקה'); go('desk'); }}>כן, למחוק</button><button className="sm" onClick=${() => setConfirmDel(false)}>ביטול</button>` : html`<button className="ghost sm danger" onClick=${() => setConfirmDel(true)}>מחיקה</button>`}</div></div>
     <div className="row"><${Pill}>${ag.label || p.agenda}<//><${Pill}>${p.format}<//><${Pill}>${p.length_sec} שנ׳<//>${p.parent_id ? html`<a href=${'#p-' + p.parent_id}><${Pill}>נגזרת מהפקה קודמת<//></a>` : null}
       ${jobs.length ? html`<${Pill} tone="claude">${jobs.length} משימות פתוחות אצל Claude<//>` : null}${p.note ? html`<span className="faint">${p.note}</span>` : null}</div>
-    <div className="stepper">${STAGES.map((s, i) => html`<button key=${s.key} className=${(cur === s.key ? 'cur ' : '') + (i < STAGE_IDX[p.stage] ? 'done' : '')} onClick=${() => setTab(s.key)}>${i + 1}. ${s.label}</button>`)}
-      <button className=${cur === 'log' ? 'cur' : ''} onClick=${() => setTab('log')}>יומן</button></div>
+    <div className="progress" role="list">${STAGES.map((s, i) => { const reached = i <= STAGE_IDX[p.stage]; return html`<button key=${s.key} role="listitem" disabled=${!reached}
+        className=${'st' + (i < STAGE_IDX[p.stage] ? ' done' : '') + (i === STAGE_IDX[p.stage] ? ' cur' : '') + (cur === s.key && i !== STAGE_IDX[p.stage] ? ' view' : '')}
+        onClick=${() => reached && setTab(s.key)}>${i + 1}. ${s.label}</button>`; })}</div>
+    <div className="row between"><span className="faint">${cur !== p.stage && cur !== 'log' ? html`צופה בשלב קודם · <a href="#" onClick=${(e) => { e.preventDefault(); setTab(null); }}>חזרה לשלב הנוכחי</a>` : ''}</span>
+      <a href="#" className="faint" onClick=${(e) => { e.preventDefault(); setTab(cur === 'log' ? null : 'log'); }}>${cur === 'log' ? 'סגור יומן' : 'יומן החלטות ועלויות'}</a></div>
     <${V} ...${props} />`;
 }
 
