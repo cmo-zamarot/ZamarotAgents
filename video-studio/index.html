@@ -600,6 +600,22 @@ function useZameretInbox(S) {
           if (!(snap && snap.exists)) { await S2.db.doc('productions/' + pid).set(zBrief(S2, e)); added.push({ pid, e }); }
           await mcp.callTool('Base44', 'update_entities', { appId: ZAMERET_APP, entityName: 'CallIdea', query: { id: e.id }, data: { $set: { studio_imported_at: now() } } }, { cache: false }).catch(() => {});
         }
+        // managers' decisions: read the content items waiting for approval in Zameret, no Claude needed for an approval
+        const waiting = (S2.productions || []).filter((p) => !p.deleted_at && p.managers && p.managers.content_id && p.managers.status === 'in_review');
+        if (waiting.length) {
+          const r2 = await mcp.callTool('Base44', 'query_entities', { appId: ZAMERET_APP, entityName: 'ContentItem', query: { id: { $in: waiting.map((p) => p.managers.content_id) } }, fields: ['id', 'status'], limit: 50 }, { cache: false });
+          const byId = {}; for (const e of (r2 && r2.payload && r2.payload.entities) || []) byId[e.id] = e.status;
+          for (const p of waiting) {
+            const st = byId[p.managers.content_id];
+            if (st === 'approved') {
+              await S2.db.doc('productions/' + p.id).update({ managers: { ...p.managers, status: 'approved', approved_at: now(), checked_at: now() }, turn: 'you', updated_at: now(), note: 'המנהלים אישרו: לרינדור הסופי' });
+              toast('המנהלים אישרו בצמרת: ' + zStr(p.title, 50));
+            } else if ((st === 'changes' || st === 'rejected') && !(S2.queue || []).some((q) => q.kind === 'managers_check' && q.production_id === p.id && (q.status === 'pending' || q.status === 'working'))) {
+              await enqueue(S2, 'managers_check', p.id, { status: st });   // Claude brings the comments back
+              toast((st === 'changes' ? 'המנהלים החזירו הערות: ' : 'המנהלים פסלו: ') + zStr(p.title, 50));
+            }
+          }
+        }
         zSet({ status: 'on', last: Date.now(), error: '' });
         if (added.length) {
           toast(added.length === 1 ? 'נכנס רעיון מצמרת: ' + zStr(added[0].e.title, 60) : 'נכנסו ' + added.length + ' רעיונות מצמרת');
