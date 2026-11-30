@@ -26,6 +26,7 @@ Seedance 2.5: 35 (480p: 15) · Seedance 2.5 Flash: 25 · Veo 3.1 Fast 6 s: 24 ·
 Default for B-roll: a cheap model (Wan 3.0 looked most like a real Israeli city in the side-by-side test; Seedance 2.0 Mini close). Seedance 2.5 and other 20+ credit models only when the user asks. Always run estimate_video_cost and put the credits in the storyboard.
 
 ## Editing rules learned from review (2026-11-30)
+- The timeline in the app is the deliverable: it plays live with no render. After a fix, update `timeline/current` and tell the user to watch it on the timeline page. A local render is only my own check of frames; do not send it as a finished video. Final files are rendered by the office stations when the user asks for an export.
 - Presenter framing: HeyGen frames leave much room; default shots are zoom 1.38–1.95. Side angle keeps lead room in front of the face (fx 0.6). Shots under 5 s are one framing with a slow push; cut only at sentence ends, shots ≥ 2.2 s. Closing shot can be wide (visual.punch override).
 - Empty space around the presenter gets `floaters` chips tied to the words; a closing call to action gets `kinetic` lines of the spoken words.
 - When the presenter shares the screen with an explanation, use `visual.layout: "pip"` and a scene underneath.
