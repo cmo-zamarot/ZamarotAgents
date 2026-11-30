@@ -31,6 +31,8 @@ Default for B-roll: a cheap model (Wan 3.0 looked most like a real Israeli city 
 - Presenter framing: HeyGen frames leave much room; default shots are zoom 1.38–1.95. Side angle keeps lead room in front of the face (fx 0.6). Shots under 5 s are one framing with a slow push; cut only at sentence ends, shots ≥ 2.2 s. Closing shot can be wide (visual.punch override).
 - Empty space around the presenter gets `floaters` chips tied to the words; a closing call to action gets `kinetic` lines of the spoken words.
 - When the presenter shares the screen with an explanation, use `visual.layout: "pip"` and a scene underneath.
+- Never change the speed of a presenter (avatar) clip: it breaks lip sync. If the clip is a little shorter than its slot, let the last frame hold. `speed` is for b-roll only.
+- `clip.frame` (presenter shrinks into the top third): use `z` ≈ 1.7 and `fy` ≈ 0.40 so the frame is head and shoulders, not a wide shot cut at the neck.
 - Check every generated clip for loops/jumps (AI video often snaps back near its end); use only the part before the jump, with `speed` ≥ 0.7.
 - A b-roll a little shorter than its slot plays slower (`selected_duration` on the visual) instead of freezing. Never a still image with a zoom: animate it (image-to-video, cheap model).
 - A segment shows all its captions or none. The last graphics hold to the last frame.

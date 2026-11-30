@@ -126,7 +126,7 @@
     const f = c.frame, k = ease((t - c.start - f.at) / (f.dur || 0.7)), R = f.rect || [0, 0, 1, 0.34];
     const x = W * R[0] * k, y = H * R[1] * k, w = W * (1 + (R[2] - 1) * k), h = H * (1 + (R[3] - 1) * k);
     const q = c.punch && c.punch.length ? punchAt(c, t) : { z: 1, fx: 0.5, fy: 0.33 };
-    const z = q.z + (1 - q.z) * k, fy = q.fy + ((f.fy == null ? 0.3 : f.fy) - q.fy) * k;
+    const z = q.z + ((f.z || 1) - q.z) * k, fy = q.fy + ((f.fy == null ? 0.3 : f.fy) - q.fy) * k;   // f.z: zoom inside the frame (head and shoulders)
     ctx.save(); roundRect(ctx, x, y, w, h, W * 0.03 * k); ctx.clip(); ctx.translate(x, y);
     drawCoverFocus(ctx, el, w, h, z, q.fx, fy, nw, nh); ctx.restore();
     if (k > 0.02) { ctx.save(); ctx.strokeStyle = `rgba(227,163,59,${k})`; ctx.lineWidth = W * 0.006; roundRect(ctx, x, y, w, h, W * 0.03 * k); ctx.stroke(); ctx.restore(); }
