@@ -410,35 +410,104 @@
       const a = ease(p.inT / 0.5), out = ease(p.outT / 0.4), alpha = a * (1 - out);
       ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
       const items = (g.props.items || []).slice(0, 4), times = g.props.at || items.map((_, i) => 0.4 + i * 1.3);
-      const rowH = W * 0.26, top = H * 0.36, cardX = W * 0.07, cardW = W * 0.86;
+      const n = items.length || 1, gap = W * 0.04, cardH = W * 0.32, total = n * cardH + (n - 1) * gap;
+      const top = (H - total) / 2 + H * 0.03, cardX = W * 0.07, cardW = W * 0.86;
       ctx.direction = 'rtl';
       items.forEach((it, i) => {
         const ap = ease((p.inT - times[i]) / 0.45); if (ap <= 0) return;
-        const y = top + i * (rowH + W * 0.035) + (1 - ap) * W * 0.03;
+        const y = top + i * (cardH + gap) + (1 - ap) * W * 0.04;
         ctx.globalAlpha = alpha * ap;
-        const flat = it.dir === 'flat', col = flat ? '#F0EEDF' : B.accent;
-        ctx.fillStyle = flat ? 'rgba(240,238,223,0.08)' : 'rgba(227,163,59,0.12)'; roundRect(ctx, cardX, y, cardW, rowH, W * 0.035); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.056, B.font);
-        ctx.fillText(it.label || '', cardX + cardW - W * 0.05, y + rowH * 0.58);
-        // mini chart on the start side, drawn left to right as it appears
-        const gx = cardX + W * 0.05, gw = W * 0.3, gy = y + rowH * 0.78, gh = rowH * 0.56;
-        const k = ease((p.inT - times[i] - 0.15) / 0.9), n = 24;
-        ctx.strokeStyle = col; ctx.lineWidth = W * 0.012; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
-        for (let j = 0; j <= n * k; j++) {
-          const u = j / n, wob = Math.sin(u * 9 + i) * 0.04;
-          const v = flat ? 0.5 + wob * 0.3 : it.dir === 'down' ? 0.9 - u * 0.75 + wob : 0.1 + u * u * 0.8 + wob;
-          const px = gx + u * gw, py = gy - v * gh;
-          j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-        }
-        ctx.stroke();
-        if (k > 0.98) {
-          const ex = gx + gw, ey = gy - (flat ? 0.5 : it.dir === 'down' ? 0.15 : 0.9) * gh;
-          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex, ey, W * 0.016, 0, Math.PI * 2); ctx.fill();
+        const flat = it.dir === 'flat', down = it.dir === 'down', col = flat ? '#F0EEDF' : B.accent;
+        ctx.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(ctx, cardX, y, cardW, cardH, W * 0.04); ctx.fill();
+        // label on the reading side
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.062, B.font);
+        const lines = wrapLines(ctx, it.label || '', cardW * 0.54).slice(0, 2);
+        lines.forEach((l, k) => ctx.fillText(l, cardX + cardW - W * 0.05, y + cardH / 2 + (k - (lines.length - 1) / 2) * W * 0.075 + W * 0.022));
+        // smooth curve with a soft fill, drawn from the start side as the row appears
+        const gx = cardX + W * 0.06, gw = cardW * 0.3, gy = y + cardH * 0.8, gh = cardH * 0.5;
+        const k = ease((p.inT - times[i] - 0.1) / 1.0);
+        const f = (u) => flat ? 0.42 : down ? 0.85 - 0.7 * u * u : 0.12 + 0.78 * (u * u * (3 - 2 * u)) * (0.55 + 0.45 * u);
+        const N = 80, pts = [];
+        for (let j = 0; j <= N; j++) { const u = (j / N) * k; pts.push([gx + u * gw, gy - f(u) * gh]); }
+        const grad = ctx.createLinearGradient(0, gy - gh, 0, gy);
+        grad.addColorStop(0, flat ? 'rgba(240,238,223,0.22)' : 'rgba(227,163,59,0.35)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.beginPath(); ctx.moveTo(pts[0][0], gy); pts.forEach(([px, py]) => ctx.lineTo(px, py)); ctx.lineTo(pts[pts.length - 1][0], gy); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+        ctx.beginPath(); pts.forEach(([px, py], j) => (j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        ctx.strokeStyle = col; ctx.lineWidth = W * 0.014; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+        const [ex, ey] = pts[pts.length - 1];
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex, ey, W * 0.02, 0, Math.PI * 2); ctx.fill();
+        if (k > 0.95) {   // small badge at the end of the line
+          const bs = W * 0.06, bx = ex - bs / 2, by = ey - bs * 1.55;
+          ctx.globalAlpha = alpha * ap * ease((k - 0.95) / 0.05);
+          ctx.fillStyle = col; roundRect(ctx, bx, by, bs, bs, bs / 2); ctx.fill();
+          ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.007; ctx.beginPath();
+          if (flat) { ctx.moveTo(bx + bs * 0.28, by + bs / 2); ctx.lineTo(bx + bs * 0.72, by + bs / 2); }
+          else { const up = !down; ctx.moveTo(bx + bs * 0.3, by + bs * (up ? 0.6 : 0.4)); ctx.lineTo(bx + bs / 2, by + bs * (up ? 0.36 : 0.64)); ctx.lineTo(bx + bs * 0.7, by + bs * (up ? 0.6 : 0.4)); }
+          ctx.stroke();
         }
       });
       ctx.globalAlpha = alpha;
       sceneTitle(ctx, g.props.title, W, H, B);
       ctx.globalAlpha = 1;
+    },
+    // island: the story of "more people, more buildings, the same land".
+    // props {labels:[people, buildings, land], at:[people_start, buildings_start, zoom_out_start]}
+    island(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.4), out = ease(p.outT / 0.4), alpha = a0 * (1 - out);
+      const at = g.props.at || [0.2, 1.6, 3.2], labels = g.props.labels || ['האוכלוסייה גדלה', 'הביקוש לדיור גדל', 'הקרקע לא מתרבה'];
+      const t = p.inT;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // sea
+      ctx.fillStyle = '#1b2a4a'; ctx.fillRect(0, 0, W, H);
+      // camera: close on the land, then pull back to reveal the water all around
+      const zo = ease((t - at[2]) / 1.4), scale = 1.9 - 1.25 * zo;
+      const cx = W / 2, cy = H * 0.56;
+      ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy);
+      // waves
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = W * 0.004;
+      for (let r = 0; r < 9; r++) { const yy = cy - H * 0.6 + r * H * 0.15; ctx.beginPath();
+        for (let xx = -W * 0.5; xx <= W * 1.5; xx += W * 0.02) { const v = yy + Math.sin(xx / (W * 0.06) + t * 1.6 + r) * W * 0.008; xx === -W * 0.5 ? ctx.moveTo(xx, v) : ctx.lineTo(xx, v); } ctx.stroke(); }
+      // the island (fixed size the whole time)
+      const rx = W * 0.3, ry = W * 0.2;
+      const blob = (k) => { ctx.beginPath(); for (let i = 0; i <= 64; i++) { const th = (i / 64) * Math.PI * 2, wob = 1 + 0.06 * Math.sin(th * 3 + 1) + 0.04 * Math.sin(th * 5);
+        const x = cx + Math.cos(th) * rx * wob * k, y = cy + Math.sin(th) * ry * wob * k; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); };
+      ctx.fillStyle = '#E8DDBE'; blob(1.08); ctx.fill();                 // sand
+      ctx.fillStyle = '#7FA36A'; blob(1.0); ctx.fill();                  // land
+      if (zo > 0) { ctx.strokeStyle = `rgba(227,163,59,${0.9 * zo})`; ctx.lineWidth = W * 0.008 / scale; ctx.setLineDash([W * 0.02, W * 0.014]); blob(1.13); ctx.stroke(); ctx.setLineDash([]); }
+      // deterministic spots on the land
+      const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const spot = (i) => { const th = rnd(i) * Math.PI * 2, rr = Math.sqrt(rnd(i + 99)) * 0.82; return [cx + Math.cos(th) * rx * rr, cy + Math.sin(th) * ry * rr]; };
+      // buildings rise (drawn back to front)
+      const nb = 14, bStart = at[1];
+      const bl = []; for (let i = 0; i < nb; i++) bl.push([i, ...spot(i + 500)]);
+      bl.sort((u, v) => u[2] - v[2]).forEach(([i, x, y]) => {
+        const k = ease((t - bStart - i * 0.09) / 0.5); if (k <= 0) return;
+        const bw = W * (0.035 + rnd(i + 7) * 0.02), bh = W * (0.05 + rnd(i + 3) * 0.09) * k, d = bw * 0.45;
+        ctx.fillStyle = '#F0EEDF'; ctx.fillRect(x - bw / 2, y - bh, bw, bh);                          // front
+        ctx.fillStyle = '#cfc8ad'; ctx.beginPath(); ctx.moveTo(x + bw / 2, y); ctx.lineTo(x + bw / 2 + d, y - d * 0.6); ctx.lineTo(x + bw / 2 + d, y - bh - d * 0.6); ctx.lineTo(x + bw / 2, y - bh); ctx.fill();   // side
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x - bw / 2, y - bh); ctx.lineTo(x + bw / 2, y - bh); ctx.lineTo(x + bw / 2 + d, y - bh - d * 0.6); ctx.lineTo(x - bw / 2 + d, y - bh - d * 0.6); ctx.fill();   // roof
+        ctx.fillStyle = B.accent; for (let wy = y - bh + bw * 0.25; wy < y - bw * 0.2; wy += bw * 0.32) { ctx.fillRect(x - bw * 0.3, wy, bw * 0.16, bw * 0.14); ctx.fillRect(x + bw * 0.1, wy, bw * 0.16, bw * 0.14); }
+      });
+      // people pop in, more and more
+      const np = 46;
+      for (let i = 0; i < np; i++) {
+        const k = ease((t - at[0] - i * 0.03) / 0.25); if (k <= 0) continue;
+        const [x, y] = spot(i); const hop = Math.abs(Math.sin(t * 5 + i)) * W * 0.003; const sz = W * 0.009 * k;
+        ctx.fillStyle = i % 3 ? '#222944' : '#E3A33B';
+        ctx.beginPath(); ctx.arc(x, y - sz * 2.2 - hop, sz, 0, Math.PI * 2); ctx.fill();              // head
+        ctx.beginPath(); ctx.ellipse(x, y - hop, sz * 1.1, sz * 1.5, 0, Math.PI, 0); ctx.fill();      // body
+      }
+      ctx.restore();
+      // the line that matches the voice
+      const phase = t >= at[2] ? 2 : t >= at[1] ? 1 : 0;
+      const pa = ease((t - at[phase]) / 0.35);
+      ctx.save(); ctx.globalAlpha = alpha * pa;
+      ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.075, B.font);
+      const txt = labels[phase] || '', tw = ctx.measureText(txt).width, bw2 = tw + W * 0.12, bh2 = W * 0.13, by2 = H * 0.17 + (1 - pa) * W * 0.03;
+      ctx.fillStyle = phase === 2 ? B.accent : 'rgba(34,41,68,0.85)'; roundRect(ctx, (W - bw2) / 2, by2, bw2, bh2, bh2 / 2); ctx.fill();
+      ctx.fillStyle = phase === 2 ? B.charcoal : '#ffffff'; ctx.fillText(txt, W / 2, by2 + bh2 * 0.68);
+      ctx.restore();
     },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
@@ -475,7 +544,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
@@ -571,17 +640,25 @@
         if (!this.playing) return;
         this.t = this.from + (performance.now() - this.startedAt) / 1000;
         if (this.t >= this.tl.duration) { this.t = this.tl.duration; this.pause(); drawFrame(this.ctx, this.tl, this.t, this.media); this.onTime && this.onTime(this.t); return; }
+        let ready = true;
         for (const c of this.tl.clips) {
           if (c.type !== 'video') continue;
           const v = this.media.videos.get(c.id); if (!v) continue;
           const active = this.t >= c.start && this.t < c.end;
           if (active) {
-            const want = srcTime(c, this.t);
-            if (v.paused) { v.currentTime = want; v.play().catch(() => {}); }
-            else if (Math.abs(v.currentTime - want) > 0.2) v.currentTime = want;
-          } else if (!v.paused) v.pause();
+            const want = srcTime(c, this.t), endAt = (v.duration || 1e9) - 0.06;
+            if (want >= endAt) { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - endAt) > 0.1) v.currentTime = endAt; }   // hold the last frame
+            else if (v.paused) { if (Math.abs(v.currentTime - want) > 0.15) v.currentTime = want; v.play().catch(() => {}); }
+            else if (Math.abs(v.currentTime - want) > 0.25) v.currentTime = want;
+            if (v.readyState < 2 || v.seeking) ready = false;
+          } else {
+            if (!v.paused) v.pause();
+            // pre-roll: park the next clip on its first frame so it is ready when it starts
+            const lead = c.start - this.t;
+            if (lead > 0 && lead < 1.2 && Math.abs(v.currentTime - (c.in || 0)) > 0.1 && !v.seeking) v.currentTime = c.in || 0;
+          }
         }
-        drawFrame(this.ctx, this.tl, this.t, this.media);
+        if (ready) drawFrame(this.ctx, this.tl, this.t, this.media);   // otherwise keep the last good frame instead of flashing the background
         this.onTime && this.onTime(this.t);
         this.raf = requestAnimationFrame(tick);
       };

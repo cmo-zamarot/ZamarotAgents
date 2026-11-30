@@ -284,6 +284,38 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .opt-act .sm.go { flex: 1; }
 .opt-act .icon { width: 30px; padding: 0; display: grid; place-items: center; }
 .opt-act .icon.on { color: #b7791f; border-color: #b7791f; }
+.wmascot { display: inline-block; }
+.wmascot .m-body { fill: #D97757; }
+.wmascot .m-eye { fill: #fff; }
+.wmascot .m-mouth { stroke: #fff; stroke-width: 1.4; stroke-linecap: round; }
+.wmascot .wm-screen { fill: #3a4160; }
+.wmascot .wm-base { fill: #5a607a; }
+.wmascot .wm-code rect { fill: #E3A33B; opacity: .9; transform-box: fill-box; transform-origin: left; animation: wmCode 1.6s steps(6) infinite; }
+.wmascot .wm-code rect:nth-child(2) { animation-delay: .3s; } .wmascot .wm-code rect:nth-child(3) { animation-delay: .6s; }
+.wmascot .wm-hand { fill: #c9654a; animation: wmType .32s ease-in-out infinite alternate; transform-box: fill-box; }
+.wmascot .wm-hand.r { animation-delay: .16s; }
+.wmascot .wm-eyes { animation: wmLook 5s ease-in-out infinite; }
+.wmascot .wm-body { animation: wmBob 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+.wmascot .wm-think circle { fill: rgb(var(--ink-faint)); opacity: 0; animation: wmThink 5s ease-in-out infinite; }
+.wmascot .wm-think circle:nth-child(2) { animation-delay: .15s; } .wmascot .wm-think circle:nth-child(3) { animation-delay: .3s; }
+.wmascot .wm-spark path { fill: #E3A33B; opacity: 0; transform-box: fill-box; transform-origin: center; animation: wmSpark 3.2s ease-out infinite 1s; }
+@keyframes wmType { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
+@keyframes wmCode { 0% { transform: scaleX(.2); } 100% { transform: scaleX(1); } }
+@keyframes wmLook { 0%, 62%, 100% { transform: translate(0, 1.6px); } 68%, 86% { transform: translate(1.5px, -1.2px); } }
+@keyframes wmBob { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2deg) translateY(-.6px); } }
+@keyframes wmThink { 0%, 64% { opacity: 0; } 70%, 86% { opacity: .9; } 92%, 100% { opacity: 0; } }
+@keyframes wmSpark { 0% { opacity: 0; transform: scale(.3) translate(0, 0); } 15% { opacity: 1; } 60% { opacity: 0; transform: scale(1.1) translate(-3px, -6px) rotate(40deg); } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wmascot * { animation: none !important; } }
+.mascot.sleeping .m-body { fill: #D97757; }
+.mascot.sleeping .m-lid { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+.mascot.sleeping .m-snore { fill: #fff; opacity: .85; transform-box: fill-box; transform-origin: center; animation: snore 3.6s ease-in-out infinite; }
+.mascot.sleeping .m-breathe { transform-box: fill-box; transform-origin: bottom; animation: breathe 3.6s ease-in-out infinite; }
+.mascot.sleeping .m-z text { fill: rgb(var(--ink-faint)); font: 600 7px var(--font-ui); opacity: 0; animation: zz 3.6s ease-out infinite; }
+.mascot.sleeping .m-z text:nth-child(2) { animation-delay: 1.2s; font-size: 8px; } .mascot.sleeping .m-z text:nth-child(3) { animation-delay: 2.4s; font-size: 9px; }
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .96); } }
+@keyframes snore { 0%, 100% { transform: scale(.7); } 50% { transform: scale(1.25); } }
+@keyframes zz { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
+@media (prefers-reduced-motion: reduce) { .mascot.sleeping * { animation: none !important; } }
 .cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
 .cdrawer .cd-foot textarea { min-height: 64px; resize: vertical; }
 .cd-tab { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; z-index: 25; display: flex; align-items: center; gap: 8px; height: 36px; padding-inline: 10px 14px; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--lift); font-size: 13px; color: rgb(var(--ink)); }
@@ -588,16 +620,35 @@ function useDrawer(S) {
 const PanelIcon = () => html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>`;
 function sinceText(iso) { if (!iso) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'עכשיו' : s < 3600 ? `לפני ${Math.round(s / 60)} דק׳` : fmtDate(iso); }
 // A small Claude mascot: blinks now and then, looks around; busier while working.
-function Mascot({ busy, size }) {
+function Mascot({ busy, size, sleep }) {
   const [look, setLook] = useState(0);
   useEffect(() => { const i = setInterval(() => setLook((Math.random() * 3 | 0) - 1), busy ? 1400 : 3200); return () => clearInterval(i); }, [busy]);
   const z = size || 30; const dx = look * 1.6;
+  if (sleep) return html`<span className="mascot sleeping" style=${{ width: z, height: z }} aria-hidden="true">
+    <svg viewBox="0 0 40 40" width=${z} height=${z} overflow="visible"><g className="m-breathe"><path className="m-body" d="M20 5c9 0 17 6 17 15.5S30 37 20 37 3 30 3 20.5 11 5 20 5z"/>
+      <path className="m-lid" d="M11.5 20.5q3 2.2 6 0M22.5 20.5q3 2.2 6 0" fill="none"/><ellipse className="m-snore" cx="20" cy="28" rx="1.8" ry="1.4"/></g>
+      <g className="m-z"><text x="31" y="9">z</text><text x="35" y="3">z</text><text x="40" y="-4">Z</text></g></svg></span>`;
   return html`<span className=${'mascot' + (busy ? ' busy' : '')} style=${{ width: z, height: z }} aria-hidden="true">
     <svg viewBox="0 0 40 40" width=${z} height=${z}><path className="m-body" d="M20 3c9 0 17 6.5 17 16.5S30 37 20 37 3 29.5 3 19.5 11 3 20 3z"/>
       <g className="m-eyes" style=${{ transform: `translateX(${dx}px)` }}><ellipse className="m-eye" cx="14.5" cy="19" rx="2.6" ry="3.4"/><ellipse className="m-eye" cx="25.5" cy="19" rx="2.6" ry="3.4"/></g>
       <path className="m-mouth" d=${busy ? 'M17 27q3 1.6 6 0' : 'M16.5 26.5q3.5 3 7 0'} fill="none"/></svg></span>`;
 }
 const Typing = () => html`<span className="typing" aria-label="Claude עובד"><i></i><i></i><i></i></span>`;
+// Claude at work: types on a little laptop, glances up now and then to think, small sparks fly off the screen.
+function WorkingMascot({ size }) {
+  const z = size || 58;
+  return html`<span className="wmascot" style=${{ width: z * 1.3, height: z }} role="img" aria-label="Claude עובד">
+    <svg viewBox="0 0 52 40" width=${z * 1.3} height=${z}>
+      <g className="wm-think"><circle cx="40" cy="7" r="1.4"/><circle cx="44" cy="4.5" r="1.8"/><circle cx="49" cy="2.5" r="2.2"/></g>
+      <g className="wm-spark"><path d="M8 9l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></g>
+      <g className="wm-body"><path className="m-body" d="M24 5c7.5 0 14 5.2 14 13.2S31.5 32 24 32 10 26.2 10 18.2 16.5 5 24 5z"/>
+        <g className="wm-eyes"><ellipse className="m-eye" cx="19.5" cy="17.5" rx="2.1" ry="2.7"/><ellipse className="m-eye" cx="28.5" cy="17.5" rx="2.1" ry="2.7"/></g>
+        <path className="m-mouth" d="M21.5 23.5q2.5 1.4 5 0" fill="none"/></g>
+      <g className="wm-laptop"><path className="wm-screen" d="M13 24h22l-2.2 9H15.2z"/><rect className="wm-base" x="9" y="33" width="30" height="2.6" rx="1.3"/>
+        <g className="wm-code"><rect x="17" y="26.4" width="9" height="1.2" rx=".6"/><rect x="17" y="28.6" width="13" height="1.2" rx=".6"/><rect x="17" y="30.8" width="7" height="1.2" rx=".6"/></g></g>
+      <g className="wm-hands"><ellipse className="wm-hand l" cx="17.5" cy="33.2" rx="3" ry="1.9"/><ellipse className="wm-hand r" cx="30.5" cy="33.2" rx="3" ry="1.9"/></g>
+    </svg></span>`;
+}
 function ClaudeDrawer({ open, setOpen }) {
   const S = useStudio(); useNow(10000);
   const st = claudeState(S);
@@ -616,24 +667,24 @@ function ClaudeDrawer({ open, setOpen }) {
     setMsg(''); await wakeClaude(S, 'הודעה מהמגירה', true);
   };
   const cls = st.online ? ' cd-on' : st.calling ? ' cd-calling' : '';
-  const stateLine = st.online ? 'עובד עכשיו' : st.calling ? 'מתעורר…' : st.jobs.length ? 'לא פעיל כרגע · אתחיל כשאופעל' : 'פנוי';
+  const stateLine = st.online ? 'עובד עכשיו' : st.calling ? 'מתעורר…' : st.jobs.length ? 'לא פעיל כרגע · אתחיל כשאופעל' : 'ישן · יתעורר כשתשלח משהו';
   const meta = (j) => html`<span className="faint">${title(j.production_id) ? title(j.production_id) + ' · ' : ''}${sinceText(t(j))}${j.production_id ? html` · <a href=${'#p-' + j.production_id}>להפקה</a>` : null}</span>`;
   const bubble = (j) => j.kind === 'message'
     ? html`<div key=${j.id} className="msg me"><div className="b">${(j.payload || {}).text}</div></div>
            ${j.result_note || j.error ? html`<div key=${j.id + 'r'} className="msg claude"><div className="b">${j.result_note || j.error}</div>${meta(j)}</div>` : null}`
     : html`<div key=${j.id} className=${'msg claude' + (j.status === 'failed' ? ' failed' : '')}><div className="b"><b>${label(j)}</b>${j.result_note || j.error ? html`<br/>${j.result_note || j.error}` : null}</div>${meta(j)}</div>`;
   return html`
-    ${!open ? html`<button className=${'cd-tab' + cls} onClick=${() => setOpen(true)} aria-label="פתח את Claude"><${Mascot} busy=${st.online} size=${24} />Claude${st.jobs.length ? html` · <span className="faint">${st.online ? 'עובד' : st.jobs.length + ' בתור'}</span>` : null}</button>` : null}
+    ${!open ? html`<button className=${'cd-tab' + cls} onClick=${() => setOpen(true)} aria-label="פתח את Claude"><${Mascot} busy=${st.online} size=${24} sleep=${!st.online && !st.calling && !st.jobs.length} />Claude${st.jobs.length ? html` · <span className="faint">${st.online ? 'עובד' : st.jobs.length + ' בתור'}</span>` : null}</button>` : null}
     <aside className=${'cdrawer' + (open ? ' open' : '') + cls} aria-label="Claude" inert=${open ? undefined : ''}>
-      <div className="cd-head"><${Mascot} busy=${st.online} /><div style=${{ flex: 1, display: 'grid' }}><b>Claude</b><span className="faint" style=${{ fontSize: 12 }}>${stateLine}${st.jobs.length ? ` · ${st.jobs.length} משימות` : ''}</span></div>
+      <div className="cd-head"><${Mascot} busy=${st.online} sleep=${!st.online && !st.calling && !st.jobs.length} /><div style=${{ flex: 1, display: 'grid' }}><b>Claude</b><span className="faint" style=${{ fontSize: 12 }}>${stateLine}${st.jobs.length ? ` · ${st.jobs.length} משימות` : ''}</span></div>
         <button className="icon-btn" title="סגור את המגירה" aria-label="סגור את המגירה" onClick=${() => setOpen(false)}><${PanelIcon} /></button></div>
       <div className="cd-body chat" ref=${feed}>
         ${!done.length && !st.jobs.length ? html`<div className="faint" style=${{ textAlign: 'center', padding: '24px 8px' }}>כשתשלח משהו לעבודה, אכתוב כאן מה אני עושה.</div>` : null}
         ${done.map(bubble)}
         ${pending.map((j) => j.kind === 'message' ? html`<div key=${j.id} className="msg me"><div className="b">${(j.payload || {}).text}</div><span className="faint">ממתין</span></div>`
           : html`<div key=${j.id} className="sysline">בתור: ${label(j)}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</div>`)}
-        ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}<div style=${{ marginTop: 6 }}><${Typing} /></div></div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
-        ${!st.online && st.calling ? html`<div className="msg claude live"><div className="b"><${Typing} /></div></div>` : null}
+        ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}<div style=${{ marginTop: 8 }}><${WorkingMascot} /></div></div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
+        ${!st.online && st.calling ? html`<div className="msg claude live"><div className="b"><${WorkingMascot} size=${44} /></div></div>` : null}
       </div>
       <div className="cd-foot">
         <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה (Ctrl+Enter לשליחה)" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
@@ -1175,7 +1226,7 @@ function Generate({ p, segs }) {
         <div className="gc-head"><span className="num">${s.index + 1}</span><${Pill} tone="accent">${TOOL_KINDS[tool] || tool || '—'}<//><span className="faint">${dur(s)}</span>${ok ? html`<span className="check" aria-label="מוכן">✓</span>` : null}</div>
         <div className="gc-text" title=${s.text || ''}>${s.text || ''}</div>
         ${tool === 'motion' ? html`<div className="gc-motion">מושן גרפיקס · נבנה בציר הזמן</div>` :
-          !list.length ? html`<div className="gc-motion">${p.turn === 'claude' ? html`<${Typing} /> Claude מייצר` : 'אין עדיין תוצאות'}</div>` :
+          !list.length ? html`<div className="gc-motion">${p.turn === 'claude' ? html`<span style=${{ display: 'grid', justifyItems: 'center', gap: 4 }}><${WorkingMascot} size=${40} />Claude מייצר</span>` : 'אין עדיין תוצאות'}</div>` :
           html`<div className="opts">${list.map((g) => html`<${Opt} key=${g.id} s=${s} g=${g} />`)}</div>`}
         ${br.length ? html`<div className="gc-sub">בתוך המקטע</div><div className="opts">${br.map((g) => html`<${Opt} key=${g.id} s=${s} g=${g} small=${true} />`)}</div>` : null}
         <details className="gc-desc"><summary>סטוריבורד</summary><div className="faint">${v.description || ''}</div></details>

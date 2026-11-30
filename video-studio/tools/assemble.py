@@ -19,7 +19,7 @@ def take_of(seg):
     takes = seg.get("takes") or []
     return next((t for t in takes if t.get("id") == seg.get("current_take")), takes[-1] if takes else {})
 
-SHOTS = [(1.32, 0.30), (1.75, 0.29), (1.12, 0.33)]   # medium, close, wide: (zoom, face height in the source frame)
+SHOTS = [(1.6, 0.31), (1.95, 0.30), (1.38, 0.33)]   # medium, close, wide: (zoom, face height in the source frame). HeyGen frames leave a lot of room around the presenter.
 
 def punches(words, until, tool, seed):
     """Cut between framings at natural breaks (punctuation, or every ~1.6 s), like a two-camera edit."""
@@ -98,7 +98,7 @@ def main():
             gs = round(start + float(g.get("at", 0)), 3)
             ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
             tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
-            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "bullets", "title"):
+            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "island", "bullets", "title"):
                 blocked.append((gs, ge))
         for c in caption_groups(tk.get("words") or [], start):
             if not any(c["start"] < ge and c["end"] > gs for gs, ge in blocked):
