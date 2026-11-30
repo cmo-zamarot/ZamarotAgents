@@ -21,6 +21,10 @@ Always pin writes with `if_version` from your last read.
 ## Hard rule (from the user)
 Never generate an image if it can be built better in code. Explanations, numbers, steps, comparisons and lists are motion graphics in the engine. A model image or video only for a real place, people or a mood that code cannot give. If a needed scene does not exist as an engine template, build the template.
 
+## Video model choice (credits for 5 s, 9:16, 720p, no audio; checked 2026-11-30 with estimate_video_cost)
+Seedance 2.5: 35 (480p: 15) · Seedance 2.5 Flash: 25 · Veo 3.1 Fast 6 s: 24 · Kling 4.0 Flash / Kling 3.0 Turbo / Wan 3.0 / Wan 2.7: 7.5 · Kling 3.0 Omni std, sound off / Seedance 2.0 Mini / Grok Video 1.5 Lite: 5 · Minimax Hailuo 6 s 768: 6 · MAGI-2 / Kling 4.0 / Gemini Omni Flash 1.2: 12.5.
+Default for B-roll: a cheap model (Wan 3.0 looked most like a real Israeli city in the side-by-side test; Seedance 2.0 Mini close). Seedance 2.5 and other 20+ credit models only when the user asks. Always run estimate_video_cost and put the credits in the storyboard.
+
 ## Before writing anything
 Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (never use; use `replacement`), `words_niqqud` (apply the niqqud in the text sent to TTS, by context — homographs differ), the production's `agendas/<agenda>` (its `cta` and `cta_rule` decide the ending), and `structures/<structure>` beats.
 
