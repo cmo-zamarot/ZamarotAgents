@@ -96,7 +96,12 @@
     let i = 0; while (i + 1 < list.length && list[i + 1].at <= rel) i++;
     const cur = list[i], nextAt = i + 1 < list.length ? list[i + 1].at : c.end - c.start;
     const k = clamp((rel - cur.at) / Math.max(0.3, nextAt - cur.at), 0, 1);
-    return { z: cur.z * (1 + 0.04 * k), fx: cur.fx == null ? 0.5 : cur.fx, fy: cur.fy == null ? 0.33 : cur.fy };
+    const fx0 = cur.fx == null ? 0.5 : cur.fx, fy0 = cur.fy == null ? 0.33 : cur.fy;
+    if (cur.to) {   // a camera move inside the shot: push in / pull out and pan, eased over the whole shot
+      const e = k * k * (3 - 2 * k), to = cur.to;
+      return { z: cur.z + ((to.z == null ? cur.z : to.z) - cur.z) * e, fx: fx0 + ((to.fx == null ? fx0 : to.fx) - fx0) * e, fy: fy0 + ((to.fy == null ? fy0 : to.fy) - fy0) * e };
+    }
+    return { z: cur.z * (1 + 0.04 * k), fx: fx0, fy: fy0 };
   }
 
   function drawClip(ctx, c, t, media, W, H) {
@@ -260,10 +265,12 @@
       ctx.fillStyle = 'rgba(22,27,46,0.82)'; ctx.fillRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.direction = 'rtl';
       if (g.props.headline) {
-        ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.07, B.font);
-        wrapLines(ctx, g.props.headline, W * 0.82).slice(0, 3).forEach((l, i) => ctx.fillText(l, W / 2, H * 0.4 + i * W * 0.085));
+        const hs = g.props.button ? 0.07 : 0.115;   // a closing line without a button is the whole message: big
+        ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * hs, B.font);
+        wrapLines(ctx, g.props.headline, W * 0.84).slice(0, 3).forEach((l, i) => ctx.fillText(l, W / 2, H * (g.props.button ? 0.4 : 0.46) + i * W * hs * 1.2));
       }
       const label = g.props.button || '';
+      if (!label) { if (g.props.sub) { ctx.fillStyle = '#c3c8d6'; ctx.font = font(200, W * 0.045, B.font); ctx.fillText(g.props.sub, W / 2, H * 0.6); } ctx.globalAlpha = 1; return; }   // no button: headline (+ sub) only
       ctx.font = font(440, W * 0.05, B.font);
       const tw = ctx.measureText(label).width, bw = tw + W * 0.2, bh = W * 0.12;
       const bx = (W - bw) / 2, by = H * 0.58 + (1 - a) * 20;
