@@ -383,6 +383,7 @@ const STAGES = [
   { key: 'looks', label: 'תמונות ומראות' },
   { key: 'generate', label: 'יצירת מקטעים' },
   { key: 'timeline', label: 'ציר זמן' },
+  { key: 'managers', label: 'אישור מנהלים' },
   { key: 'render', label: 'רינדור' },
   { key: 'outputs', label: 'פלטים והמרה' },
   { key: 'publish', label: 'פרסום וביצועים' },
@@ -469,6 +470,7 @@ function TurnPill({ p }) {
   if (p.turn === 'you') return html`<${Pill} tone="you">מחכה לך<//>`;
   if (p.turn === 'claude') return html`<${Pill} tone="claude">בתור של Claude<//>`;
   if (p.turn === 'render') return html`<${Pill} tone="info">בתור רינדור<//>`;
+  if (p.turn === 'managers') return html`<${Pill} tone="info">אצל המנהלים<//>`;
   if (p.turn === 'done') return html`<${Pill} tone="ok">הושלם<//>`;
   return html`<${Pill}>${p.turn || 'טיוטה'}<//>`;
 }
@@ -891,7 +893,7 @@ function Desk() {
   const S = useStudio();
   const [creating, setCreating] = useState(false);
   const groups = [
-    ['you', 'מחכה לך'], ['claude', 'בתור של Claude'], ['render', 'ברינדור'], ['done', 'הושלמו'],
+    ['you', 'מחכה לך'], ['claude', 'בתור של Claude'], ['managers', 'אצל המנהלים בצמרת'], ['render', 'ברינדור'], ['done', 'הושלמו'],
   ];
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
   return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
@@ -959,7 +961,7 @@ function Production({ id }) {
   const ag = S.agendas.find((a) => a.id === p.agenda) || {};
   const jobs = S.queue.filter((q) => q.production_id === id && (q.status === 'pending' || q.status === 'working'));
   const props = { p, segs: segs.docs, segsLoaded: segs.loaded };
-  const views = { brief: Brief, script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, render: RenderStage, outputs: Outputs, publish: Publish, log: ProdLog };
+  const views = { brief: Brief, script: Script, voice: Voice, storyboard: Storyboard, looks: Looks, generate: Generate, timeline: Timeline, managers: Managers, render: RenderStage, outputs: Outputs, publish: Publish, log: ProdLog };
   const V = views[cur] || Brief;
   return html`<div className="row between"><div className="row"><a href="#desk" className="faint">שולחן עבודה ›</a><h1>${p.title}</h1><${TurnPill} p=${p} /></div>
       <div className="row"><span className="faint">${usd(p.cost_usd)} עד עכשיו${p.budget_usd ? ' מתוך ' + usd(p.budget_usd) : ''}</span>
@@ -1509,6 +1511,7 @@ function Timeline({ p }) {
           <div className="row"><button className="primary sm" onClick=${addComment}>שמור הערה</button><button className="ghost sm" onClick=${() => setDraft(null)}>ביטול</button></div></div>` : null}
         <div className="log">${comments.docs.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
           <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>
+          ${c.source === 'managers' ? html` <${Pill} tone="info">מנהלים${c.author ? ' · ' + c.author : ''}<//>` : null}
           ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? html` <${Pill} tone="claude">אצל Claude<//>` : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
       </div></div>`}
     ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
@@ -1517,8 +1520,8 @@ function Timeline({ p }) {
           await enqueue(S, 'fix_comments', p.id, { comment_ids: open.map((c) => c.id), reasons, note, version }); setRejecting(false); }} />` :
       html`<div className="row"><button className="go" disabled=${open.length > 0} onClick=${async () => {
           await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'approved', attempt: version, recipe: { version } });
-          await advance(S, p, 'render', null, null, 'בחר פורמטים ומועד רינדור');
-        }}>אשר ציר זמן</button>${open.length ? html`<button className="primary" onClick=${() => setRejecting(true)}>שלח ${open.length} הערות לתיקון</button>` : null}</div>`) : null}
+          await sendToManagers(S, p, version, tl);
+        }}>אשר ושלח למנהלים</button>${open.length ? html`<button className="primary" onClick=${() => setRejecting(true)}>שלח ${open.length} הערות לתיקון</button>` : null}</div>`) : null}
   </div><//>`;
 }
 
@@ -1527,6 +1530,41 @@ const laneLabel = (it) => it.text || it.label || (it.props && (it.props.bold || 
 function adaptTimeline(tl, fmt) {
   const [w, h] = FORMATS[fmt] || [tl.width, tl.height];
   return { ...tl, width: w, height: h };
+}
+
+// ----- Managers' approval (Zameret) -----
+// Approving the timeline renders a light review copy (720p, labelled) on a station right away; the station uploads it
+// to the studio's assets and wakes Claude (job to_managers), who puts it on Zameret's approval board. Managers comment
+// there once a week; Claude brings their timed comments back to this timeline (source: managers) or, on approval,
+// moves the production to the final render.
+const REVIEW_DIMS = { '9:16': [720, 1280], '3:4': [720, 960], '4:5': [720, 900], '1:1': [720, 720], '16:9': [1280, 720] };
+async function sendToManagers(S, p, version, tl) {
+  const fmt = p.format || '9:16';
+  await safe(S.db.collection('renders').add({ production_id: p.id, title: p.title, kind: 'review', format: fmt, variant: 'main', version, duration: (tl && tl.duration) || null, priority: 'now', status: 'queued', progress: 0, created_at: now() }));
+  const m = p.managers || {};
+  await safe(S.db.doc('productions/' + p.id).update({ stage: 'managers', turn: 'render', updated_at: now(), note: 'מרנדר עותק לצפייה למנהלים',
+    managers: { ...m, status: 'rendering', version, round: (m.round || 0) + (m.status === 'changes' || !m.round ? 1 : 0) } }), 'נשלח: מרנדר עותק לצפייה, ומשם לעמוד האישורים בצמרת');
+}
+function Managers({ p }) {
+  const S = useStudio();
+  const m = p.managers || {};
+  const review = S.renders.filter((r) => r.production_id === p.id && r.kind === 'review').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const label = { rendering: 'מרנדר עותק לצפייה', uploading: 'מעלה לצמרת', in_review: 'מחכה למנהלים בעמוד האישורים', changes: 'המנהלים החזירו לתיקונים', approved: 'המנהלים אישרו', rejected: 'המנהלים פסלו' }[m.status] || 'עוד לא נשלח';
+  const tone = { approved: 'ok', rejected: 'bad', changes: 'you' }[m.status] || 'info';
+  return html`<${StageGate} p=${p} stage="managers"><div className="card"><div className="row between"><h2>אישור מנהלים</h2><${Pill} tone=${tone}>${label}<//></div>
+    <div className="faint">אחרי שאישרת את ציר הזמן, עותק לצפייה (720p, עם הכיתוב "טיוטה לאישור") עולה לעמוד התוכן לאישור בצמרת. הערות המנהלים חוזרות לציר הזמן כאן, על השנייה שבה נכתבו.</div>
+    <div className="row">${m.round ? html`<${Pill}>סבב ${m.round}<//>` : null}${m.version ? html`<${Pill}>ציר זמן גרסה ${m.version}<//>` : null}
+      ${m.url ? html`<a href=${m.url} target="_blank" rel="noopener">פתיחה בעמוד האישורים בצמרת ↗</a>` : null}
+      ${m.checked_at ? html`<span className="faint">נבדק ${fmtDate(m.checked_at)}</span>` : null}</div>
+    ${review && review.status !== 'done' ? html`<div className="row"><span className="faint">עותק לצפייה: ${{ queued: 'מחכה לתחנה פנויה', rendering: 'מרנדר', failed: 'נכשל' }[review.status] || review.status}</span>
+      ${review.status === 'rendering' ? html`<div className="bar" style=${{ minWidth: 120 }}><i style=${{ width: Math.round((review.progress || 0) * 100) + '%' }}></i></div>` : null}
+      ${review.status === 'failed' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + review.id).update({ status: 'queued', error: '', progress: 0 }), 'חזר לתור')}>נסה שוב</button>` : null}</div>` : null}
+    ${m.review_url ? html`<video src=${m.review_url} controls playsInline style=${{ maxHeight: 420, borderRadius: 12, background: '#000' }}></video>` : null}
+    ${m.rejection ? html`<div className="card flat"><strong>סיבת הפסילה</strong><div>${m.rejection}</div></div>` : null}
+    ${m.status === 'changes' ? html`<div className="row"><span>${m.open_count || 0} הערות של המנהלים מחכות בציר הזמן.</span><a href="#" onClick=${(e) => { e.preventDefault(); go('p-' + p.id); }}>לציר הזמן</a></div>` : null}
+    <div className="row">${['in_review', 'uploading'].includes(m.status) ? html`<button onClick=${() => enqueue(S, 'managers_check', p.id, {}).then(() => toast('Claude בודק בצמרת'))}>בדוק עכשיו בצמרת</button>` : null}
+      ${m.status === 'approved' ? html`<button className="go" onClick=${() => advance(S, p, 'render', null, null, 'בחר פורמטים ומועד רינדור')}>לרינדור הסופי</button>` : null}</div>
+  </div><//>`;
 }
 
 // ----- Render stage -----
@@ -1553,7 +1591,7 @@ function RenderList({ list }) {
   const S = useStudio();
   if (!list.length) return html`<div className="empty">אין רינדורים עדיין.</div>`;
   return html`<div className="tbl"><table><thead><tr><th>הפקה</th><th>פורמט</th><th>מתי</th><th>סטטוס</th><th>תחנה</th><th>קובץ</th><th></th></tr></thead><tbody>
-    ${list.map((r) => html`<tr key=${r.id}><td>${r.title}</td><td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}</td><td>${r.priority === 'now' ? 'עכשיו' : 'לילה'}</td>
+    ${list.map((r) => html`<tr key=${r.id}><td>${r.title}</td><td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}${r.kind === 'review' ? ' · עותק לצפייה' : ''}</td><td>${r.priority === 'now' ? 'עכשיו' : 'לילה'}</td>
       <td>${r.status === 'rendering' ? html`<div className="bar" style=${{ minWidth: 80 }}><i style=${{ width: Math.round((r.progress || 0) * 100) + '%' }}></i></div>` : html`<${Pill} tone=${{ done: 'ok', failed: 'bad', queued: 'you' }[r.status]}>${{ queued: 'בתור', done: 'הסתיים', failed: 'נכשל', rendering: 'מרנדר' }[r.status] || r.status}<//>`}${r.error ? html`<div className="faint">${r.error}</div>` : null}</td>
       <td>${r.station_name || ''}</td><td className="faint">${r.output ? (r.output.path || r.output.filename || '') + (r.output.size ? ' · ' + (r.output.size / 1e6).toFixed(1) + 'MB' : '') : ''}</td>
       <td>${r.status === 'queued' && r.priority !== 'now' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + r.id).update({ priority: 'now' }), 'הועבר לעכשיו')}>עכשיו</button>` : null}
@@ -1830,12 +1868,25 @@ async function runRender(S, sid, st, r) {
       const v = await S.db.doc('productions/' + r.production_id + '/timeline/' + r.variant).get();
       if (v.exists) tl = v.data().data;
     }
-    tl = adaptTimeline(tl, r.format);
+    const review = r.kind === 'review';
+    if (review) { const [w, h] = REVIEW_DIMS[r.format] || [720, 1280]; tl = { ...tl, width: w, height: h }; }
+    else tl = adaptTimeline(tl, r.format);
+    // review copies must stay under the 20MB asset limit: bitrate from the duration
+    const ropts = review ? { bitrate: Math.max(700000, Math.min(2500000, Math.floor((17e6 * 8) / Math.max(10, tl.duration || 60)) - 200000)), watermark: 'טיוטה לאישור · גרסה ' + (r.version || 1) } : {};
     let lastWrite = 0;
-    const out = await ZStudioEngine.render(tl, { onProgress: (p, label) => {
+    const out = await ZStudioEngine.render(tl, { ...ropts, onProgress: (p, label) => {
       workerState.progress = { id: r.id, title: r.title, p, label }; emitWorker();
       if (Date.now() - lastWrite > 4000) { lastWrite = Date.now(); rref.update({ progress: p }).catch(() => {}); }
     } });
+    if (review) {   // upload to the studio's assets and hand it to Claude for Zameret
+      if (!S.caps.assets) throw new Error('בתחנה הזו אין הרשאת העלאה (צריך עורך)');
+      const up = await S.caps.assets.upload(new Blob([out.bytes], { type: 'video/mp4' }));
+      await rref.update({ status: 'done', progress: 1, finished_at: now(), seconds: Math.round((Date.now() - started) / 1000), output: { asset_id: up.id, url: up.url, size: out.bytes.length } });
+      const pd = await S.db.doc('productions/' + r.production_id).get(); const m = (pd.exists && pd.data().managers) || {};
+      await S.db.doc('productions/' + r.production_id).update({ managers: { ...m, status: 'uploading', review_url: up.url, review_asset_id: up.id, review_render_id: r.id }, turn: 'claude', note: 'מעלה את העותק לעמוד האישורים בצמרת', updated_at: now() });
+      await enqueue(S, 'to_managers', r.production_id, { render_id: r.id, asset_id: up.id, version: r.version });
+      return;
+    }
     const safeTitle = String(r.title || 'video').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
     const filename = `${safeTitle} ${r.format.replace(':', 'x')}${r.variant && r.variant !== 'main' ? ' ' + r.variant : ''} v${r.version || 1}.mp4`;
     let path = null;
@@ -1851,7 +1902,7 @@ async function runRender(S, sid, st, r) {
       await S.caps.downloads.save({ filename, data: new Blob([out.bytes], { type: 'video/mp4' }) }).catch(() => {});
     }
     await rref.update({ status: 'done', progress: 1, finished_at: now(), seconds: Math.round((Date.now() - started) / 1000), output: { path, filename, size: out.bytes.length, codec: out.codec, audio: out.audio } });
-    const left = (await S.db.collection('renders').where('production_id', '==', r.production_id).get()).docs.filter((d) => ['queued', 'rendering'].includes(d.data().status) && d.id !== r.id);
+    const left = (await S.db.collection('renders').where('production_id', '==', r.production_id).get()).docs.filter((d) => ['queued', 'rendering'].includes(d.data().status) && d.id !== r.id && d.data().kind !== 'review');
     if (!left.length) await S.db.doc('productions/' + r.production_id).update({ turn: 'you', stage: 'outputs', note: 'הרינדור הסתיים', updated_at: now() }).catch(() => {});
   } catch (e) {
     await rref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});

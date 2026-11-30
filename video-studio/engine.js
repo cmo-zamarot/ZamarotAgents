@@ -1106,13 +1106,13 @@
   }
 
   // ---------- final render (WebCodecs + mp4-muxer) ----------
-  async function pickVideoCodec(w, h, fps) {
+  async function pickVideoCodec(w, h, fps, bitrate) {
     const opts = [
       { codec: 'avc1.640033', mux: 'avc' }, { codec: 'avc1.4d0033', mux: 'avc' }, { codec: 'avc1.42003e', mux: 'avc' },
       { codec: 'vp09.00.50.08', mux: 'vp9' },
     ];
     for (const o of opts) {
-      const cfg = { codec: o.codec, width: w, height: h, bitrate: 9_000_000, framerate: fps };
+      const cfg = { codec: o.codec, width: w, height: h, bitrate: bitrate || 9_000_000, framerate: fps };
       if (o.mux === 'avc') cfg.avc = { format: 'avc' };
       try { const s = await VideoEncoder.isConfigSupported(cfg); if (s.supported) return { cfg, mux: o.mux }; } catch (e) { /* try next */ }
     }
@@ -1126,11 +1126,12 @@
     return null;
   }
 
-  async function render(tl, { onProgress, signal } = {}) {
+  // opts.bitrate: video bits/s (default 9 Mb/s); opts.watermark: a small label burned into every frame (review copies)
+  async function render(tl, { onProgress, signal, bitrate, watermark } = {}) {
     if (typeof VideoEncoder === 'undefined') throw new Error('הדפדפן הזה לא תומך ברינדור. צריך את אפליקציית Claude למחשב או כרום.');
     if (typeof Mp4Muxer === 'undefined') throw new Error('ספריית הקידוד לא נטענה');
     const W = tl.width, H = tl.height, fps = tl.fps || 30;
-    const vc = await pickVideoCodec(W, H, fps);
+    const vc = await pickVideoCodec(W, H, fps, bitrate);
     if (!vc) throw new Error('אין מקודד וידאו זמין במחשב הזה');
     const acod = await pickAudioCodec();
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -1151,6 +1152,12 @@
       const t = f / fps;
       await seekAll(tl, media, t);
       drawFrame(ctx, tl, t, media);
+      if (watermark) {
+        ctx.save(); ctx.font = font(440, W * 0.03, 'Fb Monopoly'); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+        const tw = ctx.measureText(watermark).width, bw = tw + W * 0.05, bh = W * 0.055, x = W - W * 0.04 - bw, y = H - W * 0.04 - bh;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = 'rgba(20,24,40,0.75)'; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.fillText(watermark, x + bw / 2, y + bh * 0.68); ctx.restore();
+      }
       const frame = new VideoFrame(canvas, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
       frame.close();
