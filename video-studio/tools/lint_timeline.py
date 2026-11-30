@@ -106,7 +106,7 @@ def lint(tl):
                 probs.append(f"{c['start']:6.1f}s  כתובית \"{c['text']}\" יחד עם טקסט אחר \"{txt}\"")
                 break
     # 5. big text over the presenter's face (full-frame presenter shots)
-    pres = [c for c in tl.get("clips", []) if c.get("track") == "main" and c.get("punch")]
+    pres = [c for c in tl.get("clips", []) if c.get("track") == "main" and c.get("punch") and min(p.get("fy", 0.33) for p in c["punch"]) < 0.4]   # fy < 0.4: the face sits low, text below would hit it
     for g in gfx:
         if g["template"] not in ("kinetic", "title", "stat"):
             continue

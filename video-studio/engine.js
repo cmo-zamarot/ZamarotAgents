@@ -17,9 +17,15 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   // ---------- media loading ----------
+  const graphicImages = new Map();   // images that graphics draw (e.g. the logo), by src
   async function loadMedia(tl) {
     const media = { videos: new Map(), images: new Map() };
     const jobs = [];
+    for (const g of tl.graphics || []) {
+      const src = g.props && g.props.src; if (!src || graphicImages.has(src)) continue;
+      const img = new Image(); img.crossOrigin = 'anonymous'; graphicImages.set(src, img);
+      jobs.push(new Promise((res) => { img.onload = res; img.onerror = res; img.src = src; }));
+    }
     for (const c of tl.clips || []) {
       if (!c.src) continue;
       if (c.type === 'image' && !media.images.has(c.src)) {
@@ -1009,6 +1015,14 @@
       for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.ellipse(0, 0, W * 0.035, W * 0.02, i * 0.45, 0, Math.PI * 2); ctx.stroke(); } ctx.restore();
       if (g.props.label) { const kl = ease((p.inT - (g.props.at || 0) - 0.6) / 0.4); ctx.globalAlpha = k * kl * (1 - out); ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.055, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillText(g.props.label, W * 0.42, y - W * 0.27); }
       ctx.restore();
+    },
+    // logo: the official file (never redrawn). props {src, h (fraction of the height, ≥ 120 px), x, y (fractions, top-left corner)}
+    logo(ctx, g, p, W, H, B) {
+      const img = graphicImages.get(g.props.src); if (!img || !img.naturalWidth) return;
+      const a = ease(p.inT / 0.5) * (1 - ease(p.outT / 0.3));
+      const h = Math.max(120, H * (g.props.h || 0.12)), w = h * img.naturalWidth / img.naturalHeight;
+      const x = W * (g.props.x == null ? 0.07 : g.props.x), y = H * (g.props.y == null ? 0.05 : g.props.y) + (1 - a) * W * 0.02;
+      ctx.save(); ctx.globalAlpha = a; ctx.drawImage(img, x, y, w, h); ctx.restore();
     },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
