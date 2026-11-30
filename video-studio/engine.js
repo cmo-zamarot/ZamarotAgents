@@ -151,8 +151,8 @@
   // Scene titles live in the top-end half, so the presenter window (top-start) never covers them.
   function sceneTitle(ctx, text, W, H, B) {
     if (!text) return;
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.062, B.font);
-    wrapLines(ctx, text, W * 0.46).slice(0, 3).forEach((l, i) => ctx.fillText(l, W - W * 0.07, H * 0.2 + i * W * 0.075));
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.068, B.font);
+    wrapLines(ctx, text, W * 0.5).slice(0, 3).forEach((l, i) => ctx.fillText(l, W - W * 0.08, H * 0.185 + i * W * 0.08));
   }
 
   function font(weight, px, fam) { return `${weight} ${Math.round(px)}px "${fam}", "Heebo", "Arial Hebrew", Arial, sans-serif`; }
@@ -267,7 +267,7 @@
       ctx.globalAlpha = a;
       ctx.font = font(440, W * 0.038, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center';
       const label = g.props.text || ''; const tw = ctx.measureText(label).width;
-      const bw = tw + W * 0.08, bh = W * 0.075, x = W - W * 0.07 - bw, y = H * 0.1;
+      const bw = tw + W * 0.08, bh = W * 0.075, x = W - W * 0.08 - bw, y = H * 0.1;
       ctx.fillStyle = B.navy; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.fillText(label, x + bw / 2, y + bh * 0.66);
       ctx.globalAlpha = 1;
@@ -541,13 +541,100 @@
         ctx.globalAlpha = (1 - out) * k * (last ? 1 : 0.75);
         const sc = 0.7 + 0.3 * k + (last ? 0.04 * Math.max(0, 1 - (p.inT - l.at) / 0.6) : 0);
         const y = top + i * gap;
-        ctx.save(); ctx.translate(W / 2, y); ctx.scale(sc, sc);
+        ctx.save(); ctx.translate(W / 2, y);
         ctx.font = font(440, size, B.font);
+        const fit = Math.min(1, (W * 0.86) / Math.max(1, ctx.measureText(l.text).width));   // long lines shrink to fit
+        ctx.scale(sc * fit, sc * fit);
         if (l.accent) { const tw = ctx.measureText(l.text).width; ctx.fillStyle = B.accent; roundRect(ctx, -tw / 2 - W * 0.04, -size * 0.95, tw + W * 0.08, size * 1.3, size * 0.3); ctx.fill(); ctx.fillStyle = B.charcoal; }
         else ctx.fillStyle = '#ffffff';
         ctx.shadowColor = l.accent ? 'transparent' : 'rgba(0,0,0,0.45)'; ctx.shadowBlur = W * 0.02;
         ctx.fillText(l.text, 0, 0); ctx.restore();
       });
+      ctx.restore();
+    },
+    // field: one plot of farmland while the years go by. props {from, to, label, sub}
+    field(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.4), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT;
+      const dur = Math.max(1, (g.end - g.start) - 0.4), k = Math.min(1, t / dur);
+      ctx.save(); ctx.globalAlpha = alpha;
+      const cyc = (k * 3) % 1, sky = [[150, 196, 230], [236, 170, 110], [34, 41, 68], [150, 196, 230]];
+      const i0 = Math.min(2, Math.floor(cyc * 3)), f = cyc * 3 - i0, c0 = sky[i0], c1 = sky[i0 + 1];
+      ctx.fillStyle = `rgb(${c0.map((v, j) => Math.round(v + (c1[j] - v) * f)).join(',')})`; ctx.fillRect(0, 0, W, H);
+      const ang = Math.PI * (1 - cyc), sx = W / 2 + Math.cos(ang) * W * 0.42, sy = H * 0.5 - Math.sin(ang) * H * 0.2;
+      ctx.fillStyle = cyc > 0.55 && cyc < 0.85 ? '#F0EEDF' : '#ffd27a'; ctx.beginPath(); ctx.arc(sx, sy, W * 0.05, 0, Math.PI * 2); ctx.fill();
+      const hy = H * 0.52;
+      ctx.fillStyle = '#6f8f55'; ctx.fillRect(0, hy, W, H - hy);
+      for (let r = 0; r < 18; r++) {
+        const y = hy + Math.pow(r / 18, 1.6) * (H - hy);
+        ctx.strokeStyle = r % 2 ? 'rgba(60,80,40,0.35)' : 'rgba(150,180,110,0.35)'; ctx.lineWidth = 2 + r * 0.9;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      for (let i = 0; i < 46; i++) {
+        const rr = ((i * 37) % 46) / 46, x = ((i * 61) % 100) / 100 * W, y = hy + Math.pow(rr, 1.6) * (H - hy) + 10;
+        const sz = (14 + rr * 54) * (W / 1080), sway = Math.sin(t * 2.2 + i) * sz * 0.25;
+        ctx.strokeStyle = '#9fc07a'; ctx.lineWidth = Math.max(2, sz * 0.18); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sway, y - sz, x + sway * 1.6, y - sz * 1.8); ctx.stroke();
+      }
+      ctx.fillStyle = '#8a6a44'; for (let i = 0; i < 9; i++) ctx.fillRect(W * (0.08 + i * 0.105), hy + H * 0.03, W * 0.012, H * 0.05);
+      ctx.fillRect(W * 0.08, hy + H * 0.04, W * 0.86, W * 0.008);
+      const from = g.props.from || 1995, to = g.props.to || 2025, yr = Math.round(from + (to - from) * ease(k * 1.05));
+      ctx.direction = 'rtl'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(20,24,40,0.55)'; roundRect(ctx, W * 0.25, H * 0.12, W * 0.5, W * 0.24, W * 0.04); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.14, B.font); ctx.fillText(String(yr), W / 2, H * 0.12 + W * 0.155);
+      ctx.font = font(200, W * 0.04, B.font); ctx.fillText(g.props.label || 'שנים עוברות', W / 2, H * 0.12 + W * 0.215);
+      if (g.props.sub) { const sa = ease((k - 0.55) / 0.2); ctx.globalAlpha = alpha * sa;
+        ctx.font = font(440, W * 0.065, B.font); const tw = ctx.measureText(g.props.sub).width;
+        ctx.fillStyle = B.accent; roundRect(ctx, (W - tw) / 2 - W * 0.05, H * 0.8, tw + W * 0.1, W * 0.12, W * 0.06); ctx.fill();
+        ctx.fillStyle = B.charcoal; ctx.fillText(g.props.sub, W / 2, H * 0.8 + W * 0.083); }
+      ctx.restore();
+    },
+    // map: Israel with the demand areas lighting up and pins dropping on cities.
+    // props {title, at:[show, demand, coast, periphery], pins:[{name, lon, lat, at, side, dim}], periphery_label}
+    map(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.4), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT;
+      const at = g.props.at || [0.2, 1.5, 3, 5];
+      ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const P = [[35.10,33.09],[35.0,32.85],[34.95,32.62],[34.87,32.3],[34.76,32.05],[34.65,31.81],[34.49,31.59],[34.27,31.22],[34.36,30.85],[34.55,30.4],[34.9,29.5],[34.98,29.55],[35.15,30.1],[35.33,30.9],[35.45,31.4],[35.5,31.75],[35.55,32.35],[35.57,32.7],[35.65,32.75],[35.62,33.0],[35.6,33.27],[35.5,33.1],[35.10,33.09]];
+      const lon0 = 34.2, lon1 = 35.8, lat0 = 29.4, lat1 = 33.4;
+      const mh = H * 0.62, mw = mh * (lon1 - lon0) / (lat1 - lat0) * 0.84, mx = (W - mw) / 2, my = H * 0.3;
+      const X = (lon) => mx + (lon - lon0) / (lon1 - lon0) * mw, Y = (lat) => my + (1 - (lat - lat0) / (lat1 - lat0)) * mh;
+      const zin = ease((t - at[1] + 0.3) / 1.2) * (1 - ease((t - at[3]) / 1.0));
+      const zoom = 1 + 1.1 * zin;
+      const fx = X(34.88), fy = Y(32.3), cxs = fx + (W / 2 - fx) * zin, cys = fy + (H * 0.56 - fy) * zin;
+      ctx.translate(cxs, cys); ctx.scale(zoom, zoom); ctx.translate(-fx, -fy);
+      const draw = () => { ctx.beginPath(); P.forEach(([lo, la], i) => (i ? ctx.lineTo(X(lo), Y(la)) : ctx.moveTo(X(lo), Y(la)))); ctx.closePath(); };
+      const show = ease((t - at[0]) / 0.6);
+      ctx.globalAlpha = alpha * show; draw(); ctx.fillStyle = '#3a4160'; ctx.fill(); ctx.strokeStyle = '#8b92a6'; ctx.lineWidth = W * 0.004 / zoom; ctx.stroke();
+      const dz = ease((t - at[1]) / 0.8);
+      if (dz > 0) { ctx.save(); draw(); ctx.clip();
+        const gx = X(34.85), gy = Y(32.15), gr = W * 0.3 * dz;
+        const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr); gg.addColorStop(0, 'rgba(227,163,59,0.95)'); gg.addColorStop(1, 'rgba(227,163,59,0)');
+        ctx.fillStyle = gg; ctx.fillRect(0, 0, W, H);
+        const cz = ease((t - at[2]) / 0.8);
+        if (cz > 0) { ctx.fillStyle = `rgba(227,163,59,${0.55 * cz})`; ctx.beginPath(); ctx.moveTo(X(34.93), Y(32.95)); ctx.lineTo(X(35.08), Y(32.95)); ctx.lineTo(X(34.86), Y(31.7)); ctx.lineTo(X(34.6), Y(31.7)); ctx.closePath(); ctx.fill(); }
+        ctx.restore(); }
+      const pz = ease((t - at[3]) / 0.6);
+      if (pz > 0) { ctx.save(); draw(); ctx.clip(); ctx.fillStyle = `rgba(120,124,140,${0.75 * pz})`;
+        ctx.fillRect(0, Y(31.35), W, H); ctx.fillRect(0, 0, W, Y(32.95)); ctx.restore(); }
+      (g.props.pins || []).forEach((pin) => {
+        const k = ease((t - pin.at) / 0.35); if (k <= 0) return;
+        const r = W * 0.022 / zoom, x = X(pin.lon), y = Y(pin.lat) - (1 - k) * W * 0.06 / zoom;
+        ctx.globalAlpha = alpha * Math.min(1, k * 1.5);
+        ctx.fillStyle = pin.dim ? '#8b92a6' : B.accent; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r * 0.42, 0, Math.PI * 2); ctx.fill();
+        const fs = W * 0.034 / zoom; ctx.font = font(440, fs, B.font); ctx.direction = 'rtl';
+        const tw = ctx.measureText(pin.name).width, end = pin.side === 'end';
+        const bx = end ? x + r * 1.3 : x - r * 1.3 - tw - fs * 0.5, by = y - r * 1.6 - fs * 0.75;
+        ctx.fillStyle = 'rgba(20,24,40,0.8)'; roundRect(ctx, bx, by, tw + fs * 0.5, fs * 1.45, fs * 0.35); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(pin.name, bx + (tw + fs * 0.5) / 2, by + fs * 1.05);
+      });
+      ctx.restore();
+      ctx.save(); ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B);
+      if (g.props.periphery_label) { const pl = ease((t - at[3] - 0.3) / 0.5); ctx.globalAlpha = alpha * pl;
+        ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.055, B.font);
+        const tw = ctx.measureText(g.props.periphery_label).width;
+        ctx.fillStyle = 'rgba(20,24,40,0.85)'; roundRect(ctx, (W - tw) / 2 - W * 0.05, H * 0.86, tw + W * 0.1, W * 0.11, W * 0.055); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.fillText(g.props.periphery_label, W / 2, H * 0.86 + W * 0.075); }
       ctx.restore();
     },
     wordmark(ctx, g, p, W, H, B) {
@@ -585,7 +672,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window

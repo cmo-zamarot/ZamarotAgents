@@ -104,12 +104,13 @@ def main():
             gs = round(start + float(g.get("at", 0)), 3)
             ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
             tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
-            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "island", "bullets", "title", "kinetic"):
+            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "island", "field", "map", "bullets", "title", "kinetic"):
                 blocked.append((gs, ge))
         caps = caption_groups(tk.get("words") or [], start)
-        # a segment either has its captions or none: half a sentence popping up after a graphic reads badly
-        if not any(any(c["start"] < ge and c["end"] > gs for gs, ge in blocked) for c in caps):
-            tl["captions"] += caps
+        # captions run from the start of the segment until the first big graphic, then stop for the segment:
+        # never half a sentence popping up after a graphic
+        first_block = min([gs for gs, ge in blocked], default=None)
+        tl["captions"] += [c for c in caps if first_block is None or c["end"] <= first_block + 0.05]
         t = end
     tl["duration"] = round(t, 3)
     # the last pictures and graphics hold to the very end: no empty frame after the closing screen

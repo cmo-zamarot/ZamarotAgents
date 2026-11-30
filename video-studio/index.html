@@ -190,6 +190,9 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .inbox-item { border: 1px solid rgb(var(--line)); border-radius: 16px; background: rgb(var(--surface)); overflow: hidden; }
 .inbox-item.open { box-shadow: var(--lift); border-color: rgb(var(--line-strong)); }
 .inbox-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; cursor: pointer; background: rgb(var(--surface-2)); }
+.inbox-headrow { display: flex; align-items: stretch; background: rgb(var(--surface-2)); }
+.inbox-headrow .inbox-head { flex: 1; }
+.inbox-del { display: flex; align-items: center; padding-inline-end: 10px; }
 .inbox-item.open .inbox-head { border-bottom: 1px solid rgb(var(--line)); }
 .inbox-head:hover { background: rgb(var(--surface-3)); }
 .inbox-head:focus-visible { outline: 2px solid rgb(var(--focus) / .5); outline-offset: -2px; }
@@ -320,6 +323,8 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes snore { 0%, 100% { transform: scale(.7); } 50% { transform: scale(1.25); } }
 @keyframes zz { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
 @media (prefers-reduced-motion: reduce) { .mascot.sleeping * { animation: none !important; } }
+.icon-del { width: 30px; padding: 0; opacity: .55; }
+.icon-del:hover, tr:hover .icon-del { opacity: 1; }
 .cdrawer .cd-foot { position: relative; }
 .cd-worker { position: absolute; top: -50px; left: 10px; pointer-events: none; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .12)); animation: cdIn .35s ease both; }
 .cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
@@ -547,7 +552,7 @@ function Studio({ db, caps, me }) {
   const stations = useCol(db, 'stations');
   const settings = useDoc(db, 'settings/main') || {};
   const brand = useDoc(db, 'library/brand');
-  const S = { db, caps, me, productions: productions.docs, queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
+  const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
   const hash = useHash();
   const waiting = S.productions.filter((p) => p.turn === 'you').length;
   const pending = S.queue.filter((q) => q.status === 'pending' || q.status === 'working').length;
@@ -777,17 +782,38 @@ function InboxItem({ p, stage, open, onToggle }) {
   const summary = stage === 'voice' ? `${d.filter((x) => x.status === 'approved').length} מתוך ${d.length} מאושרים · ${d.filter((x) => x.status === 'voice_review').length} מחכים להאזנה` :
     stage === 'script' ? `${d.length} מקטעים` : '';
   return html`<section className=${'inbox-item' + (open ? ' open' : '')}>
-    <button className="inbox-head" aria-expanded=${open} onClick=${onToggle}>
+    <div className="inbox-headrow"><button className="inbox-head" aria-expanded=${open} onClick=${onToggle}>
       <span className="chev" aria-hidden="true">${open ? '▾' : '◂'}</span>
       <span className="ttl">${p.title}</span><${TurnPill} p=${p} /><span className="pill">${ag}</span>
       <span className="faint grow">${summary}</span>
       <a href=${'#p-' + p.id} className="faint" onClick=${(e) => e.stopPropagation()}>להפקה המלאה</a>
-    </button>
+    </button><span className="inbox-del"><${DeleteButton} p=${p} small=${true} /></span></div>
     ${open ? html`<div className="inbox-body">${p.note ? html`<div className="faint">${p.note}</div>` : null}${V ? html`<${V} p=${p} segs=${d} segsLoaded=${segs.loaded} />` : null}</div>` : null}
   </section>`;
 }
 
 // ---------------- Desk ----------------
+// Delete at any stage: the production moves to the trash (restorable), its open jobs are cancelled.
+async function trashProduction(S, p) {
+  await safe(S.db.doc('productions/' + p.id).update({ deleted_at: now(), deleted_by: S.me || null }), 'ההפקה הועברה לסל המחזור');
+  for (const q of S.queue.filter((q) => q.production_id === p.id && (q.status === 'pending' || q.status === 'working')))
+    await safe(S.db.doc('queue/' + q.id).update({ status: 'cancelled', finished_at: now(), result_note: 'ההפקה נמחקה' }));
+}
+async function restoreProduction(S, p) { await safe(S.db.doc('productions/' + p.id).update({ deleted_at: null, deleted_by: null }), 'ההפקה שוחזרה'); }
+function DeleteButton({ p, small, after }) {
+  const S = useStudio(); const [ask, setAsk] = useState(false);
+  const stop = (e) => e.stopPropagation();
+  return ask ? html`<span className="row" style=${{ gap: 4 }} onClick=${stop}><button className="danger sm" onClick=${async () => { await trashProduction(S, p); setAsk(false); after && after(); }}>למחוק?</button><button className="sm ghost" onClick=${() => setAsk(false)}>לא</button></span>`
+    : html`<button className=${'ghost sm danger' + (small ? ' icon-del' : '')} title="מחיקה" aria-label=${'מחיקת ' + (p.title || 'ההפקה')} onClick=${(e) => { stop(e); setAsk(true); }}>${small ? '🗑' : 'מחיקה'}</button>`;
+}
+function Trash() {
+  const S = useStudio(); const [open, setOpen] = useState(false); const [hard, setHard] = useState(null);
+  if (!S.trash.length) return null;
+  return html`<section className="stack"><button className="ghost sm" style=${{ justifySelf: 'start' }} onClick=${() => setOpen(!open)}>סל מחזור · ${S.trash.length} ${open ? '▾' : '◂'}</button>
+    ${open ? html`<div className="tbl"><table><tbody>${S.trash.map((p) => html`<tr key=${p.id}><td className="main-col"><div className="clamp1">${p.title || 'ללא שם'}</div><div className="faint">נמחקה ${fmtDate(p.deleted_at)}</div></td>
+      <td style=${{ width: 1, whiteSpace: 'nowrap' }}><button className="sm" onClick=${() => restoreProduction(S, p)}>שחזור</button>
+        ${hard === p.id ? html` <button className="sm danger" onClick=${() => safe(S.db.doc('productions/' + p.id).delete(), 'נמחקה לצמיתות')}>למחוק לצמיתות?</button>` : html` <button className="sm ghost danger" onClick=${() => setHard(p.id)}>מחיקה לצמיתות</button>`}</td></tr>`)}</tbody></table></div>` : null}</section>`;
+}
 function Desk() {
   const S = useStudio();
   const [creating, setCreating] = useState(false);
@@ -804,14 +830,15 @@ function Desk() {
         const list = S.productions.filter((p) => (p.turn || 'you') === k);
         if (!list.length) return null;
         return html`<section key=${k} className="stack"><h2>${label} <span className="faint">${list.length}</span></h2>
-          <div className="tbl"><table><thead><tr><th>הפקה</th><th className="hide-sm">אג׳נדה</th><th>שלב</th><th>מצב</th><th className="num hide-sm">עלות</th><th className="hide-sm">עודכן</th></tr></thead><tbody>
+          <div className="tbl"><table><thead><tr><th>הפקה</th><th className="hide-sm">אג׳נדה</th><th>שלב</th><th>מצב</th><th className="num hide-sm">עלות</th><th className="hide-sm">עודכן</th><th></th></tr></thead><tbody>
           ${list.map((p) => html`<tr key=${p.id} className="click" onClick=${() => go('p-' + p.id)}>
             <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${p.title || 'ללא שם'}</div><div className="faint clamp1">${p.note || p.idea || '–'}</div></td>
             <td className="muted hide-sm">${ag(p.agenda)} · ${p.format}${p.parent_id ? ' · נגזרת' : ''}</td>
             <td className="muted">${(STAGES[STAGE_IDX[p.stage]] || {}).label || p.stage}</td>
-            <td><${TurnPill} p=${p} /></td><td className="num hide-sm">${usd(p.cost_usd)}</td><td className="faint hide-sm">${fmtDate(p.updated_at)}</td></tr>`)}
+            <td><${TurnPill} p=${p} /></td><td className="num hide-sm">${usd(p.cost_usd)}</td><td className="faint hide-sm">${fmtDate(p.updated_at)}</td><td style=${{ width: 1, whiteSpace: 'nowrap' }}><${DeleteButton} p=${p} small=${true} /></td></tr>`)}
           </tbody></table></div></section>`;
-      })}`;
+      })}
+    <${Trash} />`;
 }
 
 function NewProduction({ onClose, parent }) {
@@ -862,7 +889,7 @@ function Production({ id }) {
   const V = views[cur] || Brief;
   return html`<div className="row between"><div className="row"><a href="#desk" className="faint">שולחן עבודה ›</a><h1>${p.title}</h1><${TurnPill} p=${p} /></div>
       <div className="row"><span className="faint">${usd(p.cost_usd)} עד עכשיו${p.budget_usd ? ' מתוך ' + usd(p.budget_usd) : ''}</span>
-      ${confirmDel ? html`<button className="danger sm" onClick=${async () => { await safe(S.db.doc('productions/' + id).delete(), 'ההפקה נמחקה'); go('desk'); }}>כן, למחוק</button><button className="sm" onClick=${() => setConfirmDel(false)}>ביטול</button>` : html`<button className="ghost sm danger" onClick=${() => setConfirmDel(true)}>מחיקה</button>`}</div></div>
+      <${DeleteButton} p=${p} after=${() => go('desk')} /></div></div>
     <div className="row"><${Pill}>${ag.label || p.agenda}<//><${Pill}>${p.format}<//><${Pill}>${p.length_sec} שנ׳<//>${p.parent_id ? html`<a href=${'#p-' + p.parent_id}><${Pill}>נגזרת מהפקה קודמת<//></a>` : null}
       ${jobs.length ? html`<${Pill} tone="claude">${jobs.length} משימות פתוחות אצל Claude<//>` : null}${p.note ? html`<span className="faint">${p.note}</span>` : null}</div>
     <${ClaudeStatus} productionId=${p.id} compact=${true} />
