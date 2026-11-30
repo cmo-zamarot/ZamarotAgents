@@ -897,6 +897,30 @@
         ctx.fillStyle = `rgba(255,214,140,${0.5 * Math.sin(f * Math.PI)})`; ctx.beginPath(); ctx.arc(x + Math.sin(t + i) * W * 0.01, y, W * 0.004 * (1 + (i % 3)), 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     },
+    // money: banknotes and coins rain from the sky (overlay, drawn over the presenter). props {count}
+    money(ctx, g, p, W, H, B) {
+      const out = ease(p.outT / 0.4), t = p.inT, n = (g.props && g.props.count) || 28;
+      const rnd = (i) => { const x = Math.sin(i * 91.7 + 13.3) * 43758.5453; return x - Math.floor(x); };
+      ctx.save(); ctx.globalAlpha = 1 - out;
+      for (let i = 0; i < n; i++) {
+        const delay = rnd(i) * 1.2, life = t - delay; if (life <= 0) continue;
+        const coin = i % 4 === 0, speed = H * (0.28 + rnd(i + 5) * 0.22) * (coin ? 1.5 : 1);
+        const y = -H * 0.08 + life * speed, x = W * rnd(i + 9) + Math.sin(life * (2 + rnd(i + 2) * 2) + i) * W * 0.05;
+        if (y > H * 1.1) continue;
+        ctx.save(); ctx.translate(x, y);
+        if (coin) { const sq = Math.abs(Math.cos(life * 6 + i)); ctx.scale(Math.max(0.15, sq), 1);
+          ctx.fillStyle = '#E3A33B'; ctx.beginPath(); ctx.arc(0, 0, W * 0.032, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#b97d1e'; ctx.lineWidth = W * 0.005; ctx.beginPath(); ctx.arc(0, 0, W * 0.024, 0, Math.PI * 2); ctx.stroke(); }
+        else { ctx.rotate(Math.sin(life * 2.2 + i) * 0.7 + rnd(i) * 3); ctx.scale(1, 0.55 + 0.45 * Math.abs(Math.cos(life * 3 + i)));
+          const bw = W * 0.15, bh = W * 0.075;
+          ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.01;
+          ctx.fillStyle = i % 3 ? '#86b56a' : '#6fa0c8'; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, W * 0.006); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = W * 0.003; roundRect(ctx, -bw / 2 + W * 0.008, -bh / 2 + W * 0.008, bw - W * 0.016, bh - W * 0.016, W * 0.004); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = font(440, bh * 0.6, B.font); ctx.textAlign = 'center'; ctx.fillText('₪', 0, bh * 0.2); }
+        ctx.restore();
+      }
+      ctx.restore();
+    },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.globalAlpha = a * 0.95;
@@ -1046,6 +1070,7 @@
           const v = this.media.videos.get(c.id); if (!v) continue;
           const active = this.t >= c.start && this.t < c.end;
           if (active) {
+            const rate = c.speed || 1; if (Math.abs(v.playbackRate - rate) > 0.001) v.playbackRate = rate;   // slowed clips really play slower (no drift → no snap-back jumps)
             const want = srcTime(c, this.t), endAt = (v.duration || 1e9) - 0.06;
             if (want >= endAt) { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - endAt) > 0.1) v.currentTime = endAt; }   // hold the last frame
             else if (v.paused) { if (Math.abs(v.currentTime - want) > 0.15) v.currentTime = want; v.play().catch(() => {}); }
