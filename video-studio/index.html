@@ -2041,12 +2041,21 @@ async function tick(S) {
   const sid = getStationId(); if (!sid || workerState.running) return;
   const st = S.stations.find((x) => x.id === sid); if (!st || !st.enabled) return;
   await S.db.doc('stations/' + sid).update({ last_seen: now() }).catch(() => {});
+  // a render left "rendering" by a page that reloaded or a computer that went away goes back to the queue:
+  // this station's own render when it is not running one, or anyone's render with no heartbeat for 2 minutes
+  for (const r of S.renders.filter((x) => x.status === 'rendering')) {
+    const beat = Date.parse(r.heartbeat || r.started_at || 0) || 0;
+    if (!((r.station === sid && !workerState.running) || Date.now() - beat > 120000)) continue;
+    const n = (r.requeued || 0) + 1;
+    await S.db.doc('renders/' + r.id).update(n > 3 ? { status: 'failed', error: 'הרינדור נקטע שלוש פעמים', finished_at: now() }
+      : { status: 'queued', progress: 0, requeued: n, note: 'הרינדור נקטע (הדף נטען מחדש או שהמחשב נסגר) והוחזר לתור' }).catch(() => {});
+  }
   const night = inNight(S.settings);
   const candidates = S.renders.filter((r) => r.status === 'queued' && (r.priority === 'now' || night)).sort((a, b) => (a.priority === 'now' ? -1 : 1) - (b.priority === 'now' ? -1 : 1) || String(a.created_at).localeCompare(String(b.created_at)));
   // the weaker station takes shorter jobs first
   if (st.power === 'low') candidates.sort((a, b) => (a.duration || 99) - (b.duration || 99));
   for (const r of candidates) {
-    const lease = await S.db.doc('renders/' + r.id).acquire({ holder: sid, ttlMs: 600000 }).catch(() => ({ acquired: false }));
+    const lease = await S.db.doc('renders/' + r.id).acquire({ holder: sid, ttlMs: 180000 }).catch(() => ({ acquired: false }));
     if (!lease.acquired) continue;
     const fresh = await S.db.doc('renders/' + r.id).get();
     if (!fresh.exists || fresh.data().status !== 'queued') continue;
@@ -2057,10 +2066,11 @@ async function tick(S) {
 async function runRender(S, sid, st, r) {
   workerState.running = true; workerState.progress = { id: r.id, title: r.title, p: 0, label: 'מתחיל' }; emitWorker();
   const rref = S.db.doc('renders/' + r.id);
-  const renew = setInterval(() => rref.acquire({ holder: sid, ttlMs: 600000 }).catch(() => {}), 240000);
+  const renew = setInterval(() => rref.acquire({ holder: sid, ttlMs: 180000 }).catch(() => {}), 60000);
+  const beat = setInterval(() => rref.update({ heartbeat: now() }).catch(() => {}), 30000);   // other stations requeue a render whose heartbeat stops
   const started = Date.now();
   try {
-    await rref.update({ status: 'rendering', station: sid, station_name: st.name, started_at: now(), progress: 0 });
+    await rref.update({ status: 'rendering', station: sid, station_name: st.name, started_at: now(), heartbeat: now(), progress: 0 });
     const tlDoc = await S.db.doc('productions/' + r.production_id + '/timeline/' + (r.timeline_doc || 'current')).get();
     if (!tlDoc.exists) throw new Error('לא נמצא ציר זמן');
     let tl = tlDoc.data().data;
@@ -2076,7 +2086,7 @@ async function runRender(S, sid, st, r) {
     let lastWrite = 0;
     const out = await ZStudioEngine.render(tl, { ...ropts, onProgress: (p, label) => {
       workerState.progress = { id: r.id, title: r.title, p, label }; emitWorker();
-      if (Date.now() - lastWrite > 4000) { lastWrite = Date.now(); rref.update({ progress: p }).catch(() => {}); }
+      if (Date.now() - lastWrite > 4000) { lastWrite = Date.now(); rref.update({ progress: p, heartbeat: now() }).catch(() => {}); }
     } });
     if (review) {   // upload to the studio's assets and hand it to Claude for Zameret
       if (!S.caps.assets) throw new Error('בתחנה הזו אין הרשאת העלאה (צריך עורך)');
@@ -2107,7 +2117,7 @@ async function runRender(S, sid, st, r) {
   } catch (e) {
     await rref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});
   } finally {
-    clearInterval(renew); workerState.running = false; workerState.progress = null; emitWorker();
+    clearInterval(renew); clearInterval(beat); workerState.running = false; workerState.progress = null; emitWorker();
   }
 }
 
