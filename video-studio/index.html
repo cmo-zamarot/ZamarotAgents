@@ -538,6 +538,8 @@ function useZameretLink(S) {
   const done = useRef('');
   useEffect(() => {
     if (!S.db || !S.loaded) return;
+    // diagnostics (temporary): what address does the studio frame actually see when opened from a link?
+    try { S.db.doc('diag/last_load').set({ href: String(location.href).slice(0, 600), hash: location.hash.slice(0, 200), search: location.search.slice(0, 200), origin: location.origin, referrer: String(document.referrer || '').slice(0, 300), top: (() => { try { return window.top === window ? 'top' : 'frame'; } catch (e) { return 'frame'; } })(), at: now() }); } catch (e) { /* ignore */ }
     const run = async () => {
       const h = location.hash + location.search;
       const ideas = zDecode(h); if (!ideas || done.current === h) return;
