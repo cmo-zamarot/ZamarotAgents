@@ -508,6 +508,79 @@ async function wakeClaude(S, reason, force) {
   } catch (e) { return (e && e.code) || 'error'; }
 }
 
+// ---------------- Zameret (company system) ----------------
+// Ideas people send to the studio in Zameret ("רעיונות מהשיחות" → "לסטודיו") are read straight from Zameret
+// through the viewer's Base44 connector, opened here as briefs, and marked "imported" back in Zameret.
+// No API key and no Claude in the loop: it happens whenever someone with the connector has the studio open.
+const ZAMERET_APP = '6ad66dc9b84e0b844217b719';
+const STUDIO_URL = 'https://claude.ai/artifact/4a9wU3vcK1mjBxWMjnydkW';
+const ZFORMAT = { short_video: 'וידאו קצר', post: 'פוסט', carousel: 'קרוסלה', webinar: 'וובינר', guide: 'מדריך', faq: 'שאלות נפוצות' };
+const zState = { status: 'off', last: 0, count: 0, error: '' };
+const zSet = (patch) => { Object.assign(zState, patch); window.dispatchEvent(new Event('zstudio-zameret')); };
+const zBusy = new Set();
+function zBrief(S, e) {
+  const quote = String(e.quote || '').trim(), fmt = e.format || '';
+  let idea = String(e.angle || e.title || '').trim();
+  if (e.studio_note) idea += '\n\nהערה ממי ששלח: ' + String(e.studio_note).trim();
+  return { title: String(e.title || 'רעיון מצמרת').slice(0, 200), idea, agenda: (S.agendas[0] || {}).id || '', presenter: (S.presenters[0] || {}).id || '',
+    structure: (S.structures[0] || {}).id || '', format: '9:16', length_sec: 35, audience: '', facts: '',
+    notes: quote ? 'רעיון מתוך שיחת מכירה. כך הלקוח אמר את זה: "' + quote + '"' : 'רעיון מתוך שיחת מכירה.',
+    source: { system: 'zameret', kind: 'call_idea', id: e.id, label: 'רעיון מהשיחות בצמרת', quote, topic: e.topic || '', format: fmt, format_label: ZFORMAT[fmt] || fmt,
+      day: e.day || '', url: 'https://zameres.base44.app/call-ideas?idea=' + encodeURIComponent(e.id), requested_by: e.studio_requested_by || '', requested_at: e.studio_requested_at || '', note: e.studio_note || '' },
+    stage: 'brief', turn: 'you', cost_usd: 0, created_at: now(), updated_at: now(), note: 'נכנס מצמרת. לבדוק את הבריף ולשלוח לכתיבת תסריט.' };
+}
+async function zImport(S, mcp, ideas) {
+  let added = 0;
+  for (const e of ideas) {
+    if (!e || !e.id || zBusy.has(e.id)) continue;
+    zBusy.add(e.id);
+    const pid = 'z-' + e.id;
+    try {
+      const snap = await S.db.doc('productions/' + pid).get();          // the store, not the screen: never overwrite a brief someone already edited
+      const exists = snap && snap.exists;
+      if (!exists) { await S.db.doc('productions/' + pid).set(zBrief(S, e)); added++; }
+      await mcp.callTool('Base44', 'update_entities', { appId: ZAMERET_APP, entityName: 'CallIdea', query: { id: e.id },
+        data: { $set: { studio_status: 'imported', studio_production_id: pid, studio_url: STUDIO_URL + '#p-' + pid, studio_updated_at: now(), studio_error: '' } } }, { cache: false });
+    } catch (err) { zSet({ error: (err && (err.code || err.message)) || 'error' }); }
+    finally { zBusy.delete(e.id); }
+  }
+  if (added) toast(added === 1 ? 'נכנס רעיון חדש מצמרת' : 'נכנסו ' + added + ' רעיונות חדשים מצמרת');
+  zSet({ last: Date.now(), count: zState.count + added });
+}
+function useZameret(S) {
+  const ref = useRef(S); ref.current = S;
+  useEffect(() => {
+    if (!S.db || !S.loaded) return;
+    let unsub = null, stop = false;
+    (async () => {
+      const c = window.claude; if (!c || !c.use) return;
+      const user = await c.use('user'); if (user && typeof user.canEdit === 'function' && !(await user.canEdit().catch(() => false))) return;   // only editors import
+      const mcp = await c.use('mcp'); if (!mcp || stop) { zSet({ status: 'off' }); return; }
+      const input = { appId: ZAMERET_APP, entityName: 'CallIdea', query: { studio_status: 'requested' },
+        fields: ['id', 'title', 'angle', 'format', 'topic', 'quote', 'day', 'studio_note', 'studio_requested_by', 'studio_requested_at'], limit: 50, sort: 'studio_requested_at' };
+      window.zameretRefresh = () => mcp.invalidate('Base44', 'query_entities').catch(() => {});
+      unsub = mcp.watchTool('Base44', 'query_entities', input, (ev) => {
+        if (ev.type === 'data') { zSet({ status: 'on', error: '' }); const pl = ev.result && ev.result.payload; zImport(ref.current, mcp, (pl && pl.entities) || []); }
+        else zSet({ status: ['needs_reauth', 'server_not_connected', 'selection_required', 'not_in_manifest', 'blocked_by_policy', 'approval_required', 'not_granted', 'capability_disabled'].includes(ev.error.code) ? ev.error.code : 'on', error: ev.error.code });
+      }, { refetchInterval: 60000 });
+    })();
+    return () => { stop = true; if (unsub) unsub(); };
+  }, [S.db, S.loaded]);
+}
+function ZameretStatus() {
+  const [, bump] = useState(0);
+  useEffect(() => { const f = () => bump((x) => x + 1); window.addEventListener('zstudio-zameret', f); return () => window.removeEventListener('zstudio-zameret', f); }, []);
+  const z = zState;
+  const text = z.status === 'on' ? 'מחובר לצמרת · רעיונות שנשלחים לסטודיו נכנסים לכאן לבד' + (z.last ? ' · נבדק ' + new Date(z.last).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '')
+    : z.status === 'needs_reauth' ? 'החיבור לצמרת (Base44) פג. לחבר מחדש ב־Settings → Connectors'
+    : z.status === 'server_not_connected' ? 'כדי לקבל רעיונות מצמרת: להוסיף את Base44 ב־Settings → Connectors'
+    : z.status === 'approval_required' || z.status === 'not_in_manifest' ? 'הסטודיו מחכה לאישור גישה לצמרת (Base44)'
+    : z.status === 'off' ? '' : 'החיבור לצמרת לא זמין כרגע';
+  if (!text) return null;
+  return html`<div className="row faint" style=${{ fontSize: 12.5 }}><span style=${{ width: 7, height: 7, borderRadius: 9, background: z.status === 'on' ? '#2e9d62' : '#c9a66b', display: 'inline-block' }}></span>${text}
+    ${z.status === 'on' && window.zameretRefresh ? html`<button className="ghost sm" onClick=${() => window.zameretRefresh()}>בדוק עכשיו</button>` : null}</div>`;
+}
+
 // enqueue a job for Claude and hand the turn to Claude
 async function enqueue(S, kind, production_id, payload, segment_id) {
   const job = { kind, production_id: production_id || null, segment_id: segment_id || null, payload: payload || {}, status: 'pending', created_at: now() };
@@ -554,6 +627,7 @@ function Studio({ db, caps, me }) {
   const settings = useDoc(db, 'settings/main') || {};
   const brand = useDoc(db, 'library/brand');
   const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
+  useZameret(S);
   const hash = useHash();
   const waiting = S.productions.filter((p) => p.turn === 'you').length;
   const pending = S.queue.filter((q) => q.status === 'pending' || q.status === 'working').length;
@@ -739,7 +813,7 @@ function RailClaude({ open }) {
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------
 const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 300, convert: 180, transcribe_recording: 300, animate_image: 300 };
-const JOB_LABEL = { import_zameret: 'ייבוא רעיונות מצמרת', write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
+const JOB_LABEL = { write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
 const fmtDur = (sec) => sec < 60 ? 'פחות מדקה' : sec < 3600 ? `כ־${Math.round(sec / 60)} דקות` : `כ־${Math.round(sec / 360) / 10} שעות`;
 function etaText(job) { return job ? fmtDur(ETA_SEC[job.kind] || 120) : ''; }
 function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
@@ -823,8 +897,8 @@ function Desk() {
   ];
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
   return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
-      <div className="row"><button onClick=${() => enqueue(S, 'import_zameret', null, {}).then(() => toast('Claude מושך את הרעיונות שנשלחו מצמרת'))} title="רעיונות שסומנו בצמרת ונשלחו לסטודיו נכנסים כאן כטיוטות בריף">ייבוא מצמרת</button>
-      <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div></div>
+      <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div>
+    <${ZameretStatus} />
     ${creating ? html`<${NewProduction} onClose=${() => setCreating(false)} />` : null}
     ${!S.loaded ? html`<div className="empty">${S.slow ? 'הנתונים לא נטענים כרגע. בדוק חיבור.' : 'טוען הפקות…'}</div>` :
       !S.productions.length ? html`<div className="empty">אין עדיין הפקות. "הפקה חדשה" מתחילה בבריף: נושא, אג׳נדה, מציג ופורמט. Claude כותב את התסריט וחוזר אליך לאישור.</div>` :
