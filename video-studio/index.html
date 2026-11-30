@@ -313,6 +313,53 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes wmBob { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2deg) translateY(-.6px); } }
 @keyframes wmThink { 0%, 64% { opacity: 0; } 70%, 86% { opacity: .9; } 92%, 100% { opacity: 0; } }
 @keyframes wmSpark { 0% { opacity: 0; transform: scale(.3) translate(0, 0); } 15% { opacity: 1; } 60% { opacity: 0; transform: scale(1.1) translate(-3px, -6px) rotate(40deg); } 100% { opacity: 0; } }
+.wmascot .wm-paw { fill: #c9654a; transform-box: fill-box; }
+.wmascot .wm-paw.tap { animation: wmTap .5s ease-in-out infinite alternate; } .wmascot .wm-paw.tap.r { animation-delay: .25s; }
+.wmascot .wm-bubbles > * { opacity: 0; animation: wmBubble 3s ease-out infinite; transform-box: fill-box; } .wmascot .wm-bubbles > :nth-child(2) { animation-delay: 1.5s; } .wmascot .wm-bubbles > :nth-child(3) { animation-delay: 0s; }
+.wmascot .wm-write { animation: wmWrite .9s ease-in-out infinite; }
+.wmascot .wm-scribble { stroke-dasharray: 10; animation: wmDraw 2.6s linear infinite; }
+.wmascot.wm-vr .wm-body, .wmascot.wm-vr .wm-paw { animation: wmFloat 3s ease-in-out infinite; }
+.wmascot.wm-vr .wm-paw.swipe { animation: wmSwipe 1.6s ease-in-out infinite; } .wmascot.wm-vr .wm-paw.swipe.r { animation-delay: .8s; }
+.wmascot .wm-shadow { animation: wmShadow 3s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.wmascot .wm-panels > * { animation: wmPanel 3.2s ease-in-out infinite; } .wmascot .wm-panels > :nth-child(n+3) { animation-delay: -1.6s; }
+.wmascot .wm-visor { animation: wmGlow 1.4s ease-in-out infinite; }
+.wmascot .wm-coal { animation: wmGlow 1.2s ease-in-out infinite; }
+.wmascot .wm-smoke circle { fill: #c3c8d4; opacity: 0; transform-box: fill-box; transform-origin: center; animation: wmSmoke 3.6s ease-out infinite; } .wmascot .wm-smoke circle:nth-child(2) { animation-delay: 1.2s; } .wmascot .wm-smoke circle:nth-child(3) { animation-delay: 2.4s; }
+.wmascot .wm-steam { animation: wmSteam 2.2s ease-in-out infinite; }
+.wmascot .wm-drop { animation: wmDrop 2.4s ease-in-out infinite; }
+.wmascot .wm-clap { transform-box: fill-box; transform-origin: 0% 100%; animation: wmClap 1.8s ease-in-out infinite; }
+.wmascot .wm-waves { animation: wmGlow .8s ease-in-out infinite; }
+.wmascot .wm-flash { opacity: 0; animation: wmFlash 2.4s steps(1) infinite; }
+.wmascot .wm-page { transform-box: fill-box; transform-origin: 0% 50%; animation: wmPage 3s ease-in-out infinite; }
+.wmascot .wm-ball { animation: wmJuggle 1.5s linear infinite; } .wmascot .wm-ball.b2 { animation-delay: -.5s; } .wmascot .wm-ball.b3 { animation-delay: -1s; }
+.wmascot .wm-paw.jl { animation: wmTap .375s ease-in-out infinite alternate; } .wmascot .wm-paw.jr { animation: wmTap .375s ease-in-out infinite alternate-reverse; }
+.wmascot .wm-grow { transform-box: fill-box; transform-origin: 50% 100%; animation: wmGrow 4s ease-in-out infinite; }
+.wmascot .wm-drops circle { opacity: 0; animation: wmRain 1.2s linear infinite; } .wmascot .wm-drops circle:nth-child(2) { animation-delay: .6s; }
+.wmascot .wm-scan { animation: wmScan 4s ease-in-out infinite; }
+.wmascot .wm-paw.wave { animation: wmWave 1s ease-in-out infinite alternate; }
+.wmascot .wm-strokes > * { stroke-dasharray: 14; animation: wmDraw 3s linear infinite; }
+.wmascot .wm-plane { animation: wmPlane 3.4s ease-in-out infinite; }
+.wmascot .wm-tassel { transform-box: fill-box; transform-origin: 50% 0%; animation: wmPom 1.4s ease-in-out infinite; }
+@keyframes wmTap { from { transform: translateY(0); } to { transform: translateY(-1.2px); } }
+@keyframes wmBubble { 0% { opacity: 0; transform: translateY(3px) scale(.6); } 15%, 60% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-4px); } }
+@keyframes wmWrite { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1.2px, .4px); } 50% { transform: translate(-.4px, -.3px); } 75% { transform: translate(-1.6px, .2px); } }
+@keyframes wmDraw { from { stroke-dashoffset: 10; } to { stroke-dashoffset: -10; } }
+@keyframes wmFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes wmShadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.8); opacity: .6; } }
+@keyframes wmSwipe { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-1.6px, -2.4px); } }
+@keyframes wmPanel { 0%, 100% { opacity: .55; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-1.4px); } }
+@keyframes wmSmoke { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(-7px, -16px) scale(2.2); } }
+@keyframes wmSteam { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-1px); } }
+@keyframes wmDrop { 0%, 15% { transform: translateY(-3px); } 55%, 70% { transform: translateY(4.4px); } 100% { transform: translateY(-3px); } }
+@keyframes wmClap { 0%, 60%, 100% { transform: rotate(-22deg); } 70%, 80% { transform: rotate(0); } }
+@keyframes wmFlash { 0%, 88% { opacity: 0; } 90%, 96% { opacity: 1; } }
+@keyframes wmPage { 0%, 55% { transform: scaleX(1); } 75% { transform: scaleX(-1); } 76%, 100% { transform: scaleX(1); opacity: 1; } }
+@keyframes wmJuggle { 0% { transform: translate(15px, 28px); } 25% { transform: translate(18px, 6px); } 50% { transform: translate(33px, 28px); } 75% { transform: translate(30px, 6px); } 100% { transform: translate(15px, 28px); } }
+@keyframes wmGrow { 0% { transform: scale(.35); } 70%, 100% { transform: scale(1); } }
+@keyframes wmRain { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(-5px, 7px); } }
+@keyframes wmScan { 0%, 100% { transform: translate(15px, 33px); } 33% { transform: translate(30px, 32px); } 66% { transform: translate(22px, 35.6px); } }
+@keyframes wmWave { from { transform: translateY(0); } to { transform: translateY(-2.4px); } }
+@keyframes wmPlane { 0% { transform: translate(38px, 18px) rotate(-30deg); opacity: 0; } 10% { opacity: 1; } 50% { transform: translate(46px, 2px) rotate(-10deg); } 80% { transform: translate(2px, 4px) rotate(160deg); opacity: 1; } 100% { transform: translate(-4px, 14px) rotate(180deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wmascot * { animation: none !important; } }
 .mascot.sleeping .m-body { fill: #D97757; }
 .mascot.sleeping .m-lid { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
@@ -327,7 +374,7 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .icon-del { width: 30px; padding: 0; opacity: .55; }
 .icon-del:hover, tr:hover .icon-del { opacity: 1; }
 .cdrawer .cd-foot { position: relative; }
-.cd-worker { position: absolute; top: -50px; left: 10px; pointer-events: none; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .12)); animation: cdIn .35s ease both; }
+.cd-worker { position: absolute; top: -50px; left: 10px; cursor: pointer; user-select: none; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .12)); animation: cdIn .35s ease both; }
 .cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
 .cdrawer .cd-foot textarea { min-height: 64px; resize: vertical; }
 .cd-tab { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; z-index: 25; display: flex; align-items: center; gap: 8px; height: 36px; padding-inline: 10px 14px; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--lift); font-size: 13px; color: rgb(var(--ink)); }
@@ -720,34 +767,116 @@ function Mascot({ busy, size, sleep }) {
       <path className="m-mouth" d=${busy ? 'M17 27q3 1.6 6 0' : 'M16.5 26.5q3.5 3 7 0'} fill="none"/></svg></span>`;
 }
 const Typing = () => html`<span className="typing" aria-label="Claude עובד"><i></i><i></i><i></i></span>`;
-// Claude at work: types on a little laptop, glances up now and then to think, small sparks fly off the screen.
-const OUTFITS = ['none', 'glasses', 'beanie', 'headphones', 'cap', 'hoodie'];
-const outfitFor = (key) => { let h = 0; for (const ch of String(key || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return OUTFITS[h % OUTFITS.length]; };
-function Outfit({ kind }) {
-  if (kind === 'glasses') return html`<g className="wm-outfit"><circle cx="19.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke="#2a2f45" stroke-width="1.1"/><circle cx="28.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke="#2a2f45" stroke-width="1.1"/><path d="M23.1 16.4q.9-.8 1.8 0" fill="none" stroke="#2a2f45" stroke-width="1.1"/></g>`;
-  if (kind === 'beanie') return html`<g className="wm-outfit"><path d="M12.2 11.5Q13 2.8 24 2.6t11.8 8.9z" fill="#222944"/><rect x="11.4" y="9.6" width="25.2" height="3.6" rx="1.8" fill="#E3A33B"/><circle className="wm-pom" cx="24" cy="2.2" r="2.2" fill="#E3A33B"/></g>`;
-  if (kind === 'headphones') return html`<g className="wm-outfit"><path d="M11.6 16Q11.6 3.6 24 3.6T36.4 16" fill="none" stroke="#222944" stroke-width="1.8"/><rect x="8.6" y="13.4" width="4.4" height="7.4" rx="2.2" fill="#222944"/><rect x="35" y="13.4" width="4.4" height="7.4" rx="2.2" fill="#222944"/><circle cx="10.8" cy="17.1" r="1" fill="#E3A33B"/></g>`;
-  if (kind === 'hoodie') return html`<g className="wm-outfit"><path fill-rule="evenodd" fill="#1f2433" d="M24 1.6C35 1.6 40.5 9.6 40.5 18.6V32H7.5V18.6C7.5 9.6 13 1.6 24 1.6zM24 8.6a9.6 9 0 1 0 .01 0z"/>
-      <path d="M14.6 26.5q9.4 4 18.8 0" fill="none" stroke="#2f3650" stroke-width="1"/><circle cx="20.5" cy="30" r=".7" fill="#8b92a6"/><circle cx="27.5" cy="30" r=".7" fill="#8b92a6"/></g>`;
-  if (kind === 'cap') return html`<g className="wm-outfit"><path d="M12.4 11.2Q13.6 3.4 24 3.4t11.6 7.8z" fill="#E3A33B"/><path d="M12 11.2h12.5q-1 2.4-6.2 2.4T5.6 12.4z" fill="#c98d2c"/><circle cx="24" cy="3.6" r=".9" fill="#222944"/></g>`;
-  return null;
-}
-function WorkingMascot({ size, outfit }) {
+// Claude at work. A look = hats (worn on the head) + an activity (what the hands do). Double-click the mascot on the drawer to change it.
+const NAVY = '#222944', GOLD = '#E3A33B', INK = '#2a2f45', LINE = '#9aa1b3';
+const HATS = {
+  glasses: () => html`<g><circle cx="19.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke=${INK} stroke-width="1.1"/><circle cx="28.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke=${INK} stroke-width="1.1"/><path d="M23.1 16.4q.9-.8 1.8 0" fill="none" stroke=${INK} stroke-width="1.1"/></g>`,
+  sunglasses: () => html`<g><rect x="15.4" y="14.2" width="8" height="5" rx="2.2" fill="#15182a"/><rect x="24.6" y="14.2" width="8" height="5" rx="2.2" fill="#15182a"/><path d="M23.4 15.4h1.2" stroke="#15182a" stroke-width="1.2"/><path d="M16.8 15.6l2-.8M26 15.6l2-.8" stroke="#fff" stroke-width=".6" stroke-linecap="round" opacity=".7"/></g>`,
+  beanie: () => html`<g><path d="M12.2 11.5Q13 2.8 24 2.6t11.8 8.9z" fill=${NAVY}/><rect x="11.4" y="9.6" width="25.2" height="3.6" rx="1.8" fill=${GOLD}/><circle className="wm-pom" cx="24" cy="2.2" r="2.2" fill=${GOLD}/></g>`,
+  headphones: () => html`<g><path d="M11.6 16Q11.6 3.6 24 3.6T36.4 16" fill="none" stroke=${NAVY} stroke-width="1.8"/><rect x="8.6" y="13.4" width="4.4" height="7.4" rx="2.2" fill=${NAVY}/><rect x="35" y="13.4" width="4.4" height="7.4" rx="2.2" fill=${NAVY}/><circle cx="10.8" cy="17.1" r="1" fill=${GOLD}/></g>`,
+  cap: () => html`<g><path d="M12.4 11.2Q13.6 3.4 24 3.4t11.6 7.8z" fill=${GOLD}/><path d="M12 11.2h12.5q-1 2.4-6.2 2.4T5.6 12.4z" fill="#c98d2c"/><circle cx="24" cy="3.6" r=".9" fill=${NAVY}/></g>`,
+  // a real hood: the hood rises behind the head (back layer), its rim frames the face, strings hang down
+  hood: () => html`<g><path d="M11.4 23C10.2 11.6 16 5.6 24 5.6S37.8 11.6 36.6 23" fill="none" stroke="#1d2233" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M11.6 27.4Q24 33.6 36.4 27.4L37.6 32H10.4z" fill="#2f3650"/><path d="M20.6 28.6v4.2M27.4 28.6v4.2" stroke="#e9ecf2" stroke-width=".7" stroke-linecap="round"/><circle cx="20.6" cy="33" r=".7" fill="#e9ecf2"/><circle cx="27.4" cy="33" r=".7" fill="#e9ecf2"/></g>`,
+  crown: () => html`<g><path d="M15 9.6V3l4.4 3.4L24 1l4.6 5.4L33 3v6.6z" fill=${GOLD} stroke="#c98d2c" stroke-width=".5"/><circle cx="24" cy="6.8" r="1" fill="#c0392b"/><circle cx="18.6" cy="7.6" r=".7" fill="#2d7dd2"/><circle cx="29.4" cy="7.6" r=".7" fill="#2d7dd2"/></g>`,
+  party: () => html`<g><path d="M18.6 7.4L24-2.6l5.4 10z" fill="#7b5cd6"/><path d="M20.4 4.1l7.3 1.4M22.2.8l3.7.7" stroke=${GOLD} stroke-width="1"/><circle cx="24" cy="-2.8" r="1.5" fill=${GOLD}/></g>`,
+  hardhat: () => html`<g><path d="M12.6 11Q13 2.6 24 2.6T35.4 11z" fill=${GOLD}/><path d="M24 2.8v8" stroke="#c98d2c" stroke-width="1.6"/><rect x="9.6" y="10.2" width="28.8" height="2.4" rx="1.2" fill="#c98d2c"/></g>`,
+  chef: () => html`<g><circle cx="19" cy="3.6" r="3.8" fill="#fff" stroke="#d8dbe3" stroke-width=".5"/><circle cx="29" cy="3.6" r="3.8" fill="#fff" stroke="#d8dbe3" stroke-width=".5"/><circle cx="24" cy="1.6" r="4.2" fill="#fff" stroke="#d8dbe3" stroke-width=".5"/><rect x="16.2" y="5" width="15.6" height="5" rx="1" fill="#fff" stroke="#d8dbe3" stroke-width=".5"/></g>`,
+  cowboy: () => html`<g><path d="M16.4 9.6Q15.8.6 20.2 1.6 24 3.4 27.8 1.6 32.2.6 31.6 9.6z" fill="#9c6a36"/><rect x="16.6" y="7" width="14.8" height="1.6" fill="#5b3a1a"/><ellipse cx="24" cy="10" rx="16" ry="2.4" fill="#8a5a2b"/></g>`,
+  tophat: () => html`<g><rect x="17.4" y="-2.4" width="13.2" height="11.4" rx=".8" fill="#15182a"/><rect x="17.4" y="5.6" width="13.2" height="1.8" fill=${GOLD}/><rect x="12.6" y="8.4" width="22.8" height="2.2" rx="1.1" fill="#15182a"/></g>`,
+  beret: () => html`<g><ellipse cx="22.4" cy="7.4" rx="11.6" ry="4.2" fill="#c0392b" transform="rotate(-8 22.4 7.4)"/><path d="M21.6 3.4l.6-1.8" stroke="#c0392b" stroke-width="1.2" stroke-linecap="round"/></g>`,
+  grad: () => html`<g><path d="M14.6 9.4Q15 5.4 24 5.4t9.4 4z" fill="#15182a"/><path d="M9.6 5.6L24 .6l14.4 5L24 10.6z" fill=${NAVY}/><path d="M24 5.6h9.4v6.2" fill="none" stroke=${GOLD} stroke-width=".7"/><rect className="wm-tassel" x="32.6" y="11.4" width="1.6" height="3" rx=".5" fill=${GOLD}/></g>`,
+  headband: () => html`<g><path d="M10.6 11.6Q24 6.6 37.4 11.6l-.4 3.2Q24 10 11 14.8z" fill="#fff" stroke="#d8dbe3" stroke-width=".4"/><path d="M10.8 13.2Q24 8.4 37.2 13.2" fill="none" stroke="#c0392b" stroke-width="1"/></g>`,
+  vr: () => html`<g><path d="M12.6 15.4L9.4 14M35.4 15.4l3.2-1.4" stroke=${INK} stroke-width="1.4" stroke-linecap="round"/><rect x="12.6" y="11.6" width="22.8" height="9.4" rx="3.4" fill="#eef0f5" stroke=${LINE} stroke-width=".6"/><rect x="14.4" y="13.2" width="19.2" height="6.2" rx="2.4" fill=${NAVY}/><path className="wm-visor" d="M16.4 16.4h15.2" stroke="#7cc0ff" stroke-width="1" stroke-linecap="round"/></g>`,
+  pirate: () => html`<g><path d="M11.2 11.8Q12 3 24 3t12.8 8.8z" fill="#c0392b"/><circle cx="17" cy="6.6" r=".9" fill="#fff"/><circle cx="23" cy="5.2" r=".9" fill="#fff"/><circle cx="29.6" cy="6.8" r=".9" fill="#fff"/><path d="M36.4 10.6l3.2 2.6-1.2 1.6" fill="#c0392b"/><path d="M11.6 13.4L36.4 20.4" stroke="#15182a" stroke-width=".8"/><ellipse cx="28.5" cy="16.8" rx="3" ry="3.2" fill="#15182a"/></g>`,
+  monocle: () => html`<g><circle cx="28.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .2)" stroke=${GOLD} stroke-width="1"/><path d="M31.8 18.4q1.6 4 .4 8" fill="none" stroke=${GOLD} stroke-width=".5"/><path d="M18.4 24.2q2.8-2.2 5.6-.6 2.8-1.6 5.6.6-2.8.4-5.6-.4-2.8.8-5.6.4z" fill="#3a2a1e"/></g>`,
+  bowtie: () => html`<g><path d="M24 29.4l-4.6-2.4v5zM24 29.4l4.6-2.4v5z" fill="#c0392b"/><circle cx="24" cy="29.4" r="1.1" fill="#9b2c21"/></g>`,
+  straw: () => html`<g><ellipse cx="24" cy="9.8" rx="15.6" ry="2.8" fill="#e7c48a"/><path d="M15.8 9.6Q16 2.4 24 2.4t8.2 7.2z" fill="#ecd09a"/><rect x="15.9" y="6.8" width="16.2" height="1.6" fill="#c0392b"/></g>`,
+  wizard: () => html`<g><path d="M14.2 10.4L25.4-3.4 33.8 10.4z" fill="#4b3a9e"/><ellipse cx="24" cy="10.4" rx="12.4" ry="2" fill="#3c2e86"/><path d="M22 4.6l.5 1 1.1.2-.8.8.2 1.1-1-.5-1 .5.2-1.1-.8-.8 1.1-.2z" fill=${GOLD}/><circle cx="27.6" cy="2.4" r=".6" fill=${GOLD}/></g>`,
+  scarf: () => html`<g><path d="M12.6 26.2Q24 31.4 35.4 26.2l.6 3.4Q24 35 12 29.6z" fill="#c0392b"/><path d="M15 27.6l.4 3M19.6 29l.2 3M28.4 29l-.2 3M33 27.6l-.4 3" stroke="#fff" stroke-width=".8"/><path d="M30 29.6l2 8 2.6-.6-1.2-8z" fill="#a83226"/></g>`,
+};
+const HAT_BACK = { hood: () => html`<path d="M24 1C35.6 1 41.2 9.6 41.2 18.6c0 6.8-3 11.2-6.6 13.4H13.4C9.8 29.8 6.8 25.4 6.8 18.6 6.8 9.6 12.4 1 24 1z" fill="#2f3650"/>` };
+const paw = (cx, cy, cls) => html`<ellipse className=${'wm-paw' + (cls ? ' ' + cls : '')} cx=${cx} cy=${cy} rx="2.6" ry="2"/>`;
+const ACTS = {
+  laptop: () => html`<g><g className="wm-hands"><ellipse className="wm-hand l" cx="13.2" cy="27.2" rx="2.6" ry="2"/><ellipse className="wm-hand r" cx="34.8" cy="27.2" rx="2.6" ry="2"/></g>
+    <path className="wm-lid" d="M14.5 23.5h19a1.6 1.6 0 0 1 1.6 1.8l-1.3 9.2a1.6 1.6 0 0 1-1.6 1.4H15.8a1.6 1.6 0 0 1-1.6-1.4l-1.3-9.2a1.6 1.6 0 0 1 1.6-1.8z"/>
+    <circle className="wm-logo" cx="24" cy="29.6" r="1.6"/><rect className="wm-base" x="9.5" y="35.6" width="29" height="2.4" rx="1.2"/></g>`,
+  phone: () => html`<g><g className="wm-bubbles"><rect x="34" y="12" width="9" height="4.4" rx="2.2" fill="#fff" stroke=${LINE} stroke-width=".4"/><rect x="5" y="15" width="7.6" height="4.4" rx="2.2" fill="#dcefff" stroke=${LINE} stroke-width=".4"/><path d="M36 14.2h5" stroke=${LINE} stroke-width=".6"/></g>
+    <rect x="20" y="21" width="8" height="13.4" rx="1.8" fill=${NAVY}/><circle cx="22.2" cy="23.2" r=".8" fill="#4a5270"/><circle cx="24" cy="28.6" r="1.1" fill=${GOLD}/>
+    ${paw(19.6, 30.4, 'tap')}${paw(28.4, 30.4, 'tap r')}</g>`,
+  tablet: () => html`<g><rect x="14.4" y="21" width="19.2" height="13" rx="1.8" fill="#c9ced9" stroke=${LINE} stroke-width=".5"/><circle cx="24" cy="27.5" r="1.4" fill=${GOLD}/>${paw(14.6, 29.6)}
+    <g className="wm-write"><path d="M35.6 23.4l4-5.4" stroke=${INK} stroke-width="1.2" stroke-linecap="round"/>${paw(35, 24.4)}</g></g>`,
+  notebook: () => html`<g><path d="M10.4 31.4L24 33l13.6-1.6 1 6.2L24 38.8 9.4 37.6z" fill="#fffdf6" stroke="#c9ced9" stroke-width=".5"/><path d="M24 33v5.8" stroke="#c9ced9" stroke-width=".5"/>
+    <path d="M12.6 34l8 .7M12.6 35.8l6.6.5" stroke=${LINE} stroke-width=".5"/><path className="wm-scribble" d="M26.4 34.6l2.4-.3 1.2-.8 1.4.6 2.2-.4" fill="none" stroke=${NAVY} stroke-width=".6"/>
+    ${paw(12.4, 32.2)}<g className="wm-write"><path d="M31.4 35l3-5.6" stroke=${GOLD} stroke-width="1.4" stroke-linecap="round"/><path d="M31.4 35l.4-1" stroke=${INK} stroke-width="1"/>${paw(34.4, 30.2)}</g></g>`,
+  vr: () => html`<g><ellipse cx="24" cy="38.4" rx="9" ry="1.3" fill="rgb(0 0 0 / .12)" className="wm-shadow"/>
+    <g className="wm-panels"><rect x=".6" y="7" width="8.6" height="6.4" rx="1" fill="rgb(124 192 255 / .28)" stroke="#7cc0ff" stroke-width=".5"/><path d="M2 9.4h5M2 11h3.4" stroke="#7cc0ff" stroke-width=".5"/>
+      <rect x="41.6" y="9" width="9.6" height="7" rx="1" fill="rgb(124 192 255 / .28)" stroke="#7cc0ff" stroke-width=".5"/><path d="M43 12.6l2-1.6 1.8 1.2 2.8-2.4" fill="none" stroke=${GOLD} stroke-width=".6"/>
+      <rect x="42.6" y="20.6" width="7.4" height="5.4" rx="1" fill="rgb(124 192 255 / .28)" stroke="#7cc0ff" stroke-width=".5"/></g>
+    ${paw(9.6, 22, 'swipe')}${paw(38.4, 20.4, 'swipe r')}</g>`,
+  hookah: () => html`<g><path d="M41.6 38Q38.6 33.4 42.6 30.6h3.2Q49.8 33.4 46.8 38z" fill="#3d8f7a" opacity=".9"/><rect x="43.5" y="20" width="1.4" height="10.8" fill="#c9a24a"/><ellipse cx="44.2" cy="20" rx="3.6" ry=".9" fill="#c9a24a"/>
+    <path d="M42.4 19.4h3.6l-.7-2.6h-2.2z" fill="#8a5a2b"/><circle className="wm-coal" cx="44.2" cy="16.4" r="1" fill="#ff7a3d"/>
+    <path d="M42.4 33C36 37 30.4 33.8 30.6 27.6" fill="none" stroke=${NAVY} stroke-width="1.1"/>${paw(30.4, 27.2)}${paw(13.2, 28.6)}
+    <g className="wm-smoke"><circle cx="24" cy="24" r="1.6"/><circle cx="24" cy="24" r="1.6"/><circle cx="24" cy="24" r="1.6"/></g></g>`,
+  mug: () => html`<g><g className="wm-steam"><path d="M30.4 21q-1-1.5 0-3t0-3M33 21q-1-1.5 0-3t0-3" fill="none" stroke="#b9bfcc" stroke-width=".7" stroke-linecap="round"/></g>
+    <rect x="28.6" y="22.4" width="6.4" height="7" rx="1.2" fill="#fff" stroke=${LINE} stroke-width=".5"/><path d="M35 24q2.6 0 2.6 2.3T35 28.6" fill="none" stroke=${LINE} stroke-width=".9"/><rect x="28.6" y="24.6" width="6.4" height="1.2" fill=${GOLD}/>
+    ${paw(30.6, 29)}${paw(13.4, 29)}</g>`,
+  blocks: () => html`<g><g fill="#F3EEE3" stroke=${LINE} stroke-width=".5"><rect x="12.6" y="33.6" width="9.4" height="4.4"/><rect x="22" y="33.6" width="9.4" height="4.4"/><rect x="16.8" y="29.2" width="10" height="4.4"/></g>
+    <g fill=${GOLD}><rect x="14.4" y="35" width="1.4" height="1.4"/><rect x="18.6" y="35" width="1.4" height="1.4"/><rect x="24.6" y="35" width="1.4" height="1.4"/><rect x="28" y="35" width="1.4" height="1.4"/><rect x="19.2" y="30.6" width="1.4" height="1.4"/><rect x="23.4" y="30.6" width="1.4" height="1.4"/></g>
+    ${paw(10.6, 33.4)}<g className="wm-drop"><rect x="18.4" y="20.4" width="7.6" height="4.4" fill="#e9dcc2" stroke=${LINE} stroke-width=".5"/><rect x="21.4" y="21.8" width="1.4" height="1.4" fill=${GOLD}/>${paw(27.4, 22.6)}</g></g>`,
+  clapper: () => html`<g><rect x="17" y="25" width="14" height="9.4" rx=".6" fill=${NAVY}/><path d="M18.6 28h10.8M18.6 30.6h7" stroke="#fff" stroke-width=".5"/>
+    <g className="wm-clap"><rect x="17" y="22.4" width="14" height="2.4" fill="#fff" stroke=${NAVY} stroke-width=".4"/><path d="M19 22.4l-1 2.4M22.4 22.4l-1 2.4M25.8 22.4l-1 2.4M29.2 22.4l-1 2.4" stroke=${NAVY} stroke-width="1.1"/></g>
+    ${paw(16.4, 30.4)}${paw(31.6, 30.4)}</g>`,
+  mic: () => html`<g><rect x="23.3" y="30" width="1.4" height="7.4" fill="#8b92a6"/><ellipse cx="24" cy="37.8" rx="5" ry="1.1" fill="#8b92a6"/><rect x="21.4" y="22.6" width="5.2" height="8" rx="2.6" fill=${INK}/>
+    <path d="M22 25h4M22 26.6h4M22 28.2h4" stroke="#4a5270" stroke-width=".5"/><g className="wm-waves"><path d="M17.4 24.4q-1.4 2.2 0 4.4M15.4 23.4q-2.2 3.2 0 6.4M30.6 24.4q1.4 2.2 0 4.4M32.6 23.4q2.2 3.2 0 6.4" fill="none" stroke=${GOLD} stroke-width=".7" stroke-linecap="round"/></g>
+    ${paw(12.6, 30)}${paw(35.4, 30)}</g>`,
+  camera: () => html`<g><rect x="15.6" y="19.6" width="16.8" height="10.4" rx="1.8" fill=${INK}/><rect x="17.4" y="18.2" width="4.4" height="1.8" rx=".5" fill=${INK}/><circle cx="24" cy="24.8" r="3.8" fill="#4a5270" stroke="#8b92a6" stroke-width=".8"/><circle cx="24" cy="24.8" r="1.6" fill="#15182a"/><circle cx="23.2" cy="24" r=".5" fill="#fff"/>
+    <rect x="27.8" y="20.6" width="3" height="1.6" rx=".3" fill="#eef0f5"/><path className="wm-flash" d="M29.3 21.4l1.2-4.4 1.4 3.4 3.6-1.6-2.6 3 3.4 1.6-4 .4z" fill="#fff6c8"/>${paw(15.4, 27.6)}${paw(32.6, 27.6)}</g>`,
+  book: () => html`<g><path d="M13.4 21.6L24 23.2l10.6-1.6v10.6L24 33.8l-10.6-1.6z" fill=${GOLD}/><path d="M14 22.2L24 23.6l10-1.4v9.6L24 33.2 14 31.8z" fill="#fff" stroke="#d8dbe3" stroke-width=".4"/>
+    <path d="M24 23.6v9.6" stroke="#c9ced9" stroke-width=".5"/><path d="M15.6 25l6.6.8M15.6 26.8l6.6.8M15.6 28.6l5 .6" stroke="#c9ced9" stroke-width=".5"/><path className="wm-page" d="M24 23.6l10-1.4v9.6L24 33.2z" fill="#f7f3ea" stroke="#d8dbe3" stroke-width=".4"/>
+    ${paw(13.8, 28.4)}${paw(34.2, 28.4)}</g>`,
+  juggle: () => html`<g><circle className="wm-ball" r="1.7" fill="#c0392b"/><circle className="wm-ball b2" r="1.7" fill=${GOLD}/><circle className="wm-ball b3" r="1.7" fill="#2d7dd2"/>${paw(15, 30, 'jl')}${paw(33, 30, 'jr')}</g>`,
+  plant: () => html`<g><path d="M9.6 31.6h8.4l-1.1 6.4h-6.2z" fill="#c0703a"/><rect x="9.2" y="30.6" width="9.2" height="1.6" rx=".6" fill="#a85f2e"/>
+    <g className="wm-grow"><path d="M13.8 30.6V22" stroke="#3d8f5a" stroke-width=".9"/><path d="M13.8 26q-3.4-.4-4-3.4 3.4.2 4 3.4zM13.8 23.6q3.2-.6 4.2-3.4-3.4 0-4.2 3.4z" fill="#4fae6e"/><circle cx="13.8" cy="21.4" r="1.3" fill=${GOLD}/></g>
+    <path d="M27.6 25.4h7.4v5.6h-7.4z" fill="#8b92a6"/><path d="M27.6 26.6L21 22.4" stroke="#8b92a6" stroke-width="1.3" stroke-linecap="round"/>
+    <g className="wm-drops"><circle cx="20.4" cy="23" r=".5" fill="#7cc0ff"/><circle cx="20.4" cy="23" r=".5" fill="#7cc0ff"/></g>${paw(35.6, 28.6)}</g>`,
+  magnifier: () => html`<g><path d="M9 31.4h30l1.4 6.6H7.6z" fill="#e8dcc2" stroke="#cdbd98" stroke-width=".4"/><path d="M12 33.4q8 2.4 14-.6t12 1.4M18 31.6l-2 6.2M30 31.6l2.4 6.2" fill="none" stroke="#fff" stroke-width=".7"/><circle cx="27.4" cy="35" r=".9" fill="#c0392b"/>
+    ${paw(10.4, 30.4)}<g className="wm-scan"><circle r="3.2" fill="rgb(255 255 255 / .4)" stroke=${INK} stroke-width="1"/><path d="M2.4 2.4l3 3" stroke="#8a5a2b" stroke-width="1.5" stroke-linecap="round"/>${paw(6, 6)}</g></g>`,
+  megaphone: () => html`<g><path d="M28.6 22.4l9.6-5v13.6l-9.6-4.6z" fill=${GOLD}/><rect x="26.6" y="22.2" width="2.4" height="4.4" rx=".6" fill="#c98d2c"/><path d="M31 26.4l.8 3" stroke=${INK} stroke-width="1.2" stroke-linecap="round"/>${paw(31.6, 28.6)}
+    <g className="wm-waves"><path d="M40.6 19.6q2 4.6 0 9.2M43.4 18q3 6.2 0 12.4" fill="none" stroke=${GOLD} stroke-width=".8" stroke-linecap="round"/></g>${paw(11.6, 23.4, 'wave')}</g>`,
+  paint: () => html`<g><path d="M41 38l2.6-12M50 38l-2.6-12" stroke="#8a5a2b" stroke-width=".8"/><rect x="38.6" y="11.6" width="12.2" height="14.6" fill="#fff" stroke=${LINE} stroke-width=".5"/>
+    <g className="wm-strokes"><path d="M40.4 22q2.6-5 5-2.2t3.6-4.6" fill="none" stroke="#2d7dd2" stroke-width="1.2" stroke-linecap="round"/><circle cx="46.6" cy="15" r="1.6" fill=${GOLD}/><path d="M40.6 24.6h7.6" stroke="#4fae6e" stroke-width="1.1"/></g>
+    <g className="wm-write"><path d="M36.2 22.6l3-4" stroke="#8a5a2b" stroke-width="1" stroke-linecap="round"/><circle cx="39.3" cy="18.5" r=".7" fill="#2d7dd2"/>${paw(35.4, 23.6)}</g>
+    <ellipse cx="11.6" cy="28.4" rx="4.8" ry="3.2" fill="#e7c89b"/><circle cx="9.6" cy="27.4" r=".8" fill="#c0392b"/><circle cx="11.8" cy="26.6" r=".8" fill="#2d7dd2"/><circle cx="13.8" cy="27.6" r=".8" fill=${GOLD}/>${paw(12.6, 30.4)}</g>`,
+  plane: () => html`<g><g className="wm-plane"><path d="M0 0l6.4 2-6.4 2 1.6-2z" fill="#fff" stroke=${LINE} stroke-width=".4"/></g>${paw(36.6, 20.6, 'wave')}${paw(13.2, 28.6)}</g>`,
+};
+const SCREEN_ACTS = new Set(['laptop', 'phone', 'tablet', 'vr']);
+// [name, hats, activity] — the user asked for variety (2026-11-30): phone, Oculus in the air, hookah with sunglasses, notebook, and more
+const LOOKS = [
+  ['במשרד', [], 'laptop'], ['משקפיים', ['glasses'], 'laptop'], ['כובע גרב', ['beanie'], 'laptop'], ['אוזניות', ['headphones'], 'laptop'], ['קפוצ׳ון', ['hood'], 'laptop'],
+  ['מהטלפון', ['cap'], 'phone'], ['באוויר עם אוקולוס', ['vr'], 'vr'], ['נרגילה ומשקפי שמש', ['sunglasses'], 'hookah'], ['כותב במחברת', ['glasses'], 'notebook'], ['טאבלט ועט', ['bowtie'], 'tablet'],
+  ['הפסקת קפה', [], 'mug'], ['באתר הבנייה', ['hardhat'], 'blocks'], ['על התוכניות', ['hardhat'], 'magnifier'], ['במאי', ['beret'], 'clapper'], ['פודקאסט', ['headphones'], 'mic'],
+  ['צלם', ['cap'], 'camera'], ['קורא', ['glasses'], 'book'], ['להטוטן', ['party'], 'juggle'], ['משביח קרקע', ['straw'], 'plant'], ['חוקר', ['monocle'], 'magnifier'],
+  ['כרוז', ['headband'], 'megaphone'], ['אמן', ['beret'], 'paint'], ['מלך', ['crown'], 'phone'], ['שף עם מתכון', ['chef'], 'notebook'], ['קאובוי', ['cowboy'], 'plane'],
+  ['ג׳נטלמן', ['tophat', 'bowtie'], 'laptop'], ['בוגר', ['grad'], 'book'], ['פיראט', ['pirate'], 'magnifier'], ['קוסם', ['wizard'], 'juggle'], ['בחוף', ['straw', 'sunglasses'], 'mug'],
+  ['חורף', ['beanie', 'scarf'], 'mug'], ['ספורטיבי', ['headband'], 'phone'], ['קפוצ׳ון ונרגילה', ['hood', 'sunglasses'], 'hookah'], ['קוסם בטלפון', ['wizard'], 'phone'],
+];
+const lookFor = (key) => { let h = 0; for (const ch of String(key || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % LOOKS.length; };
+function WorkingMascot({ size, look }) {
   const z = size || 58;
-  // seen from the front: the back of the laptop lid faces us, the screen lights his face, little paws type at the sides
-  return html`<span className="wmascot" style=${{ width: z * 1.3, height: z }} role="img" aria-label="Claude עובד">
-    <svg viewBox="0 0 52 40" width=${z * 1.3} height=${z}>
+  const [name, hats, act] = LOOKS[look || 0] || LOOKS[0];
+  return html`<span className=${'wmascot wm-' + act} style=${{ width: z * 1.3, height: z }} role="img" aria-label=${'Claude עובד · ' + name}>
+    <svg viewBox="0 0 52 40" width=${z * 1.3} height=${z} overflow="visible">
       <defs><radialGradient id="wm-glow" cx="50%" cy="80%" r="60%"><stop offset="0" stop-color="#bfe3ff" stop-opacity=".55"/><stop offset="1" stop-color="#bfe3ff" stop-opacity="0"/></radialGradient></defs>
-      <g className="wm-think"><circle cx="40" cy="7" r="1.4"/><circle cx="44" cy="4.5" r="1.8"/><circle cx="49" cy="2.5" r="2.2"/></g>
-      <g className="wm-spark"><path d="M9 8l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></g>
-      <g className="wm-body"><path className="m-body" d="M24 4c7.5 0 14 5.2 14 13.2S31.5 31 24 31 10 25.2 10 17.2 16.5 4 24 4z"/>
-        <ellipse cx="24" cy="22" rx="11" ry="8" fill="url(#wm-glow)" className="wm-face-glow"/>
+      ${act === 'vr' || act === 'paint' || act === 'phone' ? null : html`<g className="wm-think"><circle cx="40" cy="7" r="1.4"/><circle cx="44" cy="4.5" r="1.8"/><circle cx="49" cy="2.5" r="2.2"/></g>`}
+      ${act === 'laptop' ? html`<g className="wm-spark"><path d="M9 8l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></g>` : null}
+      <g className="wm-body">${hats.map((k) => HAT_BACK[k] ? html`<g key=${'b' + k}>${HAT_BACK[k]()}</g>` : null)}
+        <path className="m-body" d="M24 4c7.5 0 14 5.2 14 13.2S31.5 31 24 31 10 25.2 10 17.2 16.5 4 24 4z"/>
+        ${SCREEN_ACTS.has(act) ? html`<ellipse cx="24" cy="22" rx="11" ry="8" fill="url(#wm-glow)" className="wm-face-glow"/>` : null}
         <g className="wm-eyes"><ellipse className="m-eye" cx="19.5" cy="16.5" rx="2.1" ry="2.6"/><ellipse className="m-eye" cx="28.5" cy="16.5" rx="2.1" ry="2.6"/>
           <circle className="wm-pupil" cx="19.5" cy="17.6" r="1"/><circle className="wm-pupil" cx="28.5" cy="17.6" r="1"/></g>
-        <${Outfit} kind=${outfit || 'none'} /></g>
-      <g className="wm-hands"><ellipse className="wm-hand l" cx="13.2" cy="27.2" rx="2.6" ry="2"/><ellipse className="wm-hand r" cx="34.8" cy="27.2" rx="2.6" ry="2"/></g>
-      <g className="wm-laptop"><path className="wm-lid" d="M14.5 23.5h19a1.6 1.6 0 0 1 1.6 1.8l-1.3 9.2a1.6 1.6 0 0 1-1.6 1.4H15.8a1.6 1.6 0 0 1-1.6-1.4l-1.3-9.2a1.6 1.6 0 0 1 1.6-1.8z"/>
-        <circle className="wm-logo" cx="24" cy="29.6" r="1.6"/><rect className="wm-base" x="9.5" y="35.6" width="29" height="2.4" rx="1.2"/></g>
+        ${hats.map((k) => html`<g key=${k} className="wm-outfit">${HATS[k]()}</g>`)}</g>
+      ${ACTS[act]()}
     </svg></span>`;
 }
 function ClaudeDrawer({ open, setOpen }) {
@@ -759,6 +888,11 @@ function ClaudeDrawer({ open, setOpen }) {
   const done = S.queue.filter((q) => q.status === 'done' || q.status === 'failed').sort((x, y) => String(t(x)).localeCompare(String(t(y)))).slice(-14);
   const pending = st.jobs.filter((j) => j.status === 'pending').sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
   const [msg, setMsg] = useState(''); const [wake, setWake] = useState('');
+  // the mascot's look: one per job; a double-click picks another (kept for this job)
+  const jobKey = (st.working[0] || st.jobs[0] || {}).id || '';
+  const [pick, setPick] = useState(null);
+  const lookNow = pick && pick.job === jobKey ? pick.i : lookFor(jobKey);
+  const nextLook = () => { let i = lookNow; while (i === lookNow) i = Math.floor(Math.random() * LOOKS.length); setPick({ job: jobKey, i }); };
   const feed = useRef(null);
   const sig = done.map((j) => j.id).join() + '|' + st.working.map((j) => j.id + j.progress_label).join() + '|' + pending.length;
   // stick to the newest message: on every change in the feed, and after the drawer slides open
@@ -798,7 +932,7 @@ function ClaudeDrawer({ open, setOpen }) {
         ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}</div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
       </div>
       <div className="cd-foot">
-        ${st.online || st.calling ? html`<div className="cd-worker" title=${st.online ? 'Claude עובד' : 'Claude מתעורר'}><${WorkingMascot} size=${46} outfit=${outfitFor((st.working[0] || st.jobs[0] || {}).id)} /></div>` : null}
+        ${st.online || st.calling ? html`<div className="cd-worker" title=${(st.online ? 'Claude עובד' : 'Claude מתעורר') + ' · ' + LOOKS[lookNow][0] + ' · לחיצה כפולה מחליפה תלבושת'} onDoubleClick=${nextLook}><${WorkingMascot} size=${46} look=${lookNow} /></div>` : null}
         <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה (Ctrl+Enter לשליחה)" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
         <div className="row"><button className="primary sm" disabled=${!msg.trim()} onClick=${send}>שלח</button>
           <button className="sm ghost" onClick=${async () => { setWake('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setWake(r === 'sent' ? 'נשלחה קריאה' : r === 'recent' ? 'נשלח לפני רגע' : 'לא הצלחתי לקרוא'); }}>קריאה ל־Claude עכשיו</button>
@@ -1731,9 +1865,10 @@ function Brand() {
 function Generations() {
   const S = useStudio();
   const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 1000);
-  const [f, setF] = useState('good'); const [q, setQ] = useState(''); const [kind, setKind] = useState(''); const [purpose, setPurpose] = useState('');
+  const pendingN = gens.docs.filter((g) => !g.rating && g.purpose === 'look').length;
+  const [f0, setF] = useState(null); const f = f0 || (pendingN ? 'new' : 'good'); const [q, setQ] = useState(''); const [kind, setKind] = useState(''); const [purpose, setPurpose] = useState('');
   const seen = new Set();
-  const list = gens.docs.filter((g) => (f === 'all' || (f === 'good' ? (g.rating === 'great' || g.rating === 'usable') : f === 'great' ? g.rating === 'great' : g.rating === 'rejected')) && (!kind || g.kind === kind) && (!purpose || genPurpose(g) === purpose) && (!q || JSON.stringify([g.tags, g.prompt, g.title]).includes(q)))
+  const list = gens.docs.filter((g) => (f === 'all' ? true : f === 'new' ? !g.rating : f === 'good' ? (g.rating === 'great' || g.rating === 'usable') : f === 'great' ? g.rating === 'great' : g.rating === 'rejected') && (!kind || g.kind === kind) && (!purpose || genPurpose(g) === purpose) && (!q || JSON.stringify([g.tags, g.prompt, g.title]).includes(q)))
     .filter((g) => { const k = g.asset_id || g.url || g.id; if (seen.has(k)) return false; seen.add(k); return true; });
   const [sel, setSel] = useState(null);
   const [tagEdit, setTagEdit] = useState('');
@@ -1741,9 +1876,10 @@ function Generations() {
     <div className="row"><input id="gq" style=${{ maxWidth: 260 }} placeholder="חיפוש לפי תגית או פרומפט" value=${q} onChange=${(e) => setQ(e.target.value)} />
       <select id="gk" style=${{ width: 'auto' }} value=${kind} onChange=${(e) => setKind(e.target.value)}><option value="">הכול</option><option value="image">תמונות</option><option value="video">וידאו</option></select>
       <div className="chips">${[['', 'כל הסוגים'], ['look', 'מראות מציג'], ['illustration', 'איורים'], ['broll', 'B-roll'], ['clip', 'קליפים']].map(([k, l]) => html`<span key=${'p' + k} role="button" tabIndex="0" className=${'chip' + (purpose === k ? ' on' : '')} onClick=${() => setPurpose(k)}>${l}</span>`)}</div>
-      <div className="chips">${[['good', 'מאושרים'], ['great', 'מעולים'], ['rejected', 'נפסלו'], ['all', 'הכול']].map(([k, l]) => html`<span key=${k} role="button" tabIndex="0" className=${'chip' + (f === k ? ' on' : '')} onClick=${() => setF(k)}>${l}</span>`)}</div></div>
+      <div className="chips">${[['new', 'לאישור' + (pendingN ? ` (${pendingN})` : '')], ['good', 'מאושרים'], ['great', 'מעולים'], ['rejected', 'נפסלו'], ['all', 'הכול']].map(([k, l]) => html`<span key=${k} role="button" tabIndex="0" className=${'chip' + (f === k ? ' on' : '')} onClick=${() => setF(k)}>${l}</span>`)}</div></div>
     ${!list.length ? html`<div className="empty">${gens.loaded ? 'אין פריטים בסינון הזה.' : 'טוען…'}</div>` : html`<div className="media-grid">${list.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${sel && sel.id === g.id} onClick=${() => { setSel(g); setTagEdit((g.tags || []).join(', ')); }}>
-      <span className="faint">${g.model || ''}</span><span>${(g.tags || []).slice(0, 3).join(' · ')}</span><//>`)}</div>`}
+      <span className="faint">${g.model || ''}</span><span>${g.title || (g.tags || []).slice(0, 3).join(' · ')}</span>
+      ${!g.rating ? html`<div className="row" onClick=${(e) => e.stopPropagation()}><button className="sm go" onClick=${() => rateGen(S, g, 'great')}>מעולה</button><button className="sm" onClick=${() => rateGen(S, g, 'usable')}>שמיש</button><button className="sm danger" onClick=${() => rateGen(S, g, 'rejected', ['לא מתאים'])}>פסול</button></div>` : null}<//>`)}</div>`}
     ${sel ? html`<div className="card"><div className="row between"><h3>${sel.title || 'פריט'}</h3><button className="ghost sm" onClick=${() => setSel(null)}>סגור</button></div>
       <div className="faint">${sel.provider || ''} · ${sel.model || ''} · ${usd(sel.cost_usd)} · ${fmtDate(sel.created_at)}</div>
       <div><b>פרומפט:</b> ${sel.prompt || '—'}</div>${sel.parent_id ? html`<div className="faint">נוצר מתוך פריט אחר בספרייה</div>` : null}
