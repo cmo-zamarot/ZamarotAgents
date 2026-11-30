@@ -275,13 +275,13 @@
       if (g.props.sub) { ctx.fillStyle = '#c3c8d6'; ctx.font = font(200, W * 0.04, B.font); ctx.fillText(g.props.sub, W / 2, by + bh + W * 0.09); }
       ctx.globalAlpha = 1;
     },
-    tag(ctx, g, p, W, H, B) {   // eyebrow: its text lines up exactly with the scene title's right edge
+    tag(ctx, g, p, W, H, B) {   // eyebrow: its text lines up with the scene title's right edge; dark pill so it reads on video
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.save(); ctx.globalAlpha = a;
-      ctx.font = font(440, W * 0.042, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
-      const label = g.props.text || '', x = W - W * 0.08, y = H * 0.185 - W * 0.1;
-      ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = W * 0.012;
-      ctx.fillStyle = B.accent; ctx.fillText(label, x - (1 - a) * W * 0.03, y);
+      ctx.font = font(440, W * 0.05, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      const label = g.props.text || '', x = W - W * 0.08 - (1 - a) * W * 0.03, y = H * 0.185 - W * 0.11, tw = ctx.measureText(label).width, pad = W * 0.03, bh = W * 0.085;
+      ctx.fillStyle = 'rgba(20,24,40,0.82)'; roundRect(ctx, x - tw - pad, y - bh * 0.7, tw + pad * 2, bh, bh / 2); ctx.fill();
+      ctx.fillStyle = B.accent; ctx.fillText(label, x, y);
       ctx.restore();
     },
     // ---- full-screen explainer scenes (draw their own navy background) ----
@@ -640,8 +640,8 @@
         ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(pin.name, bx + (tw + fs * 0.5) / 2, by + fs * 1.05);
       });
       ctx.restore();
-      ctx.save(); ctx.globalAlpha = alpha;
-      sceneTitle(ctx, g.props.title, W, H, B);
+      ctx.save(); ctx.globalAlpha = alpha * ease((t - (g.props.title_at || 0)) / 0.35);
+      sceneTitle(ctx, g.props.title, W, H, B); ctx.globalAlpha = alpha;
       if (g.props.periphery_label) { const pl = ease((t - at[3] - 0.3) / 0.5); ctx.globalAlpha = alpha * pl;
         ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.055, B.font);
         const tw = ctx.measureText(g.props.periphery_label).width;
@@ -921,6 +921,88 @@
       }
       ctx.restore();
     },
+    // cards: documents that fly in one by one, get a stamp, then stack at the top. props {title, items:[{at, text, icon:'deed'|'deal'|'shield'}]}
+    cards(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.35), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT, pr = g.props || {};
+      const items = pr.items || [];
+      ctx.save(); ctx.globalAlpha = alpha;
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E2DBC8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(34,41,68,0.06)'; ctx.lineWidth = W * 0.004;
+      for (let i = -20; i < 40; i++) { const x = (i * W * 0.08 + t * W * 0.03) % (W * 2.4) - W * 0.4; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - H * 0.5, H); ctx.stroke(); }
+      if (pr.title) { ctx.fillStyle = B.navy; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.068, B.font); ctx.fillText(pr.title, W - W * 0.08, H * 0.1); }
+      const icon = (kind, cx, cy, s) => {
+        ctx.save(); ctx.translate(cx, cy);
+        if (kind === 'deed') { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = B.navy; ctx.lineWidth = s * 0.04; roundRect(ctx, -s * 0.32, -s * 0.42, s * 0.64, s * 0.84, s * 0.05); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(34,41,68,0.35)'; for (let i = 0; i < 5; i++) ctx.fillRect(-s * 0.22, -s * 0.28 + i * s * 0.12, s * (i % 2 ? 0.3 : 0.44), s * 0.035);
+          ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.arc(s * 0.16, s * 0.28, s * 0.11, 0, Math.PI * 2); ctx.fill(); }
+        else if (kind === 'deal') { ctx.fillStyle = B.navy; [-1, 1].forEach((d) => { ctx.beginPath(); ctx.arc(d * s * 0.26, -s * 0.2, s * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(d * s * 0.26, s * 0.16, s * 0.18, s * 0.22, 0, Math.PI, 0); ctx.fill(); });
+          ctx.strokeStyle = B.accent; ctx.lineWidth = s * 0.06; ctx.beginPath(); ctx.moveTo(-s * 0.1, s * 0.05); ctx.lineTo(s * 0.1, s * 0.05); ctx.stroke(); }
+        else { ctx.fillStyle = B.navy; ctx.beginPath(); ctx.moveTo(0, -s * 0.42); ctx.lineTo(s * 0.34, -s * 0.28); ctx.quadraticCurveTo(s * 0.32, s * 0.24, 0, s * 0.44); ctx.quadraticCurveTo(-s * 0.32, s * 0.24, -s * 0.34, -s * 0.28); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = B.accent; ctx.lineWidth = s * 0.07; ctx.beginPath(); ctx.moveTo(-s * 0.14, 0); ctx.lineTo(-s * 0.02, s * 0.12); ctx.lineTo(s * 0.17, -s * 0.12); ctx.stroke(); }
+        ctx.restore(); };
+      items.forEach((it, i) => {
+        const k = ease((t - it.at) / 0.45); if (k <= 0) return;
+        const next = items[i + 1], kd = next ? ease((t - next.at + 0.1) / 0.5) : 0;
+        // big card in the middle, then it docks as a small card at the top
+        const bw = W * (0.76 - 0.5 * kd), bh = W * (0.62 - 0.42 * kd);
+        const dockX = W - W * 0.08 - (i + 1) * W * 0.27 + W * 0.01, dockY = H * 0.15;
+        const cx = (W / 2) * (1 - kd) + (dockX + W * 0.13) * kd, cy = (H * 0.52 + (1 - k) * H * 0.4) * (1 - kd) + (dockY + bh / 2) * kd;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate((1 - k) * 0.25 + Math.sin(t * 1.2 + i) * 0.012 * (1 - kd));
+        ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#ffffff'; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, W * 0.03); ctx.fill(); ctx.shadowColor = 'transparent';
+        icon(it.icon || 'deed', 0, -bh * 0.12, bh * 0.55);
+        if (kd < 0.6) { ctx.globalAlpha = alpha * (1 - kd / 0.6); ctx.fillStyle = B.navy; ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.058, B.font);
+          wrapLines(ctx, it.text, bw * 0.86).slice(0, 2).forEach((l, j) => ctx.fillText(l, 0, bh * 0.3 + j * W * 0.07)); ctx.globalAlpha = alpha; }   // docked cards keep only the icon and the check
+        const ks = ease((t - it.at - 0.7) / 0.25);   // the stamp
+        if (ks > 0) { const sc = 1.8 - 0.8 * ks, r = bh * 0.16; ctx.save(); ctx.translate(bw * 0.32, -bh * 0.3); ctx.scale(sc, sc); ctx.globalAlpha = alpha * ks;
+          ctx.fillStyle = B.accent; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = B.charcoal; ctx.lineWidth = r * 0.22;
+          ctx.beginPath(); ctx.moveTo(-r * 0.45, 0); ctx.lineTo(-r * 0.1, r * 0.35); ctx.lineTo(r * 0.5, -r * 0.35); ctx.stroke(); ctx.restore(); }
+        ctx.restore();
+      });
+      ctx.restore();
+    },
+    // gap: the planning line runs ahead, the price line lags behind; the gap between them lights up. props {title, title_at, at:[plan, price, gap], plan_label, price_label, gap_label}
+    gap(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.3), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT, pr = g.props || {}, at = pr.at || [0.1, 0.8, 1.8];
+      ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      const gl = ctx.createRadialGradient(W * (0.5 + 0.2 * Math.sin(t * 0.6)), H * 0.55, 0, W * 0.5, H * 0.55, W * 0.9); gl.addColorStop(0, 'rgba(227,163,59,0.18)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+      const x0 = W * 0.1, x1 = W * 0.9, yb = H * 0.78, yt = H * 0.34;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = W * 0.003; for (let i = 0; i < 5; i++) { const y = yb - i * (yb - yt) / 4; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+      const plan = (f) => yb - (yb - yt) * (1 - Math.pow(1 - f, 2.2)), price = (f) => yb - (yb - yt) * Math.pow(f, 2.4) * 0.95;
+      const pp = clamp((t - at[0]) / 1.6, 0, 1), qp = clamp((t - at[1]) / 2.4, 0, 1), gp = ease((t - at[2]) / 0.6);
+      if (gp > 0) { ctx.fillStyle = `rgba(227,163,59,${0.3 * gp})`; ctx.beginPath(); const n = 50, m = Math.min(pp, qp);
+        for (let i = 0; i <= n; i++) { const f = (i / n) * m, x = x0 + (x1 - x0) * f; i ? ctx.lineTo(x, plan(f)) : ctx.moveTo(x, plan(f)); }
+        for (let i = n; i >= 0; i--) { const f = (i / n) * m, x = x0 + (x1 - x0) * f; ctx.lineTo(x, price(f)); } ctx.closePath(); ctx.fill(); }
+      const line = (fn, prog, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.beginPath(); for (let i = 0; i <= 60; i++) { const f = (i / 60) * prog, x = x0 + (x1 - x0) * f; i ? ctx.lineTo(x, fn(f)) : ctx.moveTo(x, fn(f)); } ctx.stroke();
+        const xf = x0 + (x1 - x0) * prog; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(xf, fn(prog), w * 1.3 * (1 + 0.15 * Math.sin(t * 6)), 0, Math.PI * 2); ctx.fill(); return [xf, fn(prog)]; };
+      const pill = (txt, x, y, bgc, fg) => { ctx.font = font(440, W * 0.048, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center'; const tw = ctx.measureText(txt).width, bw = tw + W * 0.06, bh = W * 0.085;
+        const bx = clamp(x - bw / 2, W * 0.04, W * 0.96 - bw); ctx.fillStyle = bgc; roundRect(ctx, bx, y - bh / 2, bw, bh, bh / 2); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(txt, bx + bw / 2, y + bh * 0.2); };
+      if (pp > 0) { const [x, y] = line(plan, pp, '#ffffff', W * 0.012); if (pr.plan_label) pill(pr.plan_label, x, y - W * 0.08, '#ffffff', B.navy); }
+      if (qp > 0) { const [x, y] = line(price, qp, B.accent, W * 0.012); if (pr.price_label) pill(pr.price_label, x, y + W * 0.08, B.accent, B.charcoal); }
+      if (gp > 0 && pr.gap_label) { const f = Math.min(pp, qp) * 0.6, x = x0 + (x1 - x0) * f; ctx.globalAlpha = alpha * gp; pill(pr.gap_label, x, (plan(f) + price(f)) / 2, 'rgba(20,24,40,0.85)', B.accent); ctx.globalAlpha = alpha; }
+      if (pr.title) { ctx.globalAlpha = alpha * ease((t - (pr.title_at || 0)) / 0.35); sceneTitle(ctx, pr.title, W, H, B); }
+      ctx.restore();
+    },
+    // queue: a "for sale" sign with an empty queue (rope barriers, nobody waiting), a tumbleweed rolls by. Overlay. props {at, sign, label}
+    queue(ctx, g, p, W, H, B) {
+      const k = ease((p.inT - (g.props.at || 0)) / 0.5), out = ease(p.outT / 0.4), t = p.inT; if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k * (1 - out);
+      const base = H * 0.9, y = base + (1 - k) * H * 0.1;
+      ctx.fillStyle = 'rgba(20,24,40,0.55)'; roundRect(ctx, W * 0.05, y - W * 0.42, W * 0.9, W * 0.46, W * 0.04); ctx.fill();
+      // sign
+      const sx = W * 0.8; ctx.fillStyle = '#8a6a44'; ctx.fillRect(sx - W * 0.008, y - W * 0.32, W * 0.016, W * 0.3);
+      ctx.save(); ctx.translate(sx, y - W * 0.32); ctx.rotate(Math.sin(t * 2) * 0.04); ctx.fillStyle = '#c0392b'; roundRect(ctx, -W * 0.12, -W * 0.02, W * 0.24, W * 0.1, W * 0.012); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.045, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillText(g.props.sign || 'למכירה', 0, W * 0.05); ctx.restore();
+      // empty queue: stanchions and a sagging rope
+      const posts = [W * 0.64, W * 0.46, W * 0.28, W * 0.1].map((x) => x + W * 0.02);
+      posts.forEach((x, i) => { ctx.fillStyle = '#d9b26a'; ctx.fillRect(x - W * 0.008, y - W * 0.14, W * 0.016, W * 0.13); ctx.beginPath(); ctx.ellipse(x, y - W * 0.005, W * 0.03, W * 0.01, 0, 0, Math.PI * 2); ctx.fill();
+        if (i) { ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(posts[i - 1], y - W * 0.12); ctx.quadraticCurveTo((posts[i - 1] + x) / 2, y - W * 0.07 + Math.sin(t * 2 + i) * W * 0.004, x, y - W * 0.12); ctx.stroke(); } });
+      // tumbleweed
+      const tx = W * 1.1 - ((t * 0.22) % 1.4) * W, ty = y - W * 0.05 - Math.abs(Math.sin(t * 5)) * W * 0.03;
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(-t * 5); ctx.strokeStyle = '#b8956a'; ctx.lineWidth = W * 0.004;
+      for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.ellipse(0, 0, W * 0.035, W * 0.02, i * 0.45, 0, Math.PI * 2); ctx.stroke(); } ctx.restore();
+      if (g.props.label) { const kl = ease((p.inT - (g.props.at || 0) - 0.6) / 0.4); ctx.globalAlpha = k * kl * (1 - out); ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.055, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillText(g.props.label, W * 0.42, y - W * 0.27); }
+      ctx.restore();
+    },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.globalAlpha = a * 0.95;
@@ -937,7 +1019,7 @@
     const lines = wrapLines(ctx, cap.text, W * 0.8).slice(0, 2);
     const lh = W * 0.066, padX = W * 0.035, padY = W * 0.018;
     const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    const boxH = lines.length * lh + padY * 2, y = H * 0.7 - boxH;
+    const boxH = lines.length * lh + padY * 2, y = H * 0.8 - boxH;
     ctx.fillStyle = 'rgba(28,28,26,0.72)';
     roundRect(ctx, (W - maxW) / 2 - padX, y, maxW + padX * 2, boxH, W * 0.02); ctx.fill();
     ctx.fillStyle = '#ffffff';
@@ -956,7 +1038,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
