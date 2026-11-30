@@ -181,7 +181,19 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .log { display: grid; gap: 6px; font-size: 13px; }
 .log > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid rgb(var(--line) / .7); padding-bottom: 6px; }
 .log .pill { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; }
-.progress { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; direction: rtl; }
+.funnel { display: grid; grid-template-columns: repeat(11, minmax(78px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; direction: rtl; }
+.funnel .fn { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; align-content: start; padding: 8px 8px 7px; border-radius: 10px; border: 1px solid rgb(var(--line)); background: rgb(var(--surface)); min-height: 96px; }
+.funnel .fn:hover { border-color: rgb(var(--ink-faint)); }
+.funnel .fn:focus-visible { outline: 2px solid rgb(var(--focus) / .5); outline-offset: 2px; }
+.funnel .fn.on { border-color: rgb(var(--ink)); box-shadow: inset 0 0 0 1px rgb(var(--ink)); }
+.funnel .fn.zero { opacity: .55; }
+.funnel .fn-bar { height: 4px; border-radius: 2px; background: rgb(var(--line)); overflow: hidden; }
+.funnel .fn-bar i { display: block; height: 100%; background: rgb(var(--ink)); border-radius: 2px; margin-inline-start: auto; margin-inline-end: auto; }
+.funnel .fn-n { font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.funnel .fn-l { font-size: 12px; color: rgb(var(--ink-muted)); line-height: 1.25; }
+.funnel .fn-you { font-size: 11.5px; color: rgb(var(--s-amber)); font-weight: 500; }
+.funnel .fn-you.none { color: transparent; }
+.progress { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; direction: rtl; }
 .progress .st { all: unset; cursor: default; border-top: 3px solid rgb(var(--line)); padding-top: 6px; font-size: 12px; color: rgb(var(--ink-faint)); line-height: 1.3; }
 .progress .st.done { border-top-color: rgb(var(--s-green)); color: rgb(var(--ink-muted)); cursor: pointer; }
 .progress .st.cur { border-top-color: rgb(var(--ink)); color: rgb(var(--ink)); font-weight: 500; cursor: pointer; }
@@ -1042,28 +1054,47 @@ function Trash() {
 function Desk() {
   const S = useStudio();
   const [creating, setCreating] = useState(false);
+  // funnel filter: one stage at a time; remembered for this viewer
+  const [sf, setSf] = useState(() => { try { return localStorage.getItem('zs-desk-stage') || ''; } catch (e) { return ''; } });
+  const pick = (k) => { const v = sf === k ? '' : k; setSf(v); try { localStorage.setItem('zs-desk-stage', v); } catch (e) {} };
   const groups = [
     ['you', 'מחכה לך'], ['claude', 'בתור של Claude'], ['managers', 'אצל המנהלים בצמרת'], ['render', 'ברינדור'], ['done', 'הושלמו'],
   ];
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
-  return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
+  const stageOf = (p) => (STAGE_IDX[p.stage] == null ? 'brief' : p.stage);
+  const byStage = Object.fromEntries(STAGES.map((st) => [st.key, S.productions.filter((p) => stageOf(p) === st.key)]));
+  const turnOrder = { you: 0, managers: 1, claude: 2, render: 3, done: 4 };
+  const row = (p) => html`<tr key=${p.id} className="click" onClick=${() => go('p-' + p.id)}>
+            <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${p.source && p.source.system === 'zameret' ? html`<span className="faint" title="רעיון מצמרת">◆ </span>` : null}${p.title || 'ללא שם'}</div><div className="faint clamp1">${p.note || p.idea || '–'}</div></td>
+            <td className="muted hide-sm">${ag(p.agenda)} · ${p.format}${p.parent_id ? ' · נגזרת' : ''}</td>
+            <td className="muted">${(STAGES[STAGE_IDX[p.stage]] || {}).label || p.stage}</td>
+            <td><${TurnPill} p=${p} /></td><td className="num hide-sm">${usd(p.cost_usd)}</td><td className="faint hide-sm">${fmtDate(p.updated_at)}</td><td style=${{ width: 1, whiteSpace: 'nowrap' }}><${DeleteButton} p=${p} small=${true} /></td></tr>`;
+  const table = (list) => html`<div className="tbl"><table><thead><tr><th>הפקה</th><th className="hide-sm">אג׳נדה</th><th>שלב</th><th>מצב</th><th className="num hide-sm">עלות</th><th className="hide-sm">עודכן</th><th></th></tr></thead><tbody>
+          ${list.map(row)}</tbody></table></div>`;
+  const max = Math.max(1, ...STAGES.map((st) => byStage[st.key].length));
+  const funnel = html`<div className="funnel" role="group" aria-label="הפקות לפי שלב">${STAGES.map((st, i) => {
+      const list = byStage[st.key]; const mine = list.filter((p) => (p.turn || 'you') === 'you').length;
+      return html`<button key=${st.key} className=${'fn' + (sf === st.key ? ' on' : '') + (list.length ? '' : ' zero')} aria-pressed=${sf === st.key} onClick=${() => pick(st.key)}
+        title=${st.label + ': ' + list.length + ' הפקות' + (mine ? ', ' + mine + ' מחכות לך' : '')}>
+        <span className="fn-bar"><i style=${{ width: (list.length ? Math.max(8, Math.round(list.length / max * 100)) : 0) + '%' }}></i></span>
+        <span className="fn-n">${list.length}</span><span className="fn-l">${i + 1}. ${st.label}</span>
+        <span className=${'fn-you' + (mine ? '' : ' none')}>${mine ? mine + ' מחכות לך' : '·'}</span></button>`; })}</div>`;
+  const cur = sf && STAGES[STAGE_IDX[sf]];
+  const curList = cur ? byStage[sf].slice().sort((x, y) => (turnOrder[x.turn || 'you'] ?? 9) - (turnOrder[y.turn || 'you'] ?? 9) || String(y.updated_at || '').localeCompare(String(x.updated_at || ''))) : [];
+  return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">${cur ? 'הפקות בשלב ' + cur.label + '. לחיצה נוספת על השלב מחזירה לכל ההפקות.' : 'המשפך מראה כמה הפקות יש בכל שלב. לחיצה על שלב פותחת את הרשימה שלו.'}</div></div>
       <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div>
     <${ZameretStatus} />
     ${creating ? html`<${NewProduction} onClose=${() => setCreating(false)} />` : null}
     ${!S.loaded ? html`<div className="empty">${S.slow ? 'הנתונים לא נטענים כרגע. בדוק חיבור.' : 'טוען הפקות…'}</div>` :
       !S.productions.length ? html`<div className="empty">אין עדיין הפקות. "הפקה חדשה" מתחילה בבריף: נושא, אג׳נדה, מציג ופורמט. Claude כותב את התסריט וחוזר אליך לאישור.</div>` :
-      groups.map(([k, label]) => {
-        const list = S.productions.filter((p) => (p.turn || 'you') === k);
-        if (!list.length) return null;
-        return html`<section key=${k} className="stack"><h2>${label} <span className="faint">${list.length}</span></h2>
-          <div className="tbl"><table><thead><tr><th>הפקה</th><th className="hide-sm">אג׳נדה</th><th>שלב</th><th>מצב</th><th className="num hide-sm">עלות</th><th className="hide-sm">עודכן</th><th></th></tr></thead><tbody>
-          ${list.map((p) => html`<tr key=${p.id} className="click" onClick=${() => go('p-' + p.id)}>
-            <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${p.source && p.source.system === 'zameret' ? html`<span className="faint" title="רעיון מצמרת">◆ </span>` : null}${p.title || 'ללא שם'}</div><div className="faint clamp1">${p.note || p.idea || '–'}</div></td>
-            <td className="muted hide-sm">${ag(p.agenda)} · ${p.format}${p.parent_id ? ' · נגזרת' : ''}</td>
-            <td className="muted">${(STAGES[STAGE_IDX[p.stage]] || {}).label || p.stage}</td>
-            <td><${TurnPill} p=${p} /></td><td className="num hide-sm">${usd(p.cost_usd)}</td><td className="faint hide-sm">${fmtDate(p.updated_at)}</td><td style=${{ width: 1, whiteSpace: 'nowrap' }}><${DeleteButton} p=${p} small=${true} /></td></tr>`)}
-          </tbody></table></div></section>`;
-      })}
+      html`${funnel}
+      ${cur ? html`<section className="stack"><div className="row between"><h2>${cur.label} <span className="faint">${curList.length}</span></h2><button className="ghost sm" onClick=${() => pick(sf)}>כל ההפקות</button></div>
+          ${curList.length ? table(curList) : html`<div className="empty">אין הפקות בשלב הזה.</div>`}</section>` :
+        groups.map(([k, label]) => {
+          const list = S.productions.filter((p) => (p.turn || 'you') === k);
+          if (!list.length) return null;
+          return html`<section key=${k} className="stack"><h2>${label} <span className="faint">${list.length}</span></h2>${table(list)}</section>`;
+        })}`}
     <${Trash} />`;
 }
 
