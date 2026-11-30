@@ -48,7 +48,7 @@
 
   function activeAt(list, t) { return (list || []).filter((x) => t >= x.start && t < x.end); }
 
-  function srcTime(c, t) { return (c.in || 0) + (t - c.start); }
+  function srcTime(c, t) { return (c.in || 0) + (t - c.start) * (c.speed || 1); }
 
   function seekVideo(v, time) {
     return new Promise((res) => {
@@ -489,14 +489,14 @@
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x - bw / 2, y - bh); ctx.lineTo(x + bw / 2, y - bh); ctx.lineTo(x + bw / 2 + d, y - bh - d * 0.6); ctx.lineTo(x - bw / 2 + d, y - bh - d * 0.6); ctx.fill();   // roof
         ctx.fillStyle = B.accent; for (let wy = y - bh + bw * 0.25; wy < y - bw * 0.2; wy += bw * 0.32) { ctx.fillRect(x - bw * 0.3, wy, bw * 0.16, bw * 0.14); ctx.fillRect(x + bw * 0.1, wy, bw * 0.16, bw * 0.14); }
       });
-      // people pop in, more and more
-      const np = 46;
+      // people: glowing dots that multiply, like a population map
+      const np = 70;
       for (let i = 0; i < np; i++) {
-        const k = ease((t - at[0] - i * 0.03) / 0.25); if (k <= 0) continue;
-        const [x, y] = spot(i); const hop = Math.abs(Math.sin(t * 5 + i)) * W * 0.003; const sz = W * 0.009 * k;
-        ctx.fillStyle = i % 3 ? '#222944' : '#E3A33B';
-        ctx.beginPath(); ctx.arc(x, y - sz * 2.2 - hop, sz, 0, Math.PI * 2); ctx.fill();              // head
-        ctx.beginPath(); ctx.ellipse(x, y - hop, sz * 1.1, sz * 1.5, 0, Math.PI, 0); ctx.fill();      // body
+        const k = ease((t - at[0] - i * 0.018) / 0.3); if (k <= 0) continue;
+        const [x, y] = spot(i); const pulse = 0.85 + 0.15 * Math.sin(t * 4 + i);
+        const r = W * 0.0075 * k * pulse;
+        ctx.fillStyle = 'rgba(227,163,59,0.28)'; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = i % 4 ? '#ffd38a' : '#ffffff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
       // the line that matches the voice
@@ -507,6 +507,47 @@
       const txt = labels[phase] || '', tw = ctx.measureText(txt).width, bw2 = tw + W * 0.12, bh2 = W * 0.13, by2 = H * 0.17 + (1 - pa) * W * 0.03;
       ctx.fillStyle = phase === 2 ? B.accent : 'rgba(34,41,68,0.85)'; roundRect(ctx, (W - bw2) / 2, by2, bw2, bh2, bh2 / 2); ctx.fill();
       ctx.fillStyle = phase === 2 ? B.charcoal : '#ffffff'; ctx.fillText(txt, W / 2, by2 + bh2 * 0.68);
+      ctx.restore();
+    },
+    // floaters: chips that drift in the empty space around the presenter. props {items:[{text, at, side:'start'|'end', y}]}
+    floaters(ctx, g, p, W, H, B) {
+      const out = ease(p.outT / 0.35);
+      (g.props.items || []).forEach((it, i) => {
+        const k = ease((p.inT - (it.at || i * 0.6)) / 0.45); if (k <= 0) return;
+        const end = it.side === 'end';
+        ctx.save(); ctx.globalAlpha = k * (1 - out);
+        ctx.font = font(440, W * 0.05, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+        const tw = ctx.measureText(it.text).width, bw = tw + W * 0.08, bh = W * 0.1;
+        const drift = Math.sin(p.inT * 1.4 + i * 1.7) * W * 0.012;
+        const x = (end ? W * 0.94 - bw : W * 0.06) + (1 - k) * (end ? W * 0.06 : -W * 0.06), y = H * (it.y || 0.14 + i * 0.09) + drift;
+        ctx.translate(x + bw / 2, y + bh / 2); ctx.rotate((end ? 1 : -1) * 0.03); ctx.translate(-(x + bw / 2), -(y + bh / 2));
+        ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.02;
+        ctx.fillStyle = it.accent ? B.accent : 'rgba(34,41,68,0.92)'; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = it.accent ? B.charcoal : '#ffffff'; ctx.fillText(it.text, x + bw / 2, y + bh * 0.66);
+        ctx.restore();
+      });
+    },
+    // kinetic: the spoken words of a call to action, big, line by line. props {lines:[{text, at, accent}]}
+    kinetic(ctx, g, p, W, H, B) {
+      const out = ease(p.outT / 0.3), lines = g.props.lines || [];
+      const shown = lines.filter((l) => p.inT >= (l.at || 0));
+      if (!shown.length) return;
+      shade(ctx, W, H, 0.38, 0.8 * (1 - out));
+      ctx.save(); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+      const size = W * 0.09, gap = size * 1.3, top = H * 0.6;
+      shown.forEach((l, i) => {
+        const k = ease((p.inT - l.at) / 0.28), last = i === shown.length - 1;
+        ctx.globalAlpha = (1 - out) * k * (last ? 1 : 0.75);
+        const sc = 0.7 + 0.3 * k + (last ? 0.04 * Math.max(0, 1 - (p.inT - l.at) / 0.6) : 0);
+        const y = top + i * gap;
+        ctx.save(); ctx.translate(W / 2, y); ctx.scale(sc, sc);
+        ctx.font = font(440, size, B.font);
+        if (l.accent) { const tw = ctx.measureText(l.text).width; ctx.fillStyle = B.accent; roundRect(ctx, -tw / 2 - W * 0.04, -size * 0.95, tw + W * 0.08, size * 1.3, size * 0.3); ctx.fill(); ctx.fillStyle = B.charcoal; }
+        else ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = l.accent ? 'transparent' : 'rgba(0,0,0,0.45)'; ctx.shadowBlur = W * 0.02;
+        ctx.fillText(l.text, 0, 0); ctx.restore();
+      });
       ctx.restore();
     },
     wordmark(ctx, g, p, W, H, B) {

@@ -288,10 +288,15 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .wmascot .m-body { fill: #D97757; }
 .wmascot .m-eye { fill: #fff; }
 .wmascot .m-mouth { stroke: #fff; stroke-width: 1.4; stroke-linecap: round; }
-.wmascot .wm-screen { fill: #3a4160; }
-.wmascot .wm-base { fill: #5a607a; }
-.wmascot .wm-code rect { fill: #E3A33B; opacity: .9; transform-box: fill-box; transform-origin: left; animation: wmCode 1.6s steps(6) infinite; }
-.wmascot .wm-code rect:nth-child(2) { animation-delay: .3s; } .wmascot .wm-code rect:nth-child(3) { animation-delay: .6s; }
+.wmascot .wm-pom { animation: wmPom 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+@keyframes wmPom { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+.wmascot .wm-lid { fill: #c9ced9; stroke: #9aa1b3; stroke-width: .5; }
+.wmascot .wm-logo { fill: #E3A33B; }
+.wmascot .wm-pupil { fill: #2a2f45; animation: wmRead 2.2s steps(1) infinite; }
+.wmascot .wm-face-glow { animation: wmGlow 1.8s ease-in-out infinite; }
+@keyframes wmRead { 0%, 100% { transform: translateX(-.5px); } 50% { transform: translateX(.5px); } }
+@keyframes wmGlow { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+.wmascot .wm-base { fill: #8b92a6; }
 .wmascot .wm-hand { fill: #c9654a; animation: wmType .32s ease-in-out infinite alternate; transform-box: fill-box; }
 .wmascot .wm-hand.r { animation-delay: .16s; }
 .wmascot .wm-eyes { animation: wmLook 5s ease-in-out infinite; }
@@ -299,9 +304,8 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 .wmascot .wm-think circle { fill: rgb(var(--ink-faint)); opacity: 0; animation: wmThink 5s ease-in-out infinite; }
 .wmascot .wm-think circle:nth-child(2) { animation-delay: .15s; } .wmascot .wm-think circle:nth-child(3) { animation-delay: .3s; }
 .wmascot .wm-spark path { fill: #E3A33B; opacity: 0; transform-box: fill-box; transform-origin: center; animation: wmSpark 3.2s ease-out infinite 1s; }
-@keyframes wmType { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
-@keyframes wmCode { 0% { transform: scaleX(.2); } 100% { transform: scaleX(1); } }
-@keyframes wmLook { 0%, 62%, 100% { transform: translate(0, 1.6px); } 68%, 86% { transform: translate(1.5px, -1.2px); } }
+@keyframes wmType { from { transform: translateY(0); } to { transform: translateY(-1.8px); } }
+@keyframes wmLook { 0%, 62%, 100% { transform: translate(0, 1.2px); } 68%, 86% { transform: translate(1.4px, -1.4px); } }
 @keyframes wmBob { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2deg) translateY(-.6px); } }
 @keyframes wmThink { 0%, 64% { opacity: 0; } 70%, 86% { opacity: .9; } 92%, 100% { opacity: 0; } }
 @keyframes wmSpark { 0% { opacity: 0; transform: scale(.3) translate(0, 0); } 15% { opacity: 1; } 60% { opacity: 0; transform: scale(1.1) translate(-3px, -6px) rotate(40deg); } 100% { opacity: 0; } }
@@ -316,6 +320,8 @@ main { transition: margin .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes snore { 0%, 100% { transform: scale(.7); } 50% { transform: scale(1.25); } }
 @keyframes zz { 0% { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
 @media (prefers-reduced-motion: reduce) { .mascot.sleeping * { animation: none !important; } }
+.cdrawer .cd-foot { position: relative; }
+.cd-worker { position: absolute; top: -50px; left: 10px; pointer-events: none; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .12)); animation: cdIn .35s ease both; }
 .cdrawer .cd-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgb(var(--line)); display: grid; gap: 8px; }
 .cdrawer .cd-foot textarea { min-height: 64px; resize: vertical; }
 .cd-tab { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; z-index: 25; display: flex; align-items: center; gap: 8px; height: 36px; padding-inline: 10px 14px; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--lift); font-size: 13px; color: rgb(var(--ink)); }
@@ -635,18 +641,33 @@ function Mascot({ busy, size, sleep }) {
 }
 const Typing = () => html`<span className="typing" aria-label="Claude עובד"><i></i><i></i><i></i></span>`;
 // Claude at work: types on a little laptop, glances up now and then to think, small sparks fly off the screen.
-function WorkingMascot({ size }) {
+const OUTFITS = ['none', 'glasses', 'beanie', 'headphones', 'cap', 'hoodie'];
+const outfitFor = (key) => { let h = 0; for (const ch of String(key || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return OUTFITS[h % OUTFITS.length]; };
+function Outfit({ kind }) {
+  if (kind === 'glasses') return html`<g className="wm-outfit"><circle cx="19.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke="#2a2f45" stroke-width="1.1"/><circle cx="28.5" cy="16.6" r="3.6" fill="rgb(255 255 255 / .18)" stroke="#2a2f45" stroke-width="1.1"/><path d="M23.1 16.4q.9-.8 1.8 0" fill="none" stroke="#2a2f45" stroke-width="1.1"/></g>`;
+  if (kind === 'beanie') return html`<g className="wm-outfit"><path d="M12.2 11.5Q13 2.8 24 2.6t11.8 8.9z" fill="#222944"/><rect x="11.4" y="9.6" width="25.2" height="3.6" rx="1.8" fill="#E3A33B"/><circle className="wm-pom" cx="24" cy="2.2" r="2.2" fill="#E3A33B"/></g>`;
+  if (kind === 'headphones') return html`<g className="wm-outfit"><path d="M11.6 16Q11.6 3.6 24 3.6T36.4 16" fill="none" stroke="#222944" stroke-width="1.8"/><rect x="8.6" y="13.4" width="4.4" height="7.4" rx="2.2" fill="#222944"/><rect x="35" y="13.4" width="4.4" height="7.4" rx="2.2" fill="#222944"/><circle cx="10.8" cy="17.1" r="1" fill="#E3A33B"/></g>`;
+  if (kind === 'hoodie') return html`<g className="wm-outfit"><path fill-rule="evenodd" fill="#1f2433" d="M24 1.6C35 1.6 40.5 9.6 40.5 18.6V32H7.5V18.6C7.5 9.6 13 1.6 24 1.6zM24 8.6a9.6 9 0 1 0 .01 0z"/>
+      <path d="M14.6 26.5q9.4 4 18.8 0" fill="none" stroke="#2f3650" stroke-width="1"/><circle cx="20.5" cy="30" r=".7" fill="#8b92a6"/><circle cx="27.5" cy="30" r=".7" fill="#8b92a6"/></g>`;
+  if (kind === 'cap') return html`<g className="wm-outfit"><path d="M12.4 11.2Q13.6 3.4 24 3.4t11.6 7.8z" fill="#E3A33B"/><path d="M12 11.2h12.5q-1 2.4-6.2 2.4T5.6 12.4z" fill="#c98d2c"/><circle cx="24" cy="3.6" r=".9" fill="#222944"/></g>`;
+  return null;
+}
+function WorkingMascot({ size, outfit }) {
   const z = size || 58;
+  // seen from the front: the back of the laptop lid faces us, the screen lights his face, little paws type at the sides
   return html`<span className="wmascot" style=${{ width: z * 1.3, height: z }} role="img" aria-label="Claude עובד">
     <svg viewBox="0 0 52 40" width=${z * 1.3} height=${z}>
+      <defs><radialGradient id="wm-glow" cx="50%" cy="80%" r="60%"><stop offset="0" stop-color="#bfe3ff" stop-opacity=".55"/><stop offset="1" stop-color="#bfe3ff" stop-opacity="0"/></radialGradient></defs>
       <g className="wm-think"><circle cx="40" cy="7" r="1.4"/><circle cx="44" cy="4.5" r="1.8"/><circle cx="49" cy="2.5" r="2.2"/></g>
-      <g className="wm-spark"><path d="M8 9l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></g>
-      <g className="wm-body"><path className="m-body" d="M24 5c7.5 0 14 5.2 14 13.2S31.5 32 24 32 10 26.2 10 18.2 16.5 5 24 5z"/>
-        <g className="wm-eyes"><ellipse className="m-eye" cx="19.5" cy="17.5" rx="2.1" ry="2.7"/><ellipse className="m-eye" cx="28.5" cy="17.5" rx="2.1" ry="2.7"/></g>
-        <path className="m-mouth" d="M21.5 23.5q2.5 1.4 5 0" fill="none"/></g>
-      <g className="wm-laptop"><path className="wm-screen" d="M13 24h22l-2.2 9H15.2z"/><rect className="wm-base" x="9" y="33" width="30" height="2.6" rx="1.3"/>
-        <g className="wm-code"><rect x="17" y="26.4" width="9" height="1.2" rx=".6"/><rect x="17" y="28.6" width="13" height="1.2" rx=".6"/><rect x="17" y="30.8" width="7" height="1.2" rx=".6"/></g></g>
-      <g className="wm-hands"><ellipse className="wm-hand l" cx="17.5" cy="33.2" rx="3" ry="1.9"/><ellipse className="wm-hand r" cx="30.5" cy="33.2" rx="3" ry="1.9"/></g>
+      <g className="wm-spark"><path d="M9 8l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></g>
+      <g className="wm-body"><path className="m-body" d="M24 4c7.5 0 14 5.2 14 13.2S31.5 31 24 31 10 25.2 10 17.2 16.5 4 24 4z"/>
+        <ellipse cx="24" cy="22" rx="11" ry="8" fill="url(#wm-glow)" className="wm-face-glow"/>
+        <g className="wm-eyes"><ellipse className="m-eye" cx="19.5" cy="16.5" rx="2.1" ry="2.6"/><ellipse className="m-eye" cx="28.5" cy="16.5" rx="2.1" ry="2.6"/>
+          <circle className="wm-pupil" cx="19.5" cy="17.6" r="1"/><circle className="wm-pupil" cx="28.5" cy="17.6" r="1"/></g>
+        <${Outfit} kind=${outfit || 'none'} /></g>
+      <g className="wm-hands"><ellipse className="wm-hand l" cx="13.2" cy="27.2" rx="2.6" ry="2"/><ellipse className="wm-hand r" cx="34.8" cy="27.2" rx="2.6" ry="2"/></g>
+      <g className="wm-laptop"><path className="wm-lid" d="M14.5 23.5h19a1.6 1.6 0 0 1 1.6 1.8l-1.3 9.2a1.6 1.6 0 0 1-1.6 1.4H15.8a1.6 1.6 0 0 1-1.6-1.4l-1.3-9.2a1.6 1.6 0 0 1 1.6-1.8z"/>
+        <circle className="wm-logo" cx="24" cy="29.6" r="1.6"/><rect className="wm-base" x="9.5" y="35.6" width="29" height="2.4" rx="1.2"/></g>
     </svg></span>`;
 }
 function ClaudeDrawer({ open, setOpen }) {
@@ -660,7 +681,18 @@ function ClaudeDrawer({ open, setOpen }) {
   const [msg, setMsg] = useState(''); const [wake, setWake] = useState('');
   const feed = useRef(null);
   const sig = done.map((j) => j.id).join() + '|' + st.working.map((j) => j.id + j.progress_label).join() + '|' + pending.length;
-  useEffect(() => { const el = feed.current; if (el) el.scrollTop = el.scrollHeight; }, [sig, open]);
+  // stick to the newest message: on every change in the feed, and after the drawer slides open
+  const pinned = useRef(true);
+  useEffect(() => {
+    const el = feed.current; if (!el) return;
+    const toEnd = () => { if (pinned.current) el.scrollTop = el.scrollHeight; };
+    const onScroll = () => { pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; };
+    el.addEventListener('scroll', onScroll);
+    const mo = new MutationObserver(() => requestAnimationFrame(toEnd)); mo.observe(el, { childList: true, subtree: true, characterData: true });
+    const ro = new ResizeObserver(() => requestAnimationFrame(toEnd)); ro.observe(el);
+    return () => { el.removeEventListener('scroll', onScroll); mo.disconnect(); ro.disconnect(); };
+  }, []);
+  useEffect(() => { pinned.current = true; const el = feed.current; if (!el) return; const go = () => { el.scrollTop = el.scrollHeight; }; go(); const a = setTimeout(go, 120), b = setTimeout(go, 400); return () => { clearTimeout(a); clearTimeout(b); }; }, [sig, open]);
   const send = async () => {
     const text = msg.trim(); if (!text) return;
     await safe(S.db.collection('queue').add({ kind: 'message', payload: { text }, production_id: (location.hash.match(/^#p-(.+)$/) || [])[1] || null, segment_id: null, status: 'pending', created_at: now(), by: S.me || null }));
@@ -683,10 +715,10 @@ function ClaudeDrawer({ open, setOpen }) {
         ${done.map(bubble)}
         ${pending.map((j) => j.kind === 'message' ? html`<div key=${j.id} className="msg me"><div className="b">${(j.payload || {}).text}</div><span className="faint">ממתין</span></div>`
           : html`<div key=${j.id} className="sysline">בתור: ${label(j)}${title(j.production_id) ? ' · ' + title(j.production_id) : ''}</div>`)}
-        ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}<div style=${{ marginTop: 8 }}><${WorkingMascot} /></div></div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
-        ${!st.online && st.calling ? html`<div className="msg claude live"><div className="b"><${WorkingMascot} size=${44} /></div></div>` : null}
+        ${st.working.map((j) => html`<div key=${j.id} className="msg claude live"><div className="b"><b>${label(j)}</b>${title(j.production_id) ? ' · ' + title(j.production_id) : ''}${j.progress_label ? html`<br/>${j.progress_label}` : null}</div><span className="faint">התחלתי ${sinceText(j.started_at)} · משוער ${etaText(j)}</span></div>`)}
       </div>
       <div className="cd-foot">
+        ${st.online || st.calling ? html`<div className="cd-worker" title=${st.online ? 'Claude עובד' : 'Claude מתעורר'}><${WorkingMascot} size=${46} outfit=${outfitFor((st.working[0] || st.jobs[0] || {}).id)} /></div>` : null}
         <textarea id="cd-msg" placeholder="כתוב ל־Claude: בקשה, שאלה או הערה (Ctrl+Enter לשליחה)" value=${msg} onInput=${(e) => setMsg(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }}></textarea>
         <div className="row"><button className="primary sm" disabled=${!msg.trim()} onClick=${send}>שלח</button>
           <button className="sm ghost" onClick=${async () => { setWake('…'); const r = await wakeClaude(S, 'הופעל ידנית', true); setWake(r === 'sent' ? 'נשלחה קריאה' : r === 'recent' ? 'נשלח לפני רגע' : 'לא הצלחתי לקרוא'); }}>קריאה ל־Claude עכשיו</button>
@@ -1264,7 +1296,7 @@ function Transport({ tl, t, playing, toggle, player, stageRef, comments, onComme
   const up = (e) => { if (drag == null) return; const v = at(e); setDrag(null); seek(v); };
   const segs = (tl.clips || []).filter((c) => c.track === 'main' || c.track === 'pip').map((c) => c.start).filter((v, i, a) => v > 0.05 && a.indexOf(v) === i);
   const keys = (e) => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-    if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'ArrowLeft') seek(Math.min(D, t + 5)); else if (e.key === 'ArrowRight') seek(Math.max(0, t - 5)); };
+    if (e.key === ' ') { e.preventDefault(); } else if (e.key === 'ArrowLeft') seek(Math.min(D, t + 5)); else if (e.key === 'ArrowRight') seek(Math.max(0, t - 5)); };
   const full = () => { const el = stageRef.current; if (!el) return; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); };
   return html`<div className="transport" tabIndex="0" onKeyDown=${keys}>
     <div className="scrub" ref=${barRef} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} role="slider" aria-label="מיקום בסרטון" aria-valuemin="0" aria-valuemax=${Math.round(D)} aria-valuenow=${Math.round(shown)}>
@@ -1289,7 +1321,7 @@ function Timeline({ p }) {
   const S = useStudio();
   const tlDoc = useDoc(S.db, 'productions/' + p.id + '/timeline/current');
   const comments = useCol(S.db, 'productions/' + p.id + '/comments', ['t', 'asc']);
-  const canvasRef = useRef(null); const playerRef = useRef(null); const stageRef = useRef(null);
+  const canvasRef = useRef(null); const playerRef = useRef(null); const stageRef = useRef(null); const noteRef = useRef(null);
   const [t, setT] = useState(0); const [playing, setPlaying] = useState(false); const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState(null); const [text, setText] = useState('');
   const [rejecting, setRejecting] = useState(false);
@@ -1304,7 +1336,20 @@ function Timeline({ p }) {
   }, [version, !!tl]);
   const open = comments.docs.filter((c) => c.status === 'open');
   const mine = p.stage === 'timeline' && p.turn === 'you';
+  // a new note takes the keyboard at once
+  useEffect(() => { if (draft && noteRef.current) { noteRef.current.focus(); noteRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, [draft && draft.t]);
+  // space plays / pauses anywhere on the page, unless you are typing
+  useEffect(() => {
+    if (!tl) return;
+    const onKey = (e) => {
+      const tg = e.target, typing = tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.isContentEditable);
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); toggleRef.current && toggleRef.current(); }
+    };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, [!!tl]);
   const toggle = async () => { const pl = playerRef.current; if (!pl) return; if (pl.playing) { pl.pause(); setPlaying(false); } else { await pl.play(); setPlaying(true); } };
+  const toggleRef = useRef(null); toggleRef.current = toggle;
   useEffect(() => { const i = setInterval(() => setPlaying(!!(playerRef.current && playerRef.current.playing)), 300); return () => clearInterval(i); }, []);
   const onStage = (e) => {
     if (!tl) return; const r = e.currentTarget.getBoundingClientRect();
@@ -1344,7 +1389,8 @@ function Timeline({ p }) {
           ${label === 'ראשי' ? comments.docs.map((c) => html`<span key=${c.id} className="cm" style=${{ left: pct(c.t) }}></span>`) : null}
           <span className="ph" style=${{ left: pct(t) }}></span></div></div>`)}</div>
         ${draft ? html`<div className="pop"><div className="faint">הערה בשנייה ${draft.t.toFixed(1)}${segAt(draft.t) ? ' · מקטע ' + ((tl.clips.find((c) => c.segment_id === segAt(draft.t)) || {}).label || '') : ''}</div>
-          <textarea id="tl-comment" value=${text} onChange=${(e) => setText(e.target.value)} placeholder="מה לשנות כאן?"></textarea>
+          <textarea id="tl-comment" ref=${noteRef} autoFocus value=${text} onChange=${(e) => setText(e.target.value)} placeholder="מה לשנות כאן? (Ctrl+Enter לשמירה, Esc לביטול)"
+            onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addComment(); } else if (e.key === 'Escape') { setDraft(null); setText(''); } }}></textarea>
           <div className="row"><button className="primary sm" onClick=${addComment}>שמור הערה</button><button className="ghost sm" onClick=${() => setDraft(null)}>ביטול</button></div></div>` : null}
         <div className="log">${comments.docs.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
           <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>

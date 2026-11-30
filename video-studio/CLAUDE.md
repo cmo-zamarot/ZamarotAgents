@@ -25,6 +25,14 @@ Never generate an image if it can be built better in code. Explanations, numbers
 Seedance 2.5: 35 (480p: 15) · Seedance 2.5 Flash: 25 · Veo 3.1 Fast 6 s: 24 · Kling 4.0 Flash / Kling 3.0 Turbo / Wan 3.0 / Wan 2.7: 7.5 · Kling 3.0 Omni std, sound off / Seedance 2.0 Mini / Grok Video 1.5 Lite: 5 · Minimax Hailuo 6 s 768: 6 · MAGI-2 / Kling 4.0 / Gemini Omni Flash 1.2: 12.5.
 Default for B-roll: a cheap model (Wan 3.0 looked most like a real Israeli city in the side-by-side test; Seedance 2.0 Mini close). Seedance 2.5 and other 20+ credit models only when the user asks. Always run estimate_video_cost and put the credits in the storyboard.
 
+## Editing rules learned from review (2026-11-30)
+- Presenter framing: HeyGen frames leave much room; default shots are zoom 1.38–1.95. Side angle keeps lead room in front of the face (fx 0.6). Shots under 5 s are one framing with a slow push; cut only at sentence ends, shots ≥ 2.2 s. Closing shot can be wide (visual.punch override).
+- Empty space around the presenter gets `floaters` chips tied to the words; a closing call to action gets `kinetic` lines of the spoken words.
+- When the presenter shares the screen with an explanation, use `visual.layout: "pip"` and a scene underneath.
+- A b-roll a little shorter than its slot plays slower (`selected_duration` on the visual) instead of freezing. Never a still image with a zoom: animate it (image-to-video, cheap model).
+- A segment shows all its captions or none. The last graphics hold to the last frame.
+- Music: ElevenLabs Music v2.5 via Higgsfield, instrumental, ~15 credits for 50 s; `timeline.music {src, volume 0.2, duck 0.4}` (ducks under speech). Save it in `music`.
+
 ## Before writing anything
 Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (never use; use `replacement`), `words_niqqud` (apply the niqqud in the text sent to TTS, by context — homographs differ), the production's `agendas/<agenda>` (its `cta` and `cta_rule` decide the ending), and `structures/<structure>` beats.
 

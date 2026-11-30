@@ -23,14 +23,16 @@ SHOTS = [(1.6, 0.31), (1.95, 0.30), (1.38, 0.33)]   # medium, close, wide: (zoom
 
 def punches(words, until, tool, seed):
     """Cut between framings at natural breaks (punctuation, or every ~1.6 s), like a two-camera edit."""
-    fx = 0.47 if tool == "avatar_angle" else 0.5
+    # side angle looks toward the frame edge: keep room in front of the face (face on the far third)
+    fx = 0.6 if tool == "avatar_angle" else 0.5
     cuts, last = [0.0], 0.0
-    for w in words:
-        if w["e"] >= until - 0.6:
-            break
-        if (w["w"].endswith((".", ",", "?", "!", ":")) and w["e"] - last >= 1.1) or w["e"] - last >= 2.2:
-            last = round(w["e"] + 0.04, 3)
-            cuts.append(last)
+    if until >= 5.0:   # short shots stay one framing with a slow push; cut only at sentence ends, shots of 2.2 s or more
+        for w in words:
+            if w["e"] >= until - 1.2:
+                break
+            if w["w"].endswith((".", "?", "!")) and w["e"] - last >= 2.2:
+                last = round(w["e"] + 0.04, 3)
+                cuts.append(last)
     out = []
     for i, at in enumerate(cuts):
         z, fy = SHOTS[(i + seed) % len(SHOTS)]
@@ -87,6 +89,10 @@ def main():
                     "in": float(v.get("in") or 0), "zoom": zoom, "segment_id": s["id"], "label": str(s["index"] + 1)}
             if tool in AVATAR and v.get("punch") is not False:
                 clip["punch"] = v.get("punch") or punches(tk.get("words") or [], float(v.get("avatar_until") or dur), tool, s["index"])
+            elif kind != "image" and v.get("selected_duration"):   # a b-roll a little shorter than its slot plays a little slower instead of freezing
+                slot = clip["end"] - clip["start"]; have = float(v["selected_duration"]) - clip["in"]
+                if have < slot:
+                    clip["speed"] = round(max(0.7, have / slot), 3)
             tl["clips"].append(clip)
         for i, b in enumerate(brolls):
             if b.get("url"):
@@ -98,13 +104,20 @@ def main():
             gs = round(start + float(g.get("at", 0)), 3)
             ge = round(min(end, gs + float(g.get("dur", dur))), 3) if g.get("dur") else end
             tl["graphics"].append({"id": f"g{s['id']}{i}", "template": g["template"], "start": gs, "end": ge, "props": g.get("props", {}), "segment_id": s["id"]})
-            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "island", "bullets", "title"):
+            if g["template"] in ("cta", "stat", "dial", "steps", "compare", "checklist", "trend", "island", "bullets", "title", "kinetic"):
                 blocked.append((gs, ge))
-        for c in caption_groups(tk.get("words") or [], start):
-            if not any(c["start"] < ge and c["end"] > gs for gs, ge in blocked):
-                tl["captions"].append(c)
+        caps = caption_groups(tk.get("words") or [], start)
+        # a segment either has its captions or none: half a sentence popping up after a graphic reads badly
+        if not any(any(c["start"] < ge and c["end"] > gs for gs, ge in blocked) for c in caps):
+            tl["captions"] += caps
         t = end
-    tl["duration"] = round(t + 0.3, 3)
+    tl["duration"] = round(t, 3)
+    # the last pictures and graphics hold to the very end: no empty frame after the closing screen
+    for coll in (tl["clips"], tl["graphics"]):
+        for it in coll:
+            if it["end"] >= t - 0.3:
+                # graphics run past the end so their fade-out never starts on screen
+                it["end"] = round(tl["duration"] + (1.0 if coll is tl["graphics"] else 0), 3)
     json.dump({"version": version, "data": tl}, open(outp, "w", encoding="utf8"), ensure_ascii=False)
     print(json.dumps({"duration": tl["duration"], "clips": len(tl["clips"]), "graphics": len(tl["graphics"]), "captions": len(tl["captions"])}))
 
