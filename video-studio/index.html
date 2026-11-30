@@ -526,9 +526,25 @@ const go = (h) => { location.hash = h; };
 
 function Pill({ tone, children }) { return html`<span className=${'pill ' + (tone || '')}>${children}</span>`; }
 function TurnPill({ p }) {
+  const S = useStudio();
   if (p.turn === 'you') return html`<${Pill} tone="you">מחכה לך<//>`;
-  if (p.turn === 'claude') return html`<${Pill} tone="claude">בתור של Claude<//>`;
-  if (p.turn === 'render') return html`<${Pill} tone="info">בתור רינדור<//>`;
+  if (p.turn === 'claude') {
+    const working = S.queue.some((q) => q.production_id === p.id && q.status === 'working');
+    return html`<${Pill} tone="claude">${working ? 'Claude עובד עליה' : 'בתור של Claude'}<//>`;
+  }
+  if (p.turn === 'render') {
+    // show what the stations are actually doing, not just the turn
+    const rs = S.renders.filter((r) => r.production_id === p.id && (r.status === 'rendering' || r.status === 'queued'));
+    const on = rs.filter((r) => r.status === 'rendering');
+    if (on.length) {
+      const pct = Math.round(on.reduce((a, r) => a + (r.progress || 0), 0) / on.length * 100);
+      const who = [...new Set(on.map((r) => r.station_name).filter(Boolean))].join(', ');
+      return html`<span className="row" style=${{ gap: 6, flexWrap: 'nowrap' }} title=${who ? 'מרנדר אצל ' + who : ''}><${Pill} tone="info">מרנדר${on.length > 1 ? ' ' + on.length + ' פורמטים' : ''} · ${pct}%<//>
+        <span className="bar" style=${{ minWidth: 56 }}><i style=${{ width: pct + '%' }}></i></span></span>`;
+    }
+    if (S.renders.some((r) => r.production_id === p.id && r.status === 'failed') && !rs.length) return html`<${Pill} tone="bad">הרינדור נכשל<//>`;
+    return html`<${Pill} tone="info">בתור רינדור<//>`;
+  }
   if (p.turn === 'managers') return html`<${Pill} tone="info">אצל המנהלים<//>`;
   if (p.turn === 'done') return html`<${Pill} tone="ok">הושלם<//>`;
   return html`<${Pill}>${p.turn || 'טיוטה'}<//>`;
@@ -1074,11 +1090,12 @@ function Desk() {
   const max = Math.max(1, ...STAGES.map((st) => byStage[st.key].length));
   const funnel = html`<div className="funnel" role="group" aria-label="הפקות לפי שלב">${STAGES.map((st, i) => {
       const list = byStage[st.key]; const mine = list.filter((p) => (p.turn || 'you') === 'you').length;
+      const busy = st.key === 'render' ? list.filter((p) => S.renders.some((r) => r.production_id === p.id && r.status === 'rendering')).length : 0;
       return html`<button key=${st.key} className=${'fn' + (sf === st.key ? ' on' : '') + (list.length ? '' : ' zero')} aria-pressed=${sf === st.key} onClick=${() => pick(st.key)}
         title=${st.label + ': ' + list.length + ' הפקות' + (mine ? ', ' + mine + ' מחכות לך' : '')}>
         <span className="fn-bar"><i style=${{ width: (list.length ? Math.max(8, Math.round(list.length / max * 100)) : 0) + '%' }}></i></span>
         <span className="fn-n">${list.length}</span><span className="fn-l">${i + 1}. ${st.label}</span>
-        <span className=${'fn-you' + (mine ? '' : ' none')}>${mine ? mine + ' מחכות לך' : '·'}</span></button>`; })}</div>`;
+        <span className=${'fn-you' + (mine || busy ? '' : ' none')}>${mine ? mine + ' מחכות לך' : busy ? html`<span style=${{ color: 'rgb(var(--s-blue))' }}>${busy} מרנדר עכשיו</span>` : '·'}</span></button>`; })}</div>`;
   const cur = sf && STAGES[STAGE_IDX[sf]];
   const curList = cur ? byStage[sf].slice().sort((x, y) => (turnOrder[x.turn || 'you'] ?? 9) - (turnOrder[y.turn || 'you'] ?? 9) || String(y.updated_at || '').localeCompare(String(x.updated_at || ''))) : [];
   return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">${cur ? 'הפקות בשלב ' + cur.label + '. לחיצה נוספת על השלב מחזירה לכל ההפקות.' : 'המשפך מראה כמה הפקות יש בכל שלב. לחיצה על שלב פותחת את הרשימה שלו.'}</div></div>
