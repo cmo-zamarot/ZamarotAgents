@@ -118,6 +118,19 @@
   }
 
   // Presenter in a small rounded "video call" window. Face sits in the upper part of the source frame.
+  // the presenter animates from full screen into a frame (e.g. the top third), so the rest of the screen can carry the message
+  function drawFramed(ctx, c, t, media, W, H) {
+    const el = c.type === 'image' ? media.images.get(c.src) : media.videos.get(c.id); if (!el) return;
+    const nw = c.type === 'image' ? el.naturalWidth : (el.readyState >= 2 && el.videoWidth), nh = c.type === 'image' ? el.naturalHeight : el.videoHeight;
+    if (!nw || !nh) return;
+    const f = c.frame, k = ease((t - c.start - f.at) / (f.dur || 0.7)), R = f.rect || [0, 0, 1, 0.34];
+    const x = W * R[0] * k, y = H * R[1] * k, w = W * (1 + (R[2] - 1) * k), h = H * (1 + (R[3] - 1) * k);
+    const q = c.punch && c.punch.length ? punchAt(c, t) : { z: 1, fx: 0.5, fy: 0.33 };
+    const z = q.z + (1 - q.z) * k, fy = q.fy + ((f.fy == null ? 0.3 : f.fy) - q.fy) * k;
+    ctx.save(); roundRect(ctx, x, y, w, h, W * 0.03 * k); ctx.clip(); ctx.translate(x, y);
+    drawCoverFocus(ctx, el, w, h, z, q.fx, fy, nw, nh); ctx.restore();
+    if (k > 0.02) { ctx.save(); ctx.strokeStyle = `rgba(227,163,59,${k})`; ctx.lineWidth = W * 0.006; roundRect(ctx, x, y, w, h, W * 0.03 * k); ctx.stroke(); ctx.restore(); }
+  }
   function drawPip(ctx, c, t, media, W, H, B, hide) {
     const v = c.type === 'image' ? media.images.get(c.src) : media.videos.get(c.id);
     const nw = c.type === 'image' ? v && v.naturalWidth : v && v.readyState >= 2 && v.videoWidth;
@@ -822,6 +835,68 @@
         ctx.fillStyle = '#ffffff'; ctx.fillText(s.text, 0, W * 0.012); ctx.restore(); }
       ctx.restore();
     },
+    // market: supply shrinks, demand grows, the price climbs. Works under the presenter window (top-start).
+    // props {at:[supply, demand, price], supply_label, demand_label, price_label, sub, sub_at}
+    market(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.35), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT, pr = g.props || {};
+      const at = pr.at || [0.2, 1.2, 2.5];
+      ctx.save(); ctx.globalAlpha = alpha;
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E2DBC8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.direction = 'rtl'; ctx.textAlign = 'center';
+      const label = (txt, x, y, arrowUp, col, k) => { if (!txt || k <= 0) return; ctx.save(); ctx.globalAlpha = alpha * k; ctx.font = font(440, W * 0.075, B.font);
+        const tw = ctx.measureText(txt).width, aw = W * 0.06; ctx.fillStyle = B.navy; ctx.fillText(txt, x + aw * 0.6, y);
+        const ax = x - tw / 2 - aw * 0.2, bob = Math.sin(t * 5) * W * 0.008 * (arrowUp ? -1 : 1);
+        ctx.fillStyle = col; ctx.beginPath();
+        if (arrowUp) { ctx.moveTo(ax, y - W * 0.075 + bob); ctx.lineTo(ax + aw * 0.5, y - W * 0.03 + bob); ctx.lineTo(ax - aw * 0.5, y - W * 0.03 + bob); }
+        else { ctx.moveTo(ax, y + bob); ctx.lineTo(ax + aw * 0.5, y - W * 0.045 + bob); ctx.lineTo(ax - aw * 0.5, y - W * 0.045 + bob); }
+        ctx.fill(); ctx.fillRect(ax - aw * 0.13, arrowUp ? y - W * 0.035 + bob : y - W * 0.075 + bob, aw * 0.26, W * 0.035); ctx.restore(); };
+      // 1. supply: a block of plots, most of them vanish
+      const sx = W * 0.5, sy = H * 0.15, cell = W * 0.1, gap = W * 0.012;
+      const keep = new Set([0, 5, 10]);
+      for (let i = 0; i < 12; i++) { const r = Math.floor(i / 4), c = i % 4;
+        const kin = ease((t - at[0] - i * 0.03) / 0.3), kout = keep.has(i) ? 0 : ease((t - at[0] - 0.4 - ((i * 7) % 12) * 0.08) / 0.25);
+        const k = kin * (1 - kout); if (k <= 0.01) continue;
+        const x = sx + c * (cell + gap) + cell / 2, y = sy + r * (cell + gap) + cell / 2, s = cell * (0.4 + 0.6 * k);
+        ctx.fillStyle = kout > 0 ? `rgba(192,57,43,${0.4 + 0.6 * (1 - kout)})` : (i % 3 ? '#8DB36A' : '#A3C27C');
+        roundRect(ctx, x - s / 2, y - s / 2, s, s, W * 0.012); ctx.fill();
+        ctx.strokeStyle = 'rgba(60,90,40,0.35)'; ctx.lineWidth = W * 0.003; for (let l = -0.3; l <= 0.31; l += 0.2) { ctx.beginPath(); ctx.moveTo(x - s * 0.4, y + s * l); ctx.lineTo(x + s * 0.4, y + s * l); ctx.stroke(); } }
+      label(pr.supply_label || 'היצע', sx + (cell + gap) * 2, sy + 3 * (cell + gap) + W * 0.08, false, '#c0392b', ease((t - at[0] - 0.3) / 0.4));
+      // 2. demand: people keep arriving
+      const dk = ease((t - at[1] + 0.1) / 0.3);
+      if (dk > 0) { const n = Math.floor(clamp((t - at[1]) / 1.4, 0, 1) * 30), py0 = H * 0.465;
+        for (let i = 0; i < 30; i++) { const k = ease((t - at[1] - i * 0.045) / 0.25); if (k <= 0 || i > n + 2) continue;
+          const col = i % 10, row = Math.floor(i / 10), x = W * 0.12 + col * W * 0.084, y = py0 + row * W * 0.13 + Math.sin(t * 4 + i) * W * 0.006, s = W * 0.032 * k;
+          ctx.fillStyle = i % 4 === 0 ? B.accent : B.navy; ctx.beginPath(); ctx.arc(x, y - s * 1.6, s, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(x, y + s * 0.6, s * 1.3, s * 1.6, 0, Math.PI, 0); ctx.fill(); }
+        label(pr.demand_label || 'ביקוש', W / 2, py0 + W * 0.41, true, '#27ae60', dk); }
+      // 3. the price: a line that keeps climbing with a big tag riding on it
+      const pk = ease((t - at[2]) / 0.35);
+      if (pk > 0) { const x0 = W * 0.1, x1 = W * 0.9, yb = H * 0.94, yt = H * 0.82, prog = clamp((t - at[2]) / 2.6, 0, 1);
+        ctx.strokeStyle = 'rgba(34,41,68,0.15)'; ctx.lineWidth = W * 0.003; for (let i = 0; i < 4; i++) { const y = yb - i * (yb - yt) / 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+        const pt = (f) => [x0 + (x1 - x0) * f, yb - (yb - yt) * (Math.pow(f, 1.6) * 0.92 + 0.04 * Math.sin(f * 20) * f)];
+        ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.014; ctx.lineJoin = 'round'; ctx.beginPath();
+        for (let i = 0; i <= 60; i++) { const f = (i / 60) * prog; const [x, y] = pt(f); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+        const [tx, ty] = pt(prog), txt = pr.price_label || 'המחיר עולה', pop = 1 + 0.15 * Math.max(0, 1 - (t - at[2]) / 0.3);
+        ctx.font = font(440, W * 0.085, B.font); const tw = ctx.measureText(txt).width, bw = tw + W * 0.1, bh = W * 0.15;
+        const bx = clamp(tx - bw / 2, W * 0.04, W * 0.96 - bw), by = ty - bh - W * 0.04;
+        ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.scale(pop * pk, pop * pk); ctx.translate(-(bx + bw / 2), -(by + bh / 2));
+        ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = B.accent; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = B.charcoal; ctx.fillText(txt, bx + bw / 2, by + bh * 0.68); ctx.restore();
+        ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(tx, ty, W * 0.018, 0, Math.PI * 2); ctx.fill(); }
+      if (pr.sub && t >= (pr.sub_at || 99)) { const k = ease((t - pr.sub_at) / 0.4); ctx.globalAlpha = alpha * k; ctx.fillStyle = B.navy; ctx.font = font(200, W * 0.055, B.font); ctx.fillText(pr.sub, W / 2, H * 0.98); }
+      ctx.restore();
+    },
+    // ambient: a living dark background (soft moving light, rising sparks) for text-led moments.
+    ambient(ctx, g, p, W, H, B) {
+      const a = ease(p.inT / 0.5) * (1 - ease(p.outT / 0.4)), t = p.inT + g.start;
+      ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
+      [[0.25, 0.55, 'rgba(227,163,59,0.35)'], [0.75, 0.8, 'rgba(90,120,200,0.35)'], [0.5, 0.95, 'rgba(227,163,59,0.25)']].forEach(([fx, fy, c], i) => {
+        const x = W * (fx + 0.15 * Math.sin(t * 0.5 + i * 2)), y = H * (fy + 0.06 * Math.cos(t * 0.4 + i)), r = W * (0.6 + 0.1 * Math.sin(t + i));
+        const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); });
+      for (let i = 0; i < 40; i++) { const f = ((t * 0.08 + i * 0.137) % 1), x = W * ((i * 0.618) % 1), y = H * (1.02 - f * 0.75);
+        ctx.fillStyle = `rgba(255,214,140,${0.5 * Math.sin(f * Math.PI)})`; ctx.beginPath(); ctx.arc(x + Math.sin(t + i) * W * 0.01, y, W * 0.004 * (1 + (i % 3)), 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    },
     wordmark(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
       ctx.globalAlpha = a * 0.95;
@@ -850,18 +925,19 @@
     ctx.save();
     ctx.fillStyle = B.navy; ctx.fillRect(0, 0, W, H);
     const clips = activeAt(tl.clips, t);
-    for (const c of clips.filter((c) => c.track === 'main' || !c.track)) drawClip(ctx, c, t, media, W, H);
+    for (const c of clips.filter((c) => (c.track === 'main' || !c.track) && !(c.frame && t - c.start >= c.frame.at))) drawClip(ctx, c, t, media, W, H);
     for (const c of clips.filter((c) => c.track === 'broll')) {
       const fadeIn = clamp((t - c.start) / 0.15, 0, 1), fadeOut = clamp((c.end - t) / 0.15, 0, 1);
       ctx.globalAlpha = Math.min(fadeIn, fadeOut); drawClip(ctx, c, t, media, W, H); ctx.globalAlpha = 1;
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
     for (const c of clips.filter((c) => c.track === 'pip')) drawPip(ctx, c, t, media, W, H, B, big);
+    for (const c of clips.filter((c) => c.frame && t - c.start >= c.frame.at)) drawFramed(ctx, c, t, media, W, H);
     for (const g of gfx.filter((g) => !SCENES[g.template])) {
       const fn = TEMPLATES[g.template];
       if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B);
