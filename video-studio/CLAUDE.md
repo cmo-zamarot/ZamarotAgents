@@ -63,6 +63,12 @@ Provider results (HeyGen, Higgsfield) arrive as remote URLs: download them here 
 Keep each file under 20 MB (shorten or compress with ffmpeg if needed).
 
 ## Jobs
+- `import_zameret` (also run it on every wake, after the queue): content ideas people sent from Zameret ("רעיונות מהשיחות" → "לסטודיו").
+  1. `python3 -I tools/zameret_import.py fetch <scratch>/zi --defaults <scratch>/zi_defaults.json` (defaults = the first agenda / presenter / structure ids and length_sec 35, read from the studio database). It writes one production document per idea, id `z-<call idea id>`.
+  2. Write only the ones that do not exist yet (`ArtifactData get` → `set` without if_version for new ids) in one batch. They land as briefs (stage `brief`, turn `you`) with `source {system:'zameret', quote, topic, format, day, url}`; the brief page shows the customer's words.
+  3. `python3 -I tools/zameret_import.py ack <scratch>/zi` → Zameret marks them imported with the studio link. On a problem with one idea: `fail <id> "<reason>"`.
+  4. result_note: how many came in and their titles. Nothing new → "אין רעיונות חדשים מצמרת". Never start writing scripts on your own: the user sends each brief.
+  Zameret API: `studio.requests.list` {status:'requested'} → requests[{id, title, angle, format, topic, quote, day, note, requested_by, requested_at, app_url}]; `studio.requests.update` {id, studio_status: imported|failed, production_id, studio_url, note}. The key comes from the environment (network secret for zameres.base44.app, header X-Api-Key); never print it. If the call fails for a missing key, mark the job failed and say so in Hebrew.
 - `message` (payload.text, production_id = the production open when it was sent, or null): a free-text request or question typed in the Claude drawer. Do what it asks if it is clear and within the studio; answer in `result_note` (Hebrew, short, it is shown in the drawer as your reply). If it needs a decision, ask in `result_note` and leave the work undone.
 - `write_script`: write 4–8 segments following the structure beats and the agenda's CTA rule; target ~2.4 words/second of `length_sec`. Each segment: `set` `segments/s<NN>` with index, role, text, visual_hint, status `text`. Check every word against `words_banned`. Production → stage `script`.
 - `revise_script` (payload reasons, note): rewrite only what the reasons point at; keep segments the user edited (`edited_by_you`).

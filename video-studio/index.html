@@ -739,7 +739,7 @@ function RailClaude({ open }) {
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------
 const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 300, convert: 180, transcribe_recording: 300, animate_image: 300 };
-const JOB_LABEL = { write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
+const JOB_LABEL = { import_zameret: 'ייבוא רעיונות מצמרת', write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
 const fmtDur = (sec) => sec < 60 ? 'פחות מדקה' : sec < 3600 ? `כ־${Math.round(sec / 60)} דקות` : `כ־${Math.round(sec / 360) / 10} שעות`;
 function etaText(job) { return job ? fmtDur(ETA_SEC[job.kind] || 120) : ''; }
 function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
@@ -823,7 +823,8 @@ function Desk() {
   ];
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
   return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
-      <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div>
+      <div className="row"><button onClick=${() => enqueue(S, 'import_zameret', null, {}).then(() => toast('Claude מושך את הרעיונות שנשלחו מצמרת'))} title="רעיונות שסומנו בצמרת ונשלחו לסטודיו נכנסים כאן כטיוטות בריף">ייבוא מצמרת</button>
+      <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div></div>
     ${creating ? html`<${NewProduction} onClose=${() => setCreating(false)} />` : null}
     ${!S.loaded ? html`<div className="empty">${S.slow ? 'הנתונים לא נטענים כרגע. בדוק חיבור.' : 'טוען הפקות…'}</div>` :
       !S.productions.length ? html`<div className="empty">אין עדיין הפקות. "הפקה חדשה" מתחילה בבריף: נושא, אג׳נדה, מציג ופורמט. Claude כותב את התסריט וחוזר אליך לאישור.</div>` :
@@ -833,7 +834,7 @@ function Desk() {
         return html`<section key=${k} className="stack"><h2>${label} <span className="faint">${list.length}</span></h2>
           <div className="tbl"><table><thead><tr><th>הפקה</th><th className="hide-sm">אג׳נדה</th><th>שלב</th><th>מצב</th><th className="num hide-sm">עלות</th><th className="hide-sm">עודכן</th><th></th></tr></thead><tbody>
           ${list.map((p) => html`<tr key=${p.id} className="click" onClick=${() => go('p-' + p.id)}>
-            <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${p.title || 'ללא שם'}</div><div className="faint clamp1">${p.note || p.idea || '–'}</div></td>
+            <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${p.source && p.source.system === 'zameret' ? html`<span className="faint" title="רעיון מצמרת">◆ </span>` : null}${p.title || 'ללא שם'}</div><div className="faint clamp1">${p.note || p.idea || '–'}</div></td>
             <td className="muted hide-sm">${ag(p.agenda)} · ${p.format}${p.parent_id ? ' · נגזרת' : ''}</td>
             <td className="muted">${(STAGES[STAGE_IDX[p.stage]] || {}).label || p.stage}</td>
             <td><${TurnPill} p=${p} /></td><td className="num hide-sm">${usd(p.cost_usd)}</td><td className="faint hide-sm">${fmtDate(p.updated_at)}</td><td style=${{ width: 1, whiteSpace: 'nowrap' }}><${DeleteButton} p=${p} small=${true} /></td></tr>`)}
@@ -915,6 +916,14 @@ async function advance(S, p, nextStage, job, payload, note) {
 }
 
 // ----- Brief -----
+// where the idea came from (e.g. a sales call in Zameret): the customer's own words, kept next to the brief
+function SourceBox({ p }) {
+  const src = p.source; if (!src) return null;
+  return html`<div className="card flat" style=${{ borderInlineStart: '3px solid rgb(var(--brass, 201 166 107))' }}>
+    <div className="row between"><strong>${src.label || 'מקור'}</strong>${src.url ? html`<a href=${src.url} target="_blank" rel="noopener" className="faint">פתיחה בצמרת ↗</a>` : null}</div>
+    ${src.quote ? html`<div style=${{ fontSize: 15, lineHeight: 1.6 }}>"${src.quote}"</div>` : null}
+    <div className="faint">${[src.topic, src.format_label, src.day].filter(Boolean).join(' · ')}</div></div>`;
+}
 function Brief({ p }) {
   const S = useStudio();
   const [f, setF] = useState(p);
@@ -923,6 +932,7 @@ function Brief({ p }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = () => safe(S.db.doc('productions/' + p.id).update({ voice_source: f.voice_source || 'tts', title: f.title, idea: f.idea, agenda: f.agenda, presenter: f.presenter, format: f.format, length_sec: Number(f.length_sec) || 35, structure: f.structure, audience: f.audience || '', facts: f.facts || '', notes: f.notes || '', budget_usd: Number(f.budget_usd) || 0, updated_at: now() }), 'נשמר');
   return html`<div className="card"><h2>בריף ואג׳נדה</h2>
+    <${SourceBox} p=${p} />
     <div className="field-row">
       <label className="lbl">כותרת<input id="b-title" disabled=${!editable} value=${f.title || ''} onChange=${set('title')} /></label>
       <label className="lbl">אג׳נדה<select id="b-agenda" disabled=${!editable} value=${f.agenda || ''} onChange=${set('agenda')}>${S.agendas.map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select></label>
