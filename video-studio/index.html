@@ -1357,11 +1357,15 @@ function Timeline({ p }) {
   const version = tlDoc && tlDoc.version;
   useEffect(() => {
     if (!tl || !canvasRef.current) return;
+    // one player per canvas: if the canvas was replaced, the old player is destroyed (no sound left behind)
+    if (playerRef.current && playerRef.current.canvas !== canvasRef.current) { playerRef.current.destroy(); playerRef.current = null; }
     if (!playerRef.current) playerRef.current = new ZStudioEngine.Player(canvasRef.current, setT);
-    setLoading(true);
+    setLoading(true); setPlaying(false);
     playerRef.current.load(tl).then(() => setLoading(false));
     return () => playerRef.current && playerRef.current.stop();
   }, [version, !!tl]);
+  // leaving the page (another tab, another production) always silences and frees the player
+  useEffect(() => () => { if (playerRef.current) { playerRef.current.destroy(); playerRef.current = null; } }, []);
   const open = comments.docs.filter((c) => c.status === 'open');
   const mine = p.stage === 'timeline';
   // a new note takes the keyboard at once
@@ -1376,9 +1380,10 @@ function Timeline({ p }) {
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [!!tl]);
-  const toggle = async () => { const pl = playerRef.current; if (!pl) return; if (pl.playing) { pl.pause(); setPlaying(false); } else { await pl.play(); setPlaying(true); } };
+  const toggle = async () => { const pl = playerRef.current; if (!pl) return;
+    if (pl.playing || pl.starting) { pl.pause(); setPlaying(false); } else { setPlaying(true); await pl.play(); setPlaying(!!pl.playing); } };
   const toggleRef = useRef(null); toggleRef.current = toggle;
-  useEffect(() => { const i = setInterval(() => setPlaying(!!(playerRef.current && playerRef.current.playing)), 300); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = setInterval(() => setPlaying(!!(playerRef.current && (playerRef.current.playing || playerRef.current.starting))), 300); return () => clearInterval(i); }, []);
   const onStage = (e) => {
     if (!tl) return; const r = e.currentTarget.getBoundingClientRect();
     if (playerRef.current) playerRef.current.pause();

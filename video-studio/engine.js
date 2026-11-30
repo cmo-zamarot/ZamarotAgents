@@ -262,15 +262,14 @@
       if (g.props.sub) { ctx.fillStyle = '#c3c8d6'; ctx.font = font(200, W * 0.04, B.font); ctx.fillText(g.props.sub, W / 2, by + bh + W * 0.09); }
       ctx.globalAlpha = 1;
     },
-    tag(ctx, g, p, W, H, B) {
+    tag(ctx, g, p, W, H, B) {   // eyebrow: its text lines up exactly with the scene title's right edge
       const a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3));
-      ctx.globalAlpha = a;
-      ctx.font = font(440, W * 0.038, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center';
-      const label = g.props.text || ''; const tw = ctx.measureText(label).width;
-      const bw = tw + W * 0.08, bh = W * 0.075, x = W - W * 0.08 - bw, y = H * 0.1;
-      ctx.fillStyle = B.navy; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.fillText(label, x + bw / 2, y + bh * 0.66);
-      ctx.globalAlpha = 1;
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.font = font(440, W * 0.042, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      const label = g.props.text || '', x = W - W * 0.08, y = H * 0.185 - W * 0.1;
+      ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = W * 0.012;
+      ctx.fillStyle = B.accent; ctx.fillText(label, x - (1 - a) * W * 0.03, y);
+      ctx.restore();
     },
     // ---- full-screen explainer scenes (draw their own navy background) ----
     // dial: props {title, labels:[early, right, late], lock: seconds until the needle locks on the middle, sub}
@@ -358,8 +357,8 @@
         ctx.fillStyle = col; roundRect(ctx, cx - bw / 2, base - h, bw, h, W * 0.015); ctx.fill();
         tops.push(base - h);
         ctx.globalAlpha = alpha * ease((p.inT - delay - 0.3) / 0.4);
-        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.045, B.font);
-        wrapLines(ctx, d.label || '', bw * 1.6).slice(0, 2).forEach((l, i) => ctx.fillText(l, cx, base + W * 0.07 + i * W * 0.055));
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.052, B.font);
+        wrapLines(ctx, d.label || '', W * 0.27).slice(0, 2).forEach((l, i) => ctx.fillText(l, cx, base + W * 0.08 + i * W * 0.065));
         ctx.globalAlpha = alpha;
       });
       const ga = ease((p.inT - (g.props.gap_at == null ? 2.0 : +g.props.gap_at)) / 0.6);
@@ -613,13 +612,13 @@
         if (cz > 0) { ctx.fillStyle = `rgba(227,163,59,${0.55 * cz})`; ctx.beginPath(); ctx.moveTo(X(34.93), Y(32.95)); ctx.lineTo(X(35.08), Y(32.95)); ctx.lineTo(X(34.86), Y(31.7)); ctx.lineTo(X(34.6), Y(31.7)); ctx.closePath(); ctx.fill(); }
         ctx.restore(); }
       const pz = ease((t - at[3]) / 0.6);
-      if (pz > 0) { ctx.save(); draw(); ctx.clip(); ctx.fillStyle = `rgba(120,124,140,${0.75 * pz})`;
+      if (pz > 0) { ctx.save(); draw(); ctx.clip(); ctx.fillStyle = g.props.periphery_red ? `rgba(192,57,43,${(0.55 + 0.15 * Math.sin(t * 4)) * pz})` : `rgba(120,124,140,${0.75 * pz})`;
         ctx.fillRect(0, Y(31.35), W, H); ctx.fillRect(0, 0, W, Y(32.95)); ctx.restore(); }
       (g.props.pins || []).forEach((pin) => {
         const k = ease((t - pin.at) / 0.35); if (k <= 0) return;
         const r = W * 0.022 / zoom, x = X(pin.lon), y = Y(pin.lat) - (1 - k) * W * 0.06 / zoom;
         ctx.globalAlpha = alpha * Math.min(1, k * 1.5);
-        ctx.fillStyle = pin.dim ? '#8b92a6' : B.accent; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = pin.red ? '#e74c3c' : pin.dim ? '#8b92a6' : B.accent; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
         ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r * 0.42, 0, Math.PI * 2); ctx.fill();
         const fs = W * 0.034 / zoom; ctx.font = font(440, fs, B.font); ctx.direction = 'rtl';
         const tw = ctx.measureText(pin.name).width, end = pin.side === 'end';
@@ -633,8 +632,194 @@
       if (g.props.periphery_label) { const pl = ease((t - at[3] - 0.3) / 0.5); ctx.globalAlpha = alpha * pl;
         ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.055, B.font);
         const tw = ctx.measureText(g.props.periphery_label).width;
-        ctx.fillStyle = 'rgba(20,24,40,0.85)'; roundRect(ctx, (W - tw) / 2 - W * 0.05, H * 0.86, tw + W * 0.1, W * 0.11, W * 0.055); ctx.fill();
+        ctx.fillStyle = g.props.periphery_red ? '#c0392b' : 'rgba(20,24,40,0.85)'; roundRect(ctx, (W - tw) / 2 - W * 0.05, H * 0.86, tw + W * 0.1, W * 0.11, W * 0.055); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.fillText(g.props.periphery_label, W / 2, H * 0.86 + W * 0.075); }
+      ctx.restore();
+    },
+    // world: a living isometric "simulation" of one plot next to a city. Something always moves
+    // (cars, clouds, camera); beats change the plot over time. Times are seconds from the scene start.
+    // props {title, beats:{survey, region_plan, roads, plan, ghost, build, lights, split, stitch, reject},
+    //        cam:[{at, z, u, v}], chips:[{at, text, accent, red, sub}], price:{at, from, to, dur, prefix, suffix, label},
+    //        meter:{at:[a, b, gap], a, b, a_label, b_label, gap_label}, docs:[{at, text}], stamp:{at, text, red}}
+    world(ctx, g, p, W, H, B) {
+      const a0 = ease(p.inT / 0.35), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT;
+      const pr = g.props || {}, bt = pr.beats || {};
+      const on = (k, d) => (bt[k] == null ? 0 : ease((t - bt[k]) / (d || 0.8)));
+      const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const TW = W * 0.17, TH = TW * 0.5;
+      const P = (u, v, z) => [(u - v) * TW / 2, (u + v) * TH / 2 - (z || 0)];
+      // camera
+      const keys = (pr.cam && pr.cam.length ? pr.cam : [{ at: 0, z: 1.1, u: 0, v: 0 }]).slice().sort((x, y) => x.at - y.at);
+      let cam = keys[0];
+      for (let i = 0; i < keys.length; i++) {
+        const k0 = keys[i], k1 = keys[i + 1];
+        if (!k1) { if (t >= k0.at) cam = k0; break; }
+        if (t >= k0.at && t < k1.at) { const f = ease((t - k0.at) / Math.min(1.6, k1.at - k0.at)); cam = { z: k0.z + (k1.z - k0.z) * f, u: k0.u + (k1.u - k0.u) * f, v: k0.v + (k1.v - k0.v) * f }; break; }
+      }
+      const z = cam.z * (1 + 0.025 * Math.sin(t * 0.5)), fu = cam.u + 0.15 * Math.sin(t * 0.35), fv = cam.v + 0.15 * Math.cos(t * 0.3);
+      const cy0 = H * (pr.docs ? 0.5 : 0.58);
+      const [fx, fy] = P(fu, fv);
+      const toScreen = (u, v, h) => { const [x, y] = P(u, v, h); return [W / 2 + (x - fx) * z, cy0 + (y - fy) * z]; };
+      const dusk = on('lights', 1.4) * 0.55 + on('reject', 0.6) * 0.15;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // sky / haze
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, dusk > 0 ? `rgb(${Math.round(243 - 190 * dusk)},${Math.round(238 - 180 * dusk)},${Math.round(227 - 130 * dusk)})` : '#F3EEE3');
+      sky.addColorStop(1, dusk > 0 ? `rgb(${Math.round(226 - 170 * dusk)},${Math.round(219 - 160 * dusk)},${Math.round(200 - 110 * dusk)})` : '#E2DBC8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      ctx.translate(W / 2, cy0); ctx.scale(z, z); ctx.translate(-fx, -fy);
+      const N = 10, inPlot = (u, v) => Math.abs(u) <= 1 && Math.abs(v) <= 1, isCity = (u, v) => u <= -3;
+      const quad = (u, v, s, col) => { const pts = [P(u - s, v - s), P(u + s, v - s), P(u + s, v + s), P(u - s, v + s)];
+        ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); };
+      const mix = (c1, c2, f) => { const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const A = h(c1), Bq = h(c2);
+        return `rgb(${A.map((v, i) => Math.round(v + (Bq[i] - v) * f)).join(',')})`; };
+      const darken = (c) => (dusk > 0 ? mix(c, '#1d2440', dusk * 0.6) : c);
+      // ground tiles
+      const region = on('region_plan', 1.6), split = on('split', 0.8), stitch = on('stitch', 1.0), plan = on('plan', 1.0), reject = on('reject', 0.4);
+      for (let s = -2 * N; s <= 2 * N; s++) for (let u = -N; u <= N; u++) { const v = s - u; if (v < -N || v > N) continue;
+        let col;
+        if (isCity(u, v)) col = '#c9c3b2';
+        else if (u === -2) col = '#9a9a96';                                   // the existing highway
+        else { const f = rnd(u * 31 + v * 7); col = f < 0.33 ? '#8DB36A' : f < 0.66 ? '#7FA35E' : '#A3C27C'; }
+        if (inPlot(u, v)) { if (plan > 0) col = mix(col, (u + v) % 2 === 0 ? '#F2D58E' : (u === 0 && v === 0 ? '#9cc9a0' : '#EBC774'), plan); if (reject > 0) col = mix(col, '#b9b5ab', reject * 0.7); }
+        quad(u, v, 0.51, darken(col));
+        if (!isCity(u, v) && u !== -2 && !(inPlot(u, v) && plan > 0.5)) {           // crop rows
+          ctx.strokeStyle = 'rgba(60,90,40,0.25)'; ctx.lineWidth = W * 0.002;
+          for (let r = -0.35; r <= 0.36; r += 0.175) { const [x1, y1] = P(u - 0.45, v + r), [x2, y2] = P(u + 0.45, v + r); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } }
+        // region-wide plan: a zoning wash spreading from the city
+        if (region > 0 && !isCity(u, v) && u > -2) { const d = Math.hypot(u + 2, v), reach = region * 9;
+          if (d < reach) { const f = Math.min(1, (reach - d) / 1.5); ctx.globalAlpha = alpha * 0.5 * f;
+            quad(u, v, 0.5, (Math.abs(u) + Math.abs(v)) % 3 === 0 ? '#7fb0d8' : '#f0c46a'); ctx.globalAlpha = alpha;
+            ctx.strokeStyle = `rgba(52,110,170,${0.5 * f})`; ctx.lineWidth = W * 0.0025; ctx.setLineDash([W * 0.01, W * 0.008]);
+            const pts = [P(u - 0.5, v - 0.5), P(u + 0.5, v - 0.5), P(u + 0.5, v + 0.5)]; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.setLineDash([]); } }
+      }
+      // highway cars (always moving)
+      for (let i = 0; i < 7; i++) { const k = ((t * 0.18 + i / 7) % 1), vv = -N + k * 2 * N, lane = i % 2 ? 0.17 : -0.17;
+        const [x, y] = P(-2 + lane, i % 2 ? vv : -vv); ctx.fillStyle = ['#E3A33B', '#ffffff', '#c0392b', '#222944'][i % 4];
+        ctx.beginPath(); ctx.ellipse(x, y - TH * 0.06, TW * 0.06, TH * 0.07, 0, 0, Math.PI * 2); ctx.fill(); }
+      // new roads into the plot
+      const roads = on('roads', 1.4);
+      if (roads > 0) { ctx.strokeStyle = darken('#8d8d88'); ctx.lineWidth = TH * 0.32; ctx.lineCap = 'round';
+        const [x1, y1] = P(-2, 0), [x2, y2] = P(-1.5 + 0 * roads, 0); const [x3, y3] = P(-2 + (2 - 0.5) * roads, 0);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x3, y3); ctx.stroke();
+        const [r1x, r1y] = P(-1.5, -1.5), [r2x, r2y] = P(-1.5 + 3 * roads, -1.5);
+        ctx.beginPath(); ctx.moveTo(r1x, r1y); ctx.lineTo(r2x, r2y); ctx.stroke(); ctx.lineCap = 'butt'; void x2; void y2; }
+      // the plot boundary: surveyed with a gold dashed line and stakes
+      const survey = on('survey', 1.2);
+      if (survey > 0) { const c = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5], [-1.5, -1.5]], seg = survey * 4;
+        ctx.strokeStyle = reject > 0 ? '#c0392b' : B.accent; ctx.lineWidth = W * 0.007; ctx.setLineDash([W * 0.02, W * 0.012]); ctx.lineDashOffset = -t * W * 0.03;
+        ctx.beginPath(); for (let i = 0; i <= Math.min(4, Math.floor(seg)); i++) { const [x, y] = P(...c[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        if (seg < 4) { const i = Math.floor(seg), f = seg - i, [ax, ay] = P(...c[i]), [bx, by] = P(...c[i + 1]); ctx.lineTo(ax + (bx - ax) * f, ay + (by - ay) * f); }
+        ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+        c.slice(0, 4).forEach(([u, v], i) => { const k = ease((t - bt.survey - i * 0.25) / 0.3); if (k <= 0) return; const [x, y] = P(u, v);
+          ctx.fillStyle = '#8a6a44'; ctx.fillRect(x - W * 0.004, y - TH * 0.5 * k, W * 0.008, TH * 0.5 * k); ctx.fillStyle = '#c0392b'; ctx.fillRect(x - W * 0.004, y - TH * 0.5 * k, W * 0.022, TH * 0.12); }); }
+      // split into many small owners, then stitched into one agreement
+      if (split > 0) { for (let i = -1.5; i <= 1.5; i += 0.75) { const [x1, y1] = P(i, -1.5), [x2, y2] = P(i, -1.5 + 3 * split), [x3, y3] = P(-1.5, i), [x4, y4] = P(-1.5 + 3 * split, i);
+          ctx.strokeStyle = stitch > 0 ? mix('#ffffff', '#E3A33B', stitch) : '#ffffff'; ctx.lineWidth = W * (0.003 + 0.004 * stitch);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.moveTo(x3, y3); ctx.lineTo(x4, y4); ctx.stroke(); }
+        const owners = ['#c0392b', '#2e86de', '#8e44ad', '#16a085', '#d35400', '#222944'];
+        for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const k = ease((t - bt.split - 0.3 - (a * 4 + b) * 0.05) / 0.3); if (k <= 0) continue;
+          const [x, y] = P(-1.125 + a * 0.75, -1.125 + b * 0.75); const bob = Math.sin(t * 3 + a + b) * TH * 0.04;
+          ctx.fillStyle = stitch > 0.5 ? B.accent : owners[(a * 4 + b) % owners.length];
+          ctx.beginPath(); ctx.arc(x, y - TH * 0.18 * k + bob, TW * 0.045 * k, 0, Math.PI * 2); ctx.fill();
+          ctx.fillRect(x - TW * 0.018, y - TH * 0.18 * k + bob, TW * 0.036, TH * 0.18 * k); } }
+      // objects back to front: trees, city blocks, cranes, ghost and real buildings
+      const objs = [];
+      for (let u = -N; u <= N; u++) for (let v = -N; v <= N; v++) {
+        if (isCity(u, v)) objs.push({ d: u + v, kind: 'city', u, v });
+        else if (u !== -2 && !inPlot(u, v) && rnd(u * 13 + v * 17) > 0.72) objs.push({ d: u + v, kind: 'tree', u, v });
+      }
+      const ghost = on('ghost', 0.8), build = bt.build == null ? -1 : t - bt.build;
+      for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) objs.push({ d: u + v + 0.01, kind: 'plot', u, v });
+      objs.sort((x, y) => x.d - y.d);
+      const box = (u, v, s, h, top, left, right) => { const A = P(u - s, v + s), Bp = P(u + s, v + s), C = P(u + s, v - s), Dd = P(u - s, v - s);
+        ctx.fillStyle = left; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bp[0], Bp[1]); ctx.lineTo(Bp[0], Bp[1] - h); ctx.lineTo(A[0], A[1] - h); ctx.fill();
+        ctx.fillStyle = right; ctx.beginPath(); ctx.moveTo(Bp[0], Bp[1]); ctx.lineTo(C[0], C[1]); ctx.lineTo(C[0], C[1] - h); ctx.lineTo(Bp[0], Bp[1] - h); ctx.fill();
+        ctx.fillStyle = top; ctx.beginPath(); ctx.moveTo(A[0], A[1] - h); ctx.lineTo(Bp[0], Bp[1] - h); ctx.lineTo(C[0], C[1] - h); ctx.lineTo(Dd[0], Dd[1] - h); ctx.fill(); };
+      for (const o of objs) {
+        if (o.kind === 'tree') { const [x, y] = P(o.u + (rnd(o.u) - 0.5) * 0.4, o.v); const sw = Math.sin(t * 1.8 + o.u + o.v) * TW * 0.012;
+          ctx.fillStyle = darken('#6b5a3e'); ctx.fillRect(x - TW * 0.012, y - TH * 0.35, TW * 0.024, TH * 0.35);
+          ctx.fillStyle = darken('#4f7d3f'); ctx.beginPath(); ctx.arc(x + sw, y - TH * 0.5, TW * 0.075, 0, Math.PI * 2); ctx.fill(); }
+        if (o.kind === 'city') { const h = TH * (0.8 + rnd(o.u * 5 + o.v) * 2.6);
+          box(o.u, o.v, 0.32, h, darken('#ffffff'), darken('#e4dfd0'), darken('#cfc8b4'));
+          if (dusk > 0.1) { ctx.fillStyle = `rgba(255,210,120,${dusk})`; const [x, y] = P(o.u + 0.32, o.v); for (let wy = y - h + TH * 0.2; wy < y - TH * 0.1; wy += TH * 0.25) ctx.fillRect(x - TW * 0.12, wy, TW * 0.05, TH * 0.08); } }
+        if (o.kind === 'plot') { const i = (o.u + 1) * 3 + (o.v + 1), hh = TH * (1.4 + rnd(i + 40) * 2.2);
+          const k = build < 0 ? 0 : ease((build - i * 0.18) / 0.7);
+          if (bt.build != null && build > -0.6 && build < 3.5 && i % 4 === 0) {      // cranes while building
+            const [x, y] = P(o.u, o.v); const sw = Math.sin(t * 0.9 + i) * TW * 0.25, ch = TH * 4.2;
+            ctx.strokeStyle = '#E3A33B'; ctx.lineWidth = W * 0.006; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - ch); ctx.lineTo(x + TW * 0.35 + sw * 0.3, y - ch); ctx.stroke();
+            ctx.lineWidth = W * 0.002; ctx.beginPath(); ctx.moveTo(x + TW * 0.25 + sw * 0.2, y - ch); ctx.lineTo(x + TW * 0.25 + sw * 0.2, y - ch * 0.55); ctx.stroke(); }
+          if (k > 0) { box(o.u, o.v, 0.34, hh * k, darken('#ffffff'), darken('#F0EEDF'), darken('#d9d2bd'));
+            const [x, y] = P(o.u + 0.34, o.v); ctx.fillStyle = dusk > 0.1 ? `rgba(255,210,120,${0.4 + dusk})` : 'rgba(34,41,68,0.35)';
+            for (let wy = y - hh * k + TH * 0.2; wy < y - TH * 0.15; wy += TH * 0.28) { ctx.fillRect(x - TW * 0.14, wy, TW * 0.05, TH * 0.09); ctx.fillRect(x - TW * 0.06, wy + TH * 0.04, TW * 0.05, TH * 0.09); } }
+          else if (ghost > 0) { const A = P(o.u - 0.34, o.v + 0.34), Bp = P(o.u + 0.34, o.v + 0.34), C = P(o.u + 0.34, o.v - 0.34), gh = hh * ghost;
+            ctx.strokeStyle = `rgba(255,255,255,${0.85 * ghost})`; ctx.lineWidth = W * 0.003; ctx.setLineDash([W * 0.008, W * 0.006]);
+            ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(A[0], A[1] - gh); ctx.lineTo(Bp[0], Bp[1] - gh); ctx.lineTo(C[0], C[1] - gh); ctx.lineTo(C[0], C[1]);
+            ctx.moveTo(Bp[0], Bp[1]); ctx.lineTo(Bp[0], Bp[1] - gh); ctx.stroke(); ctx.setLineDash([]); } }
+      }
+      // blueprint lines over the plot (the plan is moving)
+      if (plan > 0) { ctx.strokeStyle = `rgba(52,110,170,${0.8 * plan})`; ctx.lineWidth = W * 0.003;
+        for (let i = -1.5; i <= 1.51; i += 0.5) { const k = clamp(plan * 2 - (i + 1.5) / 3, 0, 1); const [x1, y1] = P(i, -1.5), [x2, y2] = P(i, -1.5 + 3 * k); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } }
+      // drifting cloud shadows
+      ctx.fillStyle = `rgba(30,35,60,${0.08 * (1 - dusk)})`;
+      for (let i = 0; i < 3; i++) { const [x, y] = P(-N + ((t * 0.25 + i * 4) % (2 * N)), -3 + i * 3); ctx.beginPath(); ctx.ellipse(x, y, TW * 1.2, TH * 0.9, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      // ---- screen-space overlays ----
+      ctx.save(); ctx.globalAlpha = alpha; ctx.direction = 'rtl';
+      const ink = dusk > 0.35 ? '#ffffff' : B.navy;
+      if (pr.title) { ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.068, B.font);
+        wrapLines(ctx, pr.title, W * 0.8).slice(0, 2).forEach((l, i) => ctx.fillText(l, W - W * 0.08, H * 0.1 + i * W * 0.08)); }
+      // chips: the line that matches the voice; each one holds until the next
+      const chips = (pr.chips || []).filter((c) => t >= c.at);
+      if (chips.length) { const c = chips[chips.length - 1], k = ease((t - c.at) / 0.35), pop = 1 + 0.08 * Math.max(0, 1 - (t - c.at) / 0.25);
+        ctx.textAlign = 'center'; ctx.font = font(440, W * 0.064, B.font);
+        const tw = Math.min(ctx.measureText(c.text).width, W * 0.8), bw = tw + W * 0.1, bh = W * 0.12, y = H * (pr.title ? 0.2 : 0.14);
+        ctx.save(); ctx.translate(W / 2, y + bh / 2); ctx.scale(pop * (0.85 + 0.15 * k), pop * (0.85 + 0.15 * k)); ctx.globalAlpha = alpha * k;
+        ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.02;
+        ctx.fillStyle = c.red ? '#c0392b' : c.accent ? B.accent : B.navy; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = c.accent ? B.charcoal : '#ffffff'; ctx.fillText(c.text, 0, bh * 0.2, W * 0.8); ctx.restore();
+        if (c.sub) { ctx.globalAlpha = alpha * ease((t - c.at - 0.3) / 0.4); ctx.fillStyle = ink; ctx.font = font(200, W * 0.045, B.font); ctx.fillText(c.sub, W / 2, y + bh + W * 0.07); ctx.globalAlpha = alpha; } }
+      // price tag hovering over the plot
+      if (pr.price && t >= pr.price.at) { const q = pr.price, k = ease((t - q.at) / 0.4), f = ease((t - q.at) / (q.dur || 1.5));
+        const val = Math.round(q.from + (q.to - q.from) * f), [x, y] = toScreen(0, 0, TH * 3.2);
+        const txt = (q.prefix || '') + val + (q.suffix || ''); ctx.font = font(440, W * 0.07, B.font); ctx.textAlign = 'center';
+        const bw = ctx.measureText(txt).width + W * 0.08, bh = W * 0.11, by = y - bh - Math.sin(t * 2) * W * 0.008;
+        ctx.globalAlpha = alpha * k; ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.02; roundRect(ctx, x - bw / 2, by, bw, bh, W * 0.025); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = B.navy; ctx.fillText(txt, x, by + bh * 0.72);
+        if (q.label) { ctx.font = font(200, W * 0.04, B.font); ctx.fillStyle = ink; ctx.fillText(q.label, x, by - W * 0.025); } }
+      // meter: what you pay today vs. what it is worth at the end, rising with the buildings
+      if (pr.meter && t >= pr.meter.at[0]) { const m = pr.meter, x = W * 0.1, bw = W * 0.09, base = H * 0.82, top = H * 0.36;
+        const ka = ease((t - m.at[0]) / 0.9), kb = ease((t - m.at[1]) / 1.2), kg = ease((t - m.at[2]) / 0.5);
+        const ya = base - (base - top) * (m.a / m.b) * ka, yb = base - (base - top) * ((m.a / m.b) + (1 - m.a / m.b) * kb);
+        ctx.fillStyle = 'rgba(34,41,68,0.15)'; roundRect(ctx, x, top, bw, base - top, W * 0.02); ctx.fill();
+        ctx.fillStyle = B.accent; if (kb > 0) { roundRect(ctx, x, yb, bw, base - yb, W * 0.02); ctx.fill(); }
+        ctx.fillStyle = B.navy; roundRect(ctx, x, ya, bw, base - ya, W * 0.02); ctx.fill();
+        ctx.textAlign = 'left'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.045, B.font);
+        const lab = (txt, y, col, k) => { if (k <= 0) return; ctx.globalAlpha = alpha * k; ctx.save(); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+          ctx.font = font(440, W * 0.045, B.font); const tw = ctx.measureText(txt).width, lx = x + bw + W * 0.03, bh2 = W * 0.08;
+          ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = W * 0.015; roundRect(ctx, lx, y - bh2 / 2, tw + W * 0.05, bh2, bh2 / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.fillStyle = B.navy; ctx.fillText(txt, lx + (tw + W * 0.05) / 2, y + W * 0.016); ctx.restore(); ctx.globalAlpha = alpha; };
+        lab(m.a_label, ya, ink, ka); lab(m.b_label, yb, ink, kb);
+        if (kg > 0) { ctx.globalAlpha = alpha * kg; ctx.fillStyle = 'rgba(227,163,59,0.35)'; ctx.fillRect(x - W * 0.02, yb, W * 0.012, ya - yb);
+          ctx.font = font(440, W * 0.05, B.font); ctx.fillStyle = B.charcoal; const tw = ctx.measureText(m.gap_label).width;
+          ctx.fillStyle = B.accent; roundRect(ctx, x + bw + W * 0.03, (ya + yb) / 2 - W * 0.05, tw + W * 0.06, W * 0.09, W * 0.045); ctx.fill();
+          ctx.fillStyle = B.charcoal; ctx.save(); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillText(m.gap_label, x + bw + W * 0.03 + (tw + W * 0.06) / 2, (ya + yb) / 2 + W * 0.012); ctx.restore(); ctx.globalAlpha = alpha; } }
+      // document cards that fly in and get a check mark
+      (pr.docs || []).forEach((d, i) => { const k = ease((t - d.at) / 0.45); if (k <= 0) return;
+        const bh = W * 0.11, y = H * 0.7 + i * (bh + W * 0.025), x = W * 0.08, bw = W * 0.84, slide = (1 - k) * W * 0.6;
+        ctx.globalAlpha = alpha * k; ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = W * 0.02; ctx.fillStyle = '#ffffff'; roundRect(ctx, x + slide, y, bw, bh, W * 0.025); ctx.fill(); ctx.shadowColor = 'transparent';
+        const ck = ease((t - d.at - 0.5) / 0.35), cx = x + slide + bw - W * 0.07, cyy = y + bh / 2;
+        ctx.fillStyle = ck > 0 ? B.accent : '#d8d2c2'; ctx.beginPath(); ctx.arc(cx, cyy, W * 0.035, 0, Math.PI * 2); ctx.fill();
+        if (ck > 0) { ctx.strokeStyle = B.charcoal; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(cx - W * 0.016, cyy); ctx.lineTo(cx - W * 0.004, cyy + W * 0.013 * ck); ctx.lineTo(cx + W * 0.018 * ck, cyy - W * 0.014 * ck); ctx.stroke(); }
+        ctx.fillStyle = B.navy; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.05, B.font); ctx.fillText(d.text, cx - W * 0.06, cyy + W * 0.017); ctx.globalAlpha = alpha; });
+      // stamp
+      if (pr.stamp && t >= pr.stamp.at) { const s = pr.stamp, k = ease((t - s.at) / 0.25), sc = 1.6 - 0.6 * k;
+        ctx.save(); ctx.translate(W / 2, H * 0.5); ctx.rotate(-0.18); ctx.scale(sc, sc); ctx.globalAlpha = alpha * k;
+        ctx.font = font(440, W * 0.1, B.font); ctx.textAlign = 'center'; const tw = ctx.measureText(s.text).width;
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = W * 0.03;
+        ctx.fillStyle = s.red ? '#c0392b' : B.accent; roundRect(ctx, -tw / 2 - W * 0.06, -W * 0.105, tw + W * 0.12, W * 0.16, W * 0.03); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = W * 0.006; roundRect(ctx, -tw / 2 - W * 0.04, -W * 0.085, tw + W * 0.08, W * 0.12, W * 0.022); ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.fillText(s.text, 0, W * 0.012); ctx.restore(); }
       ctx.restore();
     },
     wordmark(ctx, g, p, W, H, B) {
@@ -672,7 +857,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
@@ -737,28 +922,38 @@
   class Player {
     constructor(canvas, onTime) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.onTime = onTime; this.t = 0; this.playing = false; this.tl = null; this.media = null; this.ac = null; this.buffers = null; this.nodes = []; }
     async load(tl) {
+      if (this.dead) return;
       this.stop(); this.tl = tl;
       this.canvas.width = tl.width; this.canvas.height = tl.height;
       if (document.fonts) { try { await document.fonts.load(`440 40px "${(tl.brand && tl.brand.font) || 'Fb Monopoly'}"`); await document.fonts.load(`200 40px "${(tl.brand && tl.brand.font) || 'Fb Monopoly'}"`); } catch (e) { /* fallback font */ } }
-      this.media = await loadMedia(tl);
+      const media = await loadMedia(tl);
+      if (this.dead || this.tl !== tl) return;          // a newer load or a destroy won the race
+      this.media = media;
       this.buffers = null;
       await this.seek(Math.min(this.t, tl.duration));
     }
     async seek(t) {
+      if (this.dead) return;
       this.t = clamp(t, 0, this.tl ? this.tl.duration : 0);
-      if (!this.tl) return;
+      if (!this.tl || !this.media) return;
       const was = this.playing; if (was) this.pause();
       await seekAll(this.tl, this.media, this.t);
       drawFrame(this.ctx, this.tl, this.t, this.media);
       this.onTime && this.onTime(this.t);
       if (was) this.play();
     }
+    // play() waits for audio before it starts. Every pause()/destroy() bumps the token, so a play
+    // that is still waiting gives up instead of starting sound nobody can stop.
     async play() {
-      if (!this.tl || this.playing) return;
-      if (this.t >= this.tl.duration - 0.05) await this.seek(0);
-      this.ac = this.ac || new AudioContext();
-      if (this.ac.state === 'suspended') await this.ac.resume();
-      if (!this.buffers) this.buffers = await decodeAll(this.tl, this.ac);
+      if (this.dead || !this.tl || !this.media || this.playing || this.starting) return;
+      const tok = this.tok = (this.tok || 0) + 1; this.starting = true;
+      try {
+        if (this.t >= this.tl.duration - 0.05) { this.t = 0; await seekAll(this.tl, this.media, 0); }
+        this.ac = this.ac || new AudioContext();
+        if (this.ac.state === 'suspended') await this.ac.resume();
+        if (!this.buffers) { const tl = this.tl, b = await decodeAll(tl, this.ac); if (this.tl === tl) this.buffers = b; }
+      } finally { this.starting = false; }
+      if (this.dead || this.tok !== tok || this.playing || !this.buffers) return;
       this.playing = true;
       this.startedAt = performance.now(); this.from = this.t;
       if (!this.master) { this.master = this.ac.createGain(); this.master.connect(this.ac.destination); }
@@ -766,6 +961,7 @@
       this.nodes = scheduleMix(this.ac, this.tl, this.buffers, this.from, this.master);
       const tick = () => {
         if (!this.playing) return;
+        if (!this.canvas.isConnected) { this.pause(); return; }     // the page went away: never keep playing unseen
         this.t = this.from + (performance.now() - this.startedAt) / 1000;
         if (this.t >= this.tl.duration) { this.t = this.tl.duration; this.pause(); drawFrame(this.ctx, this.tl, this.t, this.media); this.onTime && this.onTime(this.t); return; }
         let ready = true;
@@ -793,12 +989,18 @@
       this.raf = requestAnimationFrame(tick);
     }
     pause() {
+      this.tok = (this.tok || 0) + 1;
       this.playing = false; cancelAnimationFrame(this.raf);
       for (const n of this.nodes) { try { n.stop(); } catch (e) { /* already stopped */ } }
       this.nodes = [];
       if (this.media) for (const v of this.media.videos.values()) v.pause();
     }
     stop() { this.pause(); }
+    destroy() {
+      this.pause(); this.dead = true;
+      if (this.media) for (const v of this.media.videos.values()) { try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } }
+      if (this.ac) { try { this.ac.close(); } catch (e) { /* ignore */ } }
+    }
     setMuted(m) { this.muted = !!m; if (this.master) this.master.gain.value = this.muted ? 0 : 1; }
   }
 
