@@ -509,53 +509,74 @@ async function wakeClaude(S, reason, force) {
 }
 
 // ---------------- Zameret (company system) ----------------
-// One click in Zameret ("רעיונות מהשיחות" → "לסטודיו") opens the studio with the ideas inside the link:
-//   https://claude.ai/artifact/4a9wU3vcK1mjBxWMjnydkW#zameret=<base64url(JSON {v:1, ideas:[{id,title,angle,format,topic,quote,day,note,by}]})>
-// The studio writes each idea as a brief (productions/z-<id>, never twice) and opens it. No API, no polling.
+// A click on "לסטודיו" in Zameret ("רעיונות מהשיחות") stamps the idea (studio_sent_at) and opens the studio.
+// The studio reads Zameret ONCE when it opens and when its tab comes back into view (no timer), through the
+// viewer's Base44 connector: each sent idea without a brief becomes productions/z-<id>, and Zameret gets
+// studio_imported_at. (Claude does not pass # or ? of the address to the page, so a link cannot carry data.)
+const ZAMERET_APP = '6ad66dc9b84e0b844217b719';
 const ZFORMAT = { short_video: 'וידאו קצר', post: 'פוסט', carousel: 'קרוסלה', webinar: 'וובינר', guide: 'מדריך', faq: 'שאלות נפוצות' };
 const zStr = (v, n) => String(v == null ? '' : v).slice(0, n);
-function zDecode(h) {
-  const m = /(?:^|[#?&])zameret=([A-Za-z0-9_\-]+)/.exec(h || ''); if (!m) return null;
-  try {
-    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'), bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
-    const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-    return (json && Array.isArray(json.ideas) ? json.ideas : []).filter((e) => e && /^[A-Za-z0-9_\-]{1,64}$/.test(String(e.id))).slice(0, 30);
-  } catch (e) { return []; }
-}
 function zBrief(S, e) {
   const quote = zStr(e.quote, 800).trim(), fmt = zStr(e.format, 30);
   let idea = zStr(e.angle || e.title, 1500).trim();
-  if (e.note) idea += '\n\nהערה ממי ששלח: ' + zStr(e.note, 500).trim();
+  const nt = e.studio_note || e.note; if (nt) idea += '\n\nהערה ממי ששלח: ' + zStr(nt, 500).trim();
   return { title: zStr(e.title || 'רעיון מצמרת', 200), idea, agenda: (S.agendas[0] || {}).id || '', presenter: (S.presenters[0] || {}).id || '',
     structure: (S.structures[0] || {}).id || '', format: '9:16', length_sec: 35, audience: '', facts: '',
     notes: quote ? 'רעיון מתוך שיחת מכירה. כך הלקוח אמר את זה: "' + quote + '"' : 'רעיון מתוך שיחת מכירה.',
     source: { system: 'zameret', kind: 'call_idea', id: String(e.id), label: 'רעיון מהשיחות בצמרת', quote, topic: zStr(e.topic, 60), format: fmt, format_label: ZFORMAT[fmt] || fmt,
-      day: zStr(e.day, 10), url: 'https://zameres.base44.app/call-ideas?idea=' + encodeURIComponent(e.id), requested_by: zStr(e.by, 80), requested_at: now(), note: zStr(e.note, 500) },
+      day: zStr(e.day, 10), url: 'https://zameres.base44.app/call-ideas?idea=' + encodeURIComponent(e.id), requested_by: zStr(e.studio_sent_by || e.by, 80), requested_at: zStr(e.studio_sent_at, 40) || now(), note: zStr(e.studio_note || e.note, 500) },
     stage: 'brief', turn: 'you', cost_usd: 0, created_at: now(), updated_at: now(), created_by: S.me || null, note: 'נכנס מצמרת. לבדוק את הבריף ולשלוח לכתיבת תסריט.' };
 }
-// runs once per link: writes the briefs, then replaces the link with the brief (one idea) or the desk (several)
-function useZameretLink(S) {
-  const done = useRef('');
+const zState = { status: 'idle', last: 0, error: '' };
+const zSet = (patch) => { Object.assign(zState, patch); window.dispatchEvent(new Event('zstudio-zameret')); };
+function useZameretInbox(S) {
+  const ref = useRef(S); ref.current = S;
   useEffect(() => {
     if (!S.db || !S.loaded) return;
-    // diagnostics (temporary): what address does the studio frame actually see when opened from a link?
-    try { S.db.doc('diag/last_load').set({ href: String(location.href).slice(0, 600), hash: location.hash.slice(0, 200), search: location.search.slice(0, 200), origin: location.origin, referrer: String(document.referrer || '').slice(0, 300), top: (() => { try { return window.top === window ? 'top' : 'frame'; } catch (e) { return 'frame'; } })(), at: now() }); } catch (e) { /* ignore */ }
-    const run = async () => {
-      const h = location.hash + location.search;
-      const ideas = zDecode(h); if (!ideas || done.current === h) return;
-      done.current = h;
-      let added = 0;
-      for (const e of ideas) {
-        const pid = 'z-' + e.id;
-        try { const snap = await S.db.doc('productions/' + pid).get(); if (!(snap && snap.exists)) { await S.db.doc('productions/' + pid).set(zBrief(S, e)); added++; } }
-        catch (err) { toast('לא הצלחתי לשמור את "' + zStr(e.title, 40) + '"', true); }
-      }
-      toast(!ideas.length ? 'הקישור מצמרת ריק או פגום' : added ? (added === 1 ? 'הרעיון מצמרת נפתח כבריף' : added + ' רעיונות מצמרת נפתחו כבריפים') : 'הרעיונות האלה כבר בסטודיו');
-      history.replaceState(null, '', location.pathname);
-      go(ideas.length === 1 ? 'p-z-' + ideas[0].id : 'desk');
+    let busy = false, last = 0, mcp = null, dead = false;
+    const check = async (force) => {
+      if (busy || dead || (!force && Date.now() - last < 15000)) return;
+      busy = true; last = Date.now();
+      try {
+        const c = window.claude; if (!c || !c.use) return;
+        const user = await c.use('user'); if (user && typeof user.canEdit === 'function' && !(await user.canEdit().catch(() => false))) return;
+        mcp = mcp || await c.use('mcp'); if (!mcp) { zSet({ status: 'off' }); return; }
+        const res = await mcp.callTool('Base44', 'query_entities', { appId: ZAMERET_APP, entityName: 'CallIdea', query: { studio_sent_at: { $ne: null }, studio_imported_at: null },
+          fields: ['id', 'title', 'angle', 'format', 'topic', 'quote', 'day', 'studio_note', 'studio_sent_by', 'studio_sent_at', 'deleted_at'], limit: 50, sort: '-studio_sent_at' }, { cache: false });
+        const ideas = ((res && res.payload && res.payload.entities) || []).filter((e) => e && e.id && !e.deleted_at);
+        const S2 = ref.current; const added = [];
+        for (const e of ideas) {
+          const pid = 'z-' + e.id;
+          const snap = await S2.db.doc('productions/' + pid).get();
+          if (!(snap && snap.exists)) { await S2.db.doc('productions/' + pid).set(zBrief(S2, e)); added.push({ pid, e }); }
+          await mcp.callTool('Base44', 'update_entities', { appId: ZAMERET_APP, entityName: 'CallIdea', query: { id: e.id }, data: { $set: { studio_imported_at: now() } } }, { cache: false }).catch(() => {});
+        }
+        zSet({ status: 'on', last: Date.now(), error: '' });
+        if (added.length) {
+          toast(added.length === 1 ? 'נכנס רעיון מצמרת: ' + zStr(added[0].e.title, 60) : 'נכנסו ' + added.length + ' רעיונות מצמרת');
+          const fresh = added.filter((a) => Date.now() - Date.parse(a.e.studio_sent_at || 0) < 5 * 60000);
+          go(fresh.length === 1 ? 'p-' + fresh[0].pid : 'desk');
+        }
+      } catch (err) { zSet({ status: (err && err.code) || 'error', error: (err && (err.code || err.message)) || 'error' }); }
+      finally { busy = false; }
     };
-    run(); addEventListener('hashchange', run); return () => removeEventListener('hashchange', run);
+    window.zameretCheck = () => check(true);
+    check(true);
+    const onVis = () => { if (document.visibilityState === 'visible') check(false); };
+    document.addEventListener('visibilitychange', onVis); addEventListener('focus', onVis);
+    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); removeEventListener('focus', onVis); };
   }, [S.db, S.loaded]);
+}
+function ZameretStatus() {
+  const [, bump] = useState(0);
+  useEffect(() => { const f = () => bump((x) => x + 1); window.addEventListener('zstudio-zameret', f); return () => window.removeEventListener('zstudio-zameret', f); }, []);
+  const z = zState;
+  const msg = z.status === 'needs_reauth' ? 'החיבור ל־Base44 פג: לחבר מחדש ב־Settings → Connectors, ואז "בדוק בצמרת"'
+    : z.status === 'server_not_connected' ? 'כדי לקבל רעיונות מצמרת צריך את Base44 ב־Settings → Connectors'
+    : z.status === 'approval_required' || z.status === 'not_in_manifest' ? 'הסטודיו צריך אישור גישה לצמרת (Base44): ללחוץ "בדוק בצמרת" ולאשר'
+    : ['on', 'idle', 'off'].includes(z.status) ? '' : 'לא הצלחתי לקרוא מצמרת כרגע';
+  return html`<div className="row faint" style=${{ fontSize: 12.5 }}>${msg ? html`<span>${msg}</span>` : null}
+    ${window.zameretCheck && z.status !== 'off' ? html`<button className="ghost sm" onClick=${() => window.zameretCheck()}>בדוק בצמרת</button>` : null}</div>`;
 }
 
 // enqueue a job for Claude and hand the turn to Claude
@@ -604,7 +625,7 @@ function Studio({ db, caps, me }) {
   const settings = useDoc(db, 'settings/main') || {};
   const brand = useDoc(db, 'library/brand');
   const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
-  useZameretLink(S);
+  useZameretInbox(S);
   const hash = useHash();
   const waiting = S.productions.filter((p) => p.turn === 'you').length;
   const pending = S.queue.filter((q) => q.status === 'pending' || q.status === 'working').length;
@@ -875,6 +896,7 @@ function Desk() {
   const ag = (k) => (S.agendas.find((a) => a.id === k) || {}).label || k;
   return html`<div className="row between"><div className="page-head"><h1>שולחן עבודה</h1><div className="muted">כל ההפקות לפי מי שצריך לפעול עכשיו.</div></div>
       <button className="primary" onClick=${() => setCreating(true)}>הפקה חדשה</button></div>
+    <${ZameretStatus} />
     ${creating ? html`<${NewProduction} onClose=${() => setCreating(false)} />` : null}
     ${!S.loaded ? html`<div className="empty">${S.slow ? 'הנתונים לא נטענים כרגע. בדוק חיבור.' : 'טוען הפקות…'}</div>` :
       !S.productions.length ? html`<div className="empty">אין עדיין הפקות. "הפקה חדשה" מתחילה בבריף: נושא, אג׳נדה, מציג ופורמט. Claude כותב את התסריט וחוזר אליך לאישור.</div>` :
