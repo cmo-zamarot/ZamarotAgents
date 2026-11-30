@@ -173,10 +173,10 @@
   }
 
   // Scene titles live in the top-end half, so the presenter window (top-start) never covers them.
-  function sceneTitle(ctx, text, W, H, B) {
+  function sceneTitle(ctx, text, W, H, B, wide) {   // wide: the full width (scenes with no presenter window)
     if (!text) return;
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.font = font(440, W * 0.068, B.font);
-    wrapLines(ctx, text, W * 0.5).slice(0, 3).forEach((l, i) => ctx.fillText(l, W - W * 0.08, H * 0.185 + i * W * 0.08));
+    wrapLines(ctx, text, W * (wide ? 0.84 : 0.5)).slice(0, 3).forEach((l, i) => ctx.fillText(l, W - W * 0.08, H * 0.185 + i * W * 0.08));
   }
 
   function font(weight, px, fam) { return `${weight} ${Math.round(px)}px "${fam}", "Heebo", "Arial Hebrew", Arial, sans-serif`; }
@@ -624,7 +624,7 @@
       const X = (lon) => mx + (lon - lon0) / (lon1 - lon0) * mw, Y = (lat) => my + (1 - (lat - lat0) / (lat1 - lat0)) * mh;
       const zin = ease((t - at[1] + 0.3) / 1.2) * (1 - ease((t - at[3]) / 1.0));
       const zoom = 1 + 1.1 * zin;
-      const fx = X(34.88), fy = Y(32.3), cxs = fx + (W / 2 - fx) * zin, cys = fy + (H * 0.56 - fy) * zin;
+      const fx = X(34.88), fy = Y(32.3), cxs = fx + (W / 2 - fx) * zin, cys = fy + (H * 0.62 - fy) * zin;
       ctx.translate(cxs, cys); ctx.scale(zoom, zoom); ctx.translate(-fx, -fy);
       const draw = () => { ctx.beginPath(); P.forEach(([lo, la], i) => (i ? ctx.lineTo(X(lo), Y(la)) : ctx.moveTo(X(lo), Y(la)))); ctx.closePath(); };
       const show = ease((t - at[0]) / 0.6);
@@ -654,7 +654,7 @@
       });
       ctx.restore();
       ctx.save(); ctx.globalAlpha = alpha * ease((t - (g.props.title_at || 0)) / 0.35);
-      sceneTitle(ctx, g.props.title, W, H, B); ctx.globalAlpha = alpha;
+      sceneTitle(ctx, g.props.title, W, H, B, true); ctx.globalAlpha = alpha;
       if (g.props.periphery_label) { const pl = ease((t - at[3] - 0.3) / 0.5); ctx.globalAlpha = alpha * pl;
         ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.font = font(440, W * 0.055, B.font);
         const tw = ctx.measureText(g.props.periphery_label).width;
