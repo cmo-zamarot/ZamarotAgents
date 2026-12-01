@@ -1719,7 +1719,12 @@ function Timeline({ p }) {
       html`<div className="row"><button className="go" disabled=${open.length > 0} onClick=${async () => {
           await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'approved', attempt: version, recipe: { version } });
           await sendToManagers(S, p, version, tl);
-        }}>אשר ושלח למנהלים</button>${open.length ? html`<button className="primary" onClick=${() => setRejecting(true)}>שלח ${open.length} הערות לתיקון</button>` : null}</div>`) : null}
+        }}>אשר ושלח למנהלים</button>
+        <button disabled=${open.length > 0} title="מדלג על עמוד האישורים בצמרת" onClick=${async () => {
+          await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'approved', attempt: version, recipe: { version }, skipped_managers: true });
+          await safe(S.db.doc('productions/' + p.id).update({ managers: { ...(p.managers || {}), skipped: { version, at: now() } } }));
+          await advance(S, p, 'render', null, null, 'גרסה ' + version + ' אושרה בלי מנהלים: בחר פורמטים לרינדור');
+        }}>אשר ולרינדור בלי מנהלים</button>${open.length ? html`<button className="primary" onClick=${() => setRejecting(true)}>שלח ${open.length} הערות לתיקון</button>` : null}</div>`) : null}
   </div><//>`;
 }
 
