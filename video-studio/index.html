@@ -181,6 +181,7 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .log { display: grid; gap: 6px; font-size: 13px; }
 .log > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid rgb(var(--line) / .7); padding-bottom: 6px; }
 .log .pill { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; }
+tr.click.on td { background: rgb(var(--surface-3)); }
 .funnel { display: grid; grid-template-columns: repeat(11, minmax(78px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; direction: rtl; }
 .funnel .fn { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; align-content: start; padding: 8px 8px 7px; border-radius: 10px; border: 1px solid rgb(var(--line)); background: rgb(var(--surface)); min-height: 96px; }
 .funnel .fn:hover { border-color: rgb(var(--ink-faint)); }
@@ -728,6 +729,7 @@ function Studio({ db, caps, me }) {
   else if (hash.startsWith('q-')) view = html`<${Inbox} stage=${hash.slice(2)} />`;
   else if (hash === 'libs') view = html`<${Libraries} />`;
   else if (hash === 'gens') view = html`<${Generations} />`;
+  else if (hash === 'finals') view = html`<${Finals} />`;
   else if (hash === 'learn') view = html`<${Learning} />`;
   else if (hash === 'costs') view = html`<${Costs} />`;
   else if (hash === 'stations') view = html`<${Stations} />`;
@@ -739,6 +741,7 @@ function Studio({ db, caps, me }) {
       <nav className="rail" aria-label="ניווט">
         <div className="mark"><span>סטודיו</span> צמרות</div>
         ${nav('desk', 'שולחן עבודה', waiting)}
+        ${nav('finals', 'סרטונים סופיים')}
         <div className="sec">מחכה לאישור שלך</div>
         ${INBOX.map(([k, label]) => nav('q-' + k, label, S.productions.filter((p) => p.stage === k && p.turn === 'you').length))}
         <div className="sec">כלים</div>
@@ -1928,6 +1931,62 @@ function Brand() {
     <h3>כתיבה</h3><ul>${(b.writing || []).map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>
     <h3>וידאו</h3><ul>${(b.video || []).map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>
     ${b.source ? html`<div className="faint">מקור: ${b.source}</div>` : null}</div>`;
+}
+
+// ---------------- Final videos ----------------
+// every finished render in one place: what it is, which timeline version, where the file sits, and a live preview of that exact version
+function FinalPreview({ r }) {
+  const S = useStudio();
+  const cur = useDoc(S.db, 'productions/' + r.production_id + '/timeline/current');
+  const old = useDoc(S.db, 'productions/' + r.production_id + '/timeline/v' + r.version);
+  const doc = cur && cur.version === r.version ? cur : old && old.data ? old : null;
+  const tl = doc && doc.data;
+  const canvasRef = useRef(null); const pl = useRef(null);
+  const [t, setT] = useState(0); const [playing, setPlaying] = useState(false); const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (!tl || !canvasRef.current) return;
+    if (pl.current) { pl.current.destroy(); pl.current = null; }
+    pl.current = new ZStudioEngine.Player(canvasRef.current, setT); setLoading(true); setPlaying(false);
+    pl.current.load(tl).then(() => setLoading(false));
+    return () => { if (pl.current) { pl.current.destroy(); pl.current = null; } };
+  }, [r.id, !!tl]);
+  const toggle = async () => { const p = pl.current; if (!p) return; if (p.playing || p.starting) { p.pause(); setPlaying(false); } else { setPlaying(true); await p.play(); setPlaying(!!p.playing); } };
+  if (!cur && !old) return html`<div className="empty">טוען…</div>`;
+  if (!tl) return html`<div className="empty">הגרסה הזו של ציר הזמן לא נשמרה, אז אין תצוגה מקדימה. הקובץ עצמו נמצא בתיקייה.</div>`;
+  return html`<div className="stage-wrap" style=${{ maxWidth: 300 }}><canvas ref=${canvasRef}></canvas>
+      ${loading ? html`<div style=${{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff' }}>טוען מדיה…</div>` : null}
+      ${!loading ? html`<button className="big-play" aria-label=${playing ? 'עצור' : 'נגן'} onClick=${toggle}>${playing ? '❚❚' : '▶'}</button>` : null}</div>
+    <div className="faint" style=${{ fontSize: 12 }}>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} / ${Math.floor(tl.duration / 60)}:${String(Math.round(tl.duration % 60)).padStart(2, '0')} · תצוגה חיה מציר הזמן של גרסה ${r.version}</div>`;
+}
+function Finals() {
+  const S = useStudio();
+  const sid = getStationId(); const desk = S.caps.desktop;
+  const [sel, setSel] = useState(null); const [q, setQ] = useState('');
+  const all = S.renders.filter((r) => r.status === 'done' && r.kind !== 'review' && r.output)
+    .sort((a, b) => String(b.finished_at || '').localeCompare(String(a.finished_at || '')));
+  const list = all.filter((r) => !q || String(r.title || '').includes(q));
+  const mb = (n) => n ? (n / 1048576).toFixed(0) + ' MB' : '';
+  const here = (r) => desk && desk.shell && r.station && r.station === sid && r.output.path;
+  const act = (f, r) => f(r.output.path).catch((e) => toast(String(e && e.message || e).startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה' : 'לא הצלחתי לפתוח: ' + (e && e.message || e)));
+  const cur = sel && all.find((r) => r.id === sel);
+  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
+    <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
+    ${!list.length ? html`<div className="empty">${all.length ? 'אין סרטונים בחיפוש הזה.' : 'עוד אין סרטונים סופיים. הם יופיעו כאן אחרי רינדור בשלב "רינדור".'}</div>` : html`
+    <div className=${cur ? 'player' : ''}>
+      ${cur ? html`<div className="stack" key=${cur.id}><${FinalPreview} r=${cur} />
+        <div className="card" style=${{ padding: 12 }}><b>${cur.title}</b>
+          <div className="faint">${cur.format} · גרסה ${cur.version} · ${mb(cur.output.size)} · ${fmtDate(cur.finished_at)}</div>
+          <div className="faint" style=${{ wordBreak: 'break-all' }}>${cur.station_name ? 'במחשב: ' + cur.station_name : ''}<br/>${cur.output.path || cur.output.filename || ''}</div>
+          <div className="row">${here(cur) ? html`<button className="sm primary" onClick=${() => act(desk.shell.openPath, cur)}>פתח את הקובץ</button><button className="sm" onClick=${() => act(desk.shell.showItemInFolder, cur)}>הצג בתיקייה</button>` : null}
+            ${cur.output.path ? html`<button className="sm" onClick=${() => navigator.clipboard.writeText(cur.output.path).then(() => toast('הנתיב הועתק'), () => toast('לא הצלחתי להעתיק'))}>העתק נתיב</button>` : null}
+            <a className="sm" href=${'#p-' + cur.production_id}>להפקה</a></div></div></div>` : null}
+      <div className="tbl"><table><thead><tr><th>סרטון</th><th>פורמט</th><th className="hide-sm">גרסה</th><th className="hide-sm">גודל</th><th>איפה</th><th className="hide-sm">הסתיים</th></tr></thead><tbody>
+        ${list.map((r) => html`<tr key=${r.id} className=${'click' + (sel === r.id ? ' on' : '')} onClick=${() => setSel(sel === r.id ? null : r.id)}>
+          <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${r.title}</div><div className="faint clamp1">${r.output.filename || ''}</div></td>
+          <td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}</td><td className="hide-sm">${r.version}</td><td className="hide-sm num">${mb(r.output.size)}</td>
+          <td>${here(r) ? html`<span className="pill ok">במחשב הזה</span>` : html`<span className="faint">${r.station_name || (r.output.path ? '' : 'הורד בדפדפן')}</span>`}</td>
+          <td className="faint hide-sm">${fmtDate(r.finished_at)}</td></tr>`)}
+      </tbody></table></div></div>`}`;
 }
 
 // ---------------- Generations library ----------------
