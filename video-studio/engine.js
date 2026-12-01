@@ -613,7 +613,8 @@
       ctx.restore();
     },
     // map: Israel with the demand areas lighting up and pins dropping on cities.
-    // props {title, at:[show, demand, coast, periphery], pins:[{name, lon, lat, at, side, dim}], periphery_label}
+    // props {title, at:[show, demand, coast, periphery], pins:[{name, lon, lat, at, side, dim, red, star, sub}], periphery_label}
+    // star: a featured city (bigger gold pin, pulsing rings, dashed lines to the red pins); sub: a second line under the name
     map(ctx, g, p, W, H, B) {
       const a0 = ease(p.inT / 0.4), out = ease(p.outT / 0.4), alpha = a0 * (1 - out), t = p.inT;
       const at = g.props.at || [0.2, 1.5, 3, 5];
@@ -640,17 +641,34 @@
       const pz = ease((t - at[3]) / 0.6);
       if (pz > 0) { ctx.save(); draw(); ctx.clip(); ctx.fillStyle = g.props.periphery_red ? `rgba(192,57,43,${(0.55 + 0.15 * Math.sin(t * 4)) * pz})` : `rgba(120,124,140,${0.75 * pz})`;
         ctx.fillRect(0, Y(31.35), W, H); ctx.fillRect(0, 0, W, Y(32.95)); ctx.restore(); }
-      (g.props.pins || []).forEach((pin) => {
+      const starOn = Math.max(0, ...(g.props.pins || []).filter((q) => q.star).map((q) => ease((t - q.at) / 0.5)));
+      (g.props.pins || []).slice().sort((a, b) => (a.star ? 1 : 0) - (b.star ? 1 : 0)).forEach((pin) => {
         const k = ease((t - pin.at) / 0.35); if (k <= 0) return;
-        const r = W * 0.022 / zoom, x = X(pin.lon), y = Y(pin.lat) - (1 - k) * W * 0.06 / zoom;
-        ctx.globalAlpha = alpha * Math.min(1, k * 1.5);
+        const big = pin.star ? 2 : 1;
+        const fade = pin.star || pin.red ? 1 : 1 - 0.6 * starOn;   // the featured city takes the stage: other demand pins step back
+        const r = W * 0.022 * big / zoom, x = X(pin.lon), y = Y(pin.lat) - (1 - k) * W * 0.06 / zoom;
+        if (pin.star) {   // a featured city: pulsing gold rings and dashed lines out to the red periphery pins, to show the distance
+          const reds = (g.props.pins || []).filter((q) => q.red && t >= q.at);
+          ctx.save(); ctx.globalAlpha = alpha * k * 0.85; ctx.strokeStyle = 'rgba(243,238,227,0.75)'; ctx.lineWidth = W * 0.004 / zoom; ctx.setLineDash([W * 0.012 / zoom, W * 0.01 / zoom]);
+          ctx.lineDashOffset = -t * W * 0.03 / zoom;
+          reds.forEach((q) => { const e = ease((t - Math.max(q.at, pin.at)) / 0.8); ctx.beginPath(); ctx.moveTo(X(pin.lon), Y(pin.lat)); ctx.lineTo(X(pin.lon) + (X(q.lon) - X(pin.lon)) * e, Y(pin.lat) + (Y(q.lat) - Y(pin.lat)) * e); ctx.stroke(); });
+          ctx.setLineDash([]);
+          for (let i = 0; i < 2; i++) { const ph = ((t - pin.at) * 0.8 + i * 0.5) % 1; ctx.globalAlpha = alpha * k * (1 - ph) * 0.9;
+            ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.006 / zoom; ctx.beginPath(); ctx.arc(X(pin.lon), Y(pin.lat), W * (0.02 + 0.07 * ph) / zoom, 0, Math.PI * 2); ctx.stroke(); }
+          ctx.restore();
+        }
+        ctx.globalAlpha = alpha * Math.min(1, k * 1.5) * fade;
         ctx.fillStyle = pin.red ? '#e74c3c' : pin.dim ? '#8b92a6' : B.accent; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
         ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(x, y - r * 1.6, r * 0.42, 0, Math.PI * 2); ctx.fill();
-        const fs = W * 0.034 / zoom; ctx.font = font(440, fs, B.font); ctx.direction = 'rtl';
+        const fs = W * 0.034 * (pin.star ? 1.9 : 1) / zoom; ctx.font = font(pin.star ? 560 : 440, fs, B.font); ctx.direction = 'rtl';
         const tw = ctx.measureText(pin.name).width, end = pin.side === 'end';
         const bx = end ? x + r * 1.3 : x - r * 1.3 - tw - fs * 0.5, by = y - r * 1.6 - fs * 0.75;
-        ctx.fillStyle = 'rgba(20,24,40,0.8)'; roundRect(ctx, bx, by, tw + fs * 0.5, fs * 1.45, fs * 0.35); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(pin.name, bx + (tw + fs * 0.5) / 2, by + fs * 1.05);
+        ctx.fillStyle = pin.star ? B.accent : 'rgba(20,24,40,0.8)'; roundRect(ctx, bx, by, tw + fs * 0.5, fs * 1.45, fs * 0.35); ctx.fill();
+        ctx.fillStyle = pin.star ? B.navy : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(pin.name, bx + (tw + fs * 0.5) / 2, by + fs * 1.05);
+        if (pin.sub) { const ss = fs * 0.6; ctx.font = font(440, ss, B.font); const sw = ctx.measureText(pin.sub).width;
+          const sx = end ? bx + tw + fs * 0.5 - sw - ss * 0.6 : bx, sy = by + fs * 1.6;   // under the name, aligned to its inner edge so it stays on screen
+          ctx.fillStyle = 'rgba(20,24,40,0.85)'; roundRect(ctx, sx, sy, sw + ss * 0.6, ss * 1.5, ss * 0.35); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.fillText(pin.sub, sx + (sw + ss * 0.6) / 2, sy + ss * 1.08); }
       });
       ctx.restore();
       ctx.save(); ctx.globalAlpha = alpha * ease((t - (g.props.title_at || 0)) / 0.35);
