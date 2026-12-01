@@ -716,9 +716,10 @@ function Studio({ db, caps, me }) {
   const rules = useCol(db, 'rules', ['created_at', 'asc'], 500);
   const renders = useCol(db, 'renders', ['created_at', 'desc'], 300);
   const stations = useCol(db, 'stations');
+  const transfers = useCol(db, 'transfers', ['at', 'desc'], 100);
   const settings = useDoc(db, 'settings/main') || {};
   const brand = useDoc(db, 'library/brand');
-  const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
+  const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, transfers: transfers.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
   useZameretInbox(S);
   const hash = useHash();
   const waiting = S.productions.filter((p) => p.turn === 'you').length;
@@ -1980,7 +1981,39 @@ function Finals() {
         : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה (חלון האישור של Claude), ואז ללחוץ שוב.' : 'לא הצלחתי לפתוח את התיקייה: ' + m); }
   };
   const cur = sel && all.find((r) => r.id === sel);
-  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
+  // pulling the file to this computer (when it sits on another one)
+  const txFor = (r) => (S.transfers || []).find((t) => t.render_id === r.id && t.status !== 'expired' && t.status !== 'failed') || (S.transfers || []).find((t) => t.render_id === r.id);
+  const stationOf = (r) => S.stations.find((x) => x.id === r.station);
+  const online = (r) => { const st = stationOf(r); return st && Date.now() - Date.parse(st.last_seen || 0) < 120000; };
+  const [pulling, setPulling] = useState({});
+  const asked = useRef({});
+  const doPull = async (t) => {
+    setPulling((x) => ({ ...x, [t.render_id]: 0.001 }));
+    try { await pullTransfer(S, t, (f) => setPulling((x) => ({ ...x, [t.render_id]: f }))); toast('הסרטון נשמר במחשב הזה'); }
+    catch (e) { toast('ההורדה נכשלה: ' + (e && (e.code || e.message) || e), true); }
+    finally { setPulling((x) => { const y = { ...x }; delete y[t.render_id]; return y; }); }
+  };
+  const request = async (r) => {
+    const t = txFor(r);
+    if (t && t.status === 'ready') return doPull(t);
+    if (t && (t.status === 'requested' || t.status === 'sending')) { toast('הבקשה כבר בדרך'); return; }
+    asked.current[r.id] = true;
+    await safe(S.db.collection('transfers').add({ render_id: r.id, station: r.station, station_name: r.station_name || '', path: r.output.path, filename: r.output.filename || 'video.mp4', title: r.title, status: 'requested', requested_by: S.me || null, at: now() }),
+      online(r) ? 'ביקשתי את הקובץ מ' + (r.station_name || 'המחשב שמחזיק אותו') + '. ההורדה תתחיל כשהוא יישלח.' : (r.station_name || 'המחשב שמחזיק את הקובץ') + ' לא מחובר עכשיו. הבקשה תחכה, והקובץ יישלח כשהסטודיו ייפתח בו.');
+  };
+  // start the download by itself when a file this viewer asked for becomes ready
+  useEffect(() => { for (const t of S.transfers || []) if (t.status === 'ready' && asked.current[t.render_id] && pulling[t.render_id] == null) { asked.current[t.render_id] = false; doPull(t); } }, [S.transfers]);
+  const pullLabel = (r) => {
+    if (pulling[r.id] != null) return 'מוריד… ' + Math.round(pulling[r.id] * 100) + '%';
+    const t = txFor(r); if (!t) return '⬇ הורד למחשב הזה';
+    if (t.status === 'requested') return online(r) ? 'מבקש מ' + (r.station_name || 'המחשב') + '…' : 'מחכה ש' + (r.station_name || 'המחשב') + ' יידלק';
+    if (t.status === 'sending') return 'נשלח… ' + Math.round((t.progress || 0) * 100) + '%';
+    if (t.status === 'ready') return '⬇ הורד למחשב הזה';
+    return '⬇ הורד למחשב הזה';
+  };
+  const pullable = (r) => r.output.path && r.station && !here(r);
+  const lastFail = (r) => { const t = (S.transfers || []).find((x) => x.render_id === r.id); return t && t.status === 'failed' ? t.error : ''; };
+  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. ממחשב אחר: "⬇ הורד למחשב הזה" מושך את הקובץ מהמחשב שמחזיק אותו (הוא צריך להיות דלוק עם הסטודיו פתוח). לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
     <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
     ${!list.length ? html`<div className="empty">${all.length ? 'אין סרטונים בחיפוש הזה.' : 'עוד אין סרטונים סופיים. הם יופיעו כאן אחרי רינדור בשלב "רינדור".'}</div>` : html`
     <div className="stack">
@@ -1988,7 +2021,9 @@ function Finals() {
         <div className="stack"><b>${cur.title}</b>
           <div className="faint">${cur.format} · גרסה ${cur.version} · ${mb(cur.output.size)} · ${fmtDate(cur.finished_at)}</div>
           <div className="faint" style=${{ wordBreak: 'break-all' }}>${cur.station_name ? 'במחשב: ' + cur.station_name : ''}<br/>${cur.output.path || cur.output.filename || ''}</div>
-          <div className="row"><button className="sm primary" onClick=${() => reveal(cur)}>📂 פתח את התיקייה עם הקובץ</button>
+          ${lastFail(cur) ? html`<div className="faint" style=${{ color: 'rgb(var(--s-red))' }}>ההעברה האחרונה נכשלה: ${lastFail(cur)}</div>` : null}
+          <div className="row">${pullable(cur) ? html`<button className="sm primary" disabled=${pulling[cur.id] != null} onClick=${() => request(cur)}>${pullLabel(cur)}</button>` : null}
+            <button className=${'sm' + (pullable(cur) ? '' : ' primary')} onClick=${() => reveal(cur)}>📂 פתח את התיקייה עם הקובץ</button>
             ${here(cur) ? html`<button className="sm" onClick=${() => act(desk.shell.openPath, cur)}>נגן את הקובץ</button>` : null}
             ${cur.output.path ? html`<button className="sm" onClick=${() => navigator.clipboard.writeText(cur.output.path).then(() => toast('הנתיב הועתק'), () => toast('לא הצלחתי להעתיק'))}>העתק נתיב</button>` : null}
             <a className="sm" href=${'#p-' + cur.production_id}>להפקה</a><button className="ghost sm" onClick=${() => setSel(null)}>סגור</button></div></div></div>` : null}
@@ -1998,7 +2033,8 @@ function Finals() {
           <td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}</td><td className="hide-sm">${r.version}</td><td className="hide-sm num">${mb(r.output.size)}</td>
           <td>${here(r) ? html`<span className="pill ok">במחשב הזה</span>` : html`<span className="faint">${r.station_name || (r.output.path ? '' : 'הורד בדפדפן')}</span>`}</td>
           <td className="faint hide-sm">${fmtDate(r.finished_at)}</td>
-          <td style=${{ width: 1, whiteSpace: 'nowrap' }}><button className="sm" title="פתח את התיקייה עם הקובץ" onClick=${(e) => { e.stopPropagation(); reveal(r); }}>📂 בתיקייה</button></td></tr>`)}
+          <td style=${{ width: 1, whiteSpace: 'nowrap' }}>${pullable(r) ? html`<button className="sm" disabled=${pulling[r.id] != null} title="מושך את הקובץ מהמחשב שמחזיק אותו ושומר אותו במחשב הזה" onClick=${(e) => { e.stopPropagation(); request(r); }}>${pullLabel(r)}</button>` :
+            html`<button className="sm" title="פתח את התיקייה עם הקובץ" onClick=${(e) => { e.stopPropagation(); reveal(r); }}>📂 בתיקייה</button>`}</td></tr>`)}
       </tbody></table></div></div>`}`;
 }
 
@@ -2127,6 +2163,10 @@ async function tick(S) {
     await S.db.doc('renders/' + r.id).update(n > 3 ? { status: 'failed', error: 'הרינדור נקטע שלוש פעמים', finished_at: now() }
       : { status: 'queued', progress: 0, requeued: n, note: 'הרינדור נקטע (הדף נטען מחדש או שהמחשב נסגר) והוחזר לתור' }).catch(() => {});
   }
+  // someone on another computer asked for a final file that sits on this one: send it before taking the next render
+  const tx = (S.transfers || []).find((t) => t.status === 'requested' && t.station === sid);
+  if (tx) { await runTransfer(S, sid, tx); return; }
+  await expireTransfers(S, sid);
   const night = inNight(S.settings);
   const candidates = S.renders.filter((r) => r.status === 'queued' && (r.priority === 'now' || night)).sort((a, b) => (a.priority === 'now' ? -1 : 1) - (b.priority === 'now' ? -1 : 1) || String(a.created_at).localeCompare(String(b.created_at)));
   // the weaker station takes shorter jobs first
@@ -2140,6 +2180,55 @@ async function tick(S) {
     return;
   }
 }
+// ---- pulling a final file from the computer that holds it ----
+// The holding station reads the file and stores it in the studio's asset store in pieces (each under the 20 MB
+// per-file limit, with an 8-byte header so no piece can look like markup). The person who asked joins the pieces
+// and saves the video on their own computer. Pieces are removed after a day.
+const TX_PART = 18 * 1024 * 1024, TX_HEAD = new TextEncoder().encode('ZSPART01'), TX_TTL_H = 24;
+async function runTransfer(S, sid, t) {
+  workerState.running = true; workerState.progress = { id: t.id, title: t.title, p: 0, label: 'שולח קובץ' }; emitWorker();
+  const tref = S.db.doc('transfers/' + t.id);
+  try {
+    const desk = S.caps.desktop, assets = S.caps.assets;
+    if (!(desk && desk.fs)) throw new Error('המחשב הזה פתוח בדפדפן ולא באפליקציית Claude, אז אין לו גישה לקבצים');
+    if (!assets) throw new Error('למחשב הזה אין הרשאת העלאה בסטודיו (צריך עורך)');
+    await tref.update({ status: 'sending', progress: 0, started_at: now() });
+    let bytes;
+    try { bytes = await desk.fs.readFile(t.path); }
+    catch (e) { const m = String(e && e.message || e); throw new Error(m.startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה במחשב הזה' : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה' : m.startsWith('EFBIG') ? 'הקובץ גדול מדי לקריאה' : m); }
+    const parts = []; const n = Math.ceil(bytes.length / TX_PART);
+    for (let i = 0; i < n; i++) {
+      const piece = new Blob([TX_HEAD, bytes.subarray(i * TX_PART, Math.min(bytes.length, (i + 1) * TX_PART))], { type: 'video/mp4' });
+      let up = null;
+      for (let a = 0; a < 3 && !up; a++) { try { up = await assets.upload(piece); } catch (e) { if (a === 2 || (e && e.code) === 'quota_or_state') throw new Error(e && e.code === 'quota_or_state' ? 'אין מספיק מקום באחסון של הסטודיו' : 'ההעלאה נכשלה: ' + (e && (e.code || e.message))); await new Promise((r) => setTimeout(r, 3000)); } }
+      parts.push(up.id);
+      workerState.progress = { id: t.id, title: t.title, p: (i + 1) / n, label: 'שולח חלק ' + (i + 1) + ' מתוך ' + n }; emitWorker();
+      await tref.update({ progress: (i + 1) / n }).catch(() => {});
+    }
+    await tref.update({ status: 'ready', parts, size: bytes.length, ready_at: now(), progress: 1 });
+  } catch (e) {
+    await tref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});
+  } finally { workerState.running = false; workerState.progress = null; emitWorker(); }
+}
+async function expireTransfers(S, sid) {
+  const old = (S.transfers || []).filter((t) => t.station === sid && t.status === 'ready' && Date.now() - Date.parse(t.ready_at || 0) > TX_TTL_H * 3600000);
+  for (const t of old) {
+    for (const id of t.parts || []) await S.caps.assets.delete(id).catch(() => {});
+    await S.db.doc('transfers/' + t.id).update({ status: 'expired', parts: [] }).catch(() => {});
+  }
+}
+async function pullTransfer(S, t, onProgress) {
+  const chunks = [];
+  for (let i = 0; i < t.parts.length; i++) {
+    const res = await fetch('/_blob/' + t.parts[i]); if (!res.ok) throw new Error('חלק ' + (i + 1) + ' לא נטען');
+    chunks.push(new Uint8Array(await res.arrayBuffer()).subarray(TX_HEAD.length)); onProgress && onProgress((i + 1) / t.parts.length);
+  }
+  const blob = new Blob(chunks, { type: 'video/mp4' });
+  if (S.caps.downloads) await S.caps.downloads.save({ filename: t.filename, data: blob });
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = t.filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  await S.db.doc('transfers/' + t.id).update({ pulled: (t.pulled || 0) + 1, last_pulled_at: now(), last_pulled_by: S.me || null }).catch(() => {});
+}
+
 async function runRender(S, sid, st, r) {
   workerState.running = true; workerState.progress = { id: r.id, title: r.title, p: 0, label: 'מתחיל' }; emitWorker();
   const rref = S.db.doc('renders/' + r.id);
