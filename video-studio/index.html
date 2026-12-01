@@ -506,7 +506,7 @@ let toastTimer;
 function toast(msg, err) {
   const el = document.getElementById('toast') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'toast' });
   el.className = 'toast' + (err ? ' err' : ''); el.textContent = msg; el.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, err ? 6000 : 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, err ? 6000 : Math.max(2600, String(msg).length * 70));   // long explanations stay long enough to read
 }
 async function safe(p, okMsg) {
   try { const r = await p; if (okMsg) toast(okMsg); return r; }
@@ -1968,8 +1968,19 @@ function Finals() {
   const mb = (n) => n ? (n / 1048576).toFixed(0) + ' MB' : '';
   const here = (r) => desk && desk.shell && r.station && r.station === sid && r.output.path;
   const act = (f, r) => f(r.output.path).catch((e) => toast(String(e && e.message || e).startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה' : 'לא הצלחתי לפתוח: ' + (e && e.message || e)));
+  // "find it on the computer": opens the folder with the file selected, so it can be dragged into WhatsApp / mail.
+  // Works in the Claude desktop app on the computer that rendered it; anywhere else it says where the file is.
+  const where = (r) => r.station_name ? 'במחשב "' + r.station_name + '"' : 'במחשב שרינדר אותו';
+  const reveal = async (r) => {
+    if (!r.output.path) { toast('הסרטון הזה הורד דרך הדפדפן, אז הוא בתיקיית ההורדות ' + where(r)); return; }
+    if (!(desk && desk.shell)) { toast('הקובץ שמור ' + where(r) + '. כדי לפתוח את התיקייה, פתח שם את הסטודיו באפליקציית Claude למחשב (לא בדפדפן).'); return; }
+    try { await desk.shell.showItemInFolder(r.output.path); }
+    catch (e) { const m = String(e && e.message || e);
+      toast(m.startsWith('ENOENT') ? (here(r) ? 'הקובץ כבר לא נמצא בתיקייה. אולי הועבר או נמחק.' : 'הקובץ שמור ' + where(r) + ', לא במחשב הזה. אפשר להעתיק את הנתיב ולפתוח אותו שם.')
+        : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה (חלון האישור של Claude), ואז ללחוץ שוב.' : 'לא הצלחתי לפתוח את התיקייה: ' + m); }
+  };
   const cur = sel && all.find((r) => r.id === sel);
-  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
+  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
     <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
     ${!list.length ? html`<div className="empty">${all.length ? 'אין סרטונים בחיפוש הזה.' : 'עוד אין סרטונים סופיים. הם יופיעו כאן אחרי רינדור בשלב "רינדור".'}</div>` : html`
     <div className="stack">
@@ -1977,15 +1988,17 @@ function Finals() {
         <div className="stack"><b>${cur.title}</b>
           <div className="faint">${cur.format} · גרסה ${cur.version} · ${mb(cur.output.size)} · ${fmtDate(cur.finished_at)}</div>
           <div className="faint" style=${{ wordBreak: 'break-all' }}>${cur.station_name ? 'במחשב: ' + cur.station_name : ''}<br/>${cur.output.path || cur.output.filename || ''}</div>
-          <div className="row">${here(cur) ? html`<button className="sm primary" onClick=${() => act(desk.shell.openPath, cur)}>פתח את הקובץ</button><button className="sm" onClick=${() => act(desk.shell.showItemInFolder, cur)}>הצג בתיקייה</button>` : null}
+          <div className="row"><button className="sm primary" onClick=${() => reveal(cur)}>📂 פתח את התיקייה עם הקובץ</button>
+            ${here(cur) ? html`<button className="sm" onClick=${() => act(desk.shell.openPath, cur)}>נגן את הקובץ</button>` : null}
             ${cur.output.path ? html`<button className="sm" onClick=${() => navigator.clipboard.writeText(cur.output.path).then(() => toast('הנתיב הועתק'), () => toast('לא הצלחתי להעתיק'))}>העתק נתיב</button>` : null}
             <a className="sm" href=${'#p-' + cur.production_id}>להפקה</a><button className="ghost sm" onClick=${() => setSel(null)}>סגור</button></div></div></div>` : null}
-      <div className="tbl"><table><thead><tr><th>סרטון</th><th>פורמט</th><th className="hide-sm">גרסה</th><th className="hide-sm">גודל</th><th>איפה</th><th className="hide-sm">הסתיים</th></tr></thead><tbody>
+      <div className="tbl"><table><thead><tr><th>סרטון</th><th>פורמט</th><th className="hide-sm">גרסה</th><th className="hide-sm">גודל</th><th>איפה</th><th className="hide-sm">הסתיים</th><th></th></tr></thead><tbody>
         ${list.map((r) => html`<tr key=${r.id} className=${'click' + (sel === r.id ? ' on' : '')} onClick=${() => setSel(sel === r.id ? null : r.id)}>
           <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${r.title}</div><div className="faint clamp1">${r.output.filename || ''}</div></td>
           <td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}</td><td className="hide-sm">${r.version}</td><td className="hide-sm num">${mb(r.output.size)}</td>
           <td>${here(r) ? html`<span className="pill ok">במחשב הזה</span>` : html`<span className="faint">${r.station_name || (r.output.path ? '' : 'הורד בדפדפן')}</span>`}</td>
-          <td className="faint hide-sm">${fmtDate(r.finished_at)}</td></tr>`)}
+          <td className="faint hide-sm">${fmtDate(r.finished_at)}</td>
+          <td style=${{ width: 1, whiteSpace: 'nowrap' }}><button className="sm" title="פתח את התיקייה עם הקובץ" onClick=${(e) => { e.stopPropagation(); reveal(r); }}>📂 בתיקייה</button></td></tr>`)}
       </tbody></table></div></div>`}`;
 }
 
