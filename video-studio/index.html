@@ -1972,14 +1972,14 @@ function Finals() {
   return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
     <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
     ${!list.length ? html`<div className="empty">${all.length ? 'אין סרטונים בחיפוש הזה.' : 'עוד אין סרטונים סופיים. הם יופיעו כאן אחרי רינדור בשלב "רינדור".'}</div>` : html`
-    <div className=${cur ? 'player' : ''}>
-      ${cur ? html`<div className="stack" key=${cur.id}><${FinalPreview} r=${cur} />
-        <div className="card" style=${{ padding: 12 }}><b>${cur.title}</b>
+    <div className="stack">
+      ${cur ? html`<div className="card player" key=${cur.id}><div className="stack"><${FinalPreview} r=${cur} /></div>
+        <div className="stack"><b>${cur.title}</b>
           <div className="faint">${cur.format} · גרסה ${cur.version} · ${mb(cur.output.size)} · ${fmtDate(cur.finished_at)}</div>
           <div className="faint" style=${{ wordBreak: 'break-all' }}>${cur.station_name ? 'במחשב: ' + cur.station_name : ''}<br/>${cur.output.path || cur.output.filename || ''}</div>
           <div className="row">${here(cur) ? html`<button className="sm primary" onClick=${() => act(desk.shell.openPath, cur)}>פתח את הקובץ</button><button className="sm" onClick=${() => act(desk.shell.showItemInFolder, cur)}>הצג בתיקייה</button>` : null}
             ${cur.output.path ? html`<button className="sm" onClick=${() => navigator.clipboard.writeText(cur.output.path).then(() => toast('הנתיב הועתק'), () => toast('לא הצלחתי להעתיק'))}>העתק נתיב</button>` : null}
-            <a className="sm" href=${'#p-' + cur.production_id}>להפקה</a></div></div></div>` : null}
+            <a className="sm" href=${'#p-' + cur.production_id}>להפקה</a><button className="ghost sm" onClick=${() => setSel(null)}>סגור</button></div></div></div>` : null}
       <div className="tbl"><table><thead><tr><th>סרטון</th><th>פורמט</th><th className="hide-sm">גרסה</th><th className="hide-sm">גודל</th><th>איפה</th><th className="hide-sm">הסתיים</th></tr></thead><tbody>
         ${list.map((r) => html`<tr key=${r.id} className=${'click' + (sel === r.id ? ' on' : '')} onClick=${() => setSel(sel === r.id ? null : r.id)}>
           <td className="main-col"><div className="clamp1" style=${{ fontWeight: 500 }}>${r.title}</div><div className="faint clamp1">${r.output.filename || ''}</div></td>

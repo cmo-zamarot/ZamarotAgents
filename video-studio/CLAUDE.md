@@ -3,6 +3,8 @@
 The studio is an Artifact app: https://claude.ai/artifact/4a9wU3vcK1mjBxWMjnydkW
 Source: `video-studio/index.html` (UI), `video-studio/engine.js` (shared player + renderer).
 Every publish reloads the page on the render stations and kills a render in progress: before publishing, check `renders` for `status: rendering` and wait for it to finish when you can. (Stations requeue a render whose heartbeat stopped for 2 minutes, or their own render after a reload, up to 3 times.)
+A publish also resets the stations' "full-access" allow (desktop permission): the next file save on each station asks again, and a render waits at 100% until someone clicks Allow there. So publish rarely, and tell the user to watch for that dialog after a publish.
+Finished renders are listed on the "סרטונים סופיים" page (`#finals`): live preview of that timeline version, open / show in folder on the station that holds the file.
 Republish with the Artifact tool from `video-studio/index.html` with `url` set to the link above, and `files: {"engine.js": "video-studio/engine.js"}` when the engine changes. Do not touch `fonts/` (copied from the design system).
 
 The user (Hebrew speaker) works only in the app. You work behind it: read the queue, do the job, write results back, hand the turn back. Reply to the user in Hebrew.
