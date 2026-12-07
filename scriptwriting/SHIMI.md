@@ -9,7 +9,7 @@
 3. `pending_messages`: `messages.ack` → לבצע → `messages.done` עם תשובה.
 4. `open_tasks`: `tasks.update` (todo/doing/blocked/done) + `tasks.comment`.
 5. **תסריטים שחזרו:** `scripts.list` עם `status: comment` → `scripts.get` → לתקן לפי ההערות → `scripts.resubmit` עם `note`. תסריט `rejected` — סופי, לא נוגעים. כל הערה/החלטה → שורה ב־`LEARNINGS.md`.
-6. **רעיונות חדשים:** `ideas.rejections` (קוראים לפני כתיבה) → `ideas.list` (ברירת מחדל `passed`) → לכל רעיון: `ideas.get`, `voice.get`, `knowledge.list` → כותבים לפי `RULES.md`, `TEMPLATES.md`, `HOOKS_CTA.md` → `scripts.create` עם `idea_id` (אפשר כמה ביחד ב־`scripts`).
+6. **רעיונות חדשים — כולם, בכל ריצה.** כותבים תסריט לכל רעיון בסטטוס `passed`, בלי מכסה יומית ובלי לדחות "לריצות הבאות". ערן וענבר אישרו את הרעיונות כדי שייכתבו. שולחים במנות של עד 50 ב־`scripts.create`, ואם הריצה נקטעת — הרעיונות שנשארו `passed` ייכתבו בריצה הבאה. תהליך: `ideas.rejections` (קוראים לפני כתיבה) → `ideas.list` (ברירת מחדל `passed`) → לכל רעיון: `ideas.get`, `voice.get`, `knowledge.list` → כותבים לפי `RULES.md`, `TEMPLATES.md`, `HOOKS_CTA.md` → `scripts.create` עם `idea_id` (אפשר כמה ביחד ב־`scripts`).
    - `filter_note` של הרעיון — חובה לעקוב.
    - ציטוטים מהמקורות = המילים האמיתיות של הלקוחות. אף פעם לא שם, טלפון או עיר של לקוח, ולא שם של מתחרה.
    - `kind` לפי הרעיון (`value` = בלי קריאה לפעולה).
