@@ -446,7 +446,7 @@ const STAGES = [
   { key: 'script', label: 'תסריט' },
   { key: 'voice', label: 'קול' },
   { key: 'storyboard', label: 'סטוריבורד' },
-  { key: 'looks', label: 'תמונות ומראות' },
+  { key: 'looks', label: 'אישור תמונות' },
   { key: 'generate', label: 'יצירת מקטעים' },
   { key: 'timeline', label: 'ציר זמן' },
   { key: 'managers', label: 'אישור מנהלים' },
@@ -1033,7 +1033,7 @@ function ClaudeStatus({ productionId, compact }) {
 }
 
 // ---------------- Inbox: everything waiting at one stage, across productions ----------------
-const INBOX = [['script', 'תסריטים'], ['voice', 'קול'], ['storyboard', 'סטוריבורד'], ['looks', 'תמונות ומראות'], ['generate', 'מקטעים'], ['timeline', 'צירי זמן'], ['outputs', 'פלטים']];
+const INBOX = [['script', 'תסריטים'], ['voice', 'קול'], ['storyboard', 'סטוריבורד'], ['looks', 'תמונות'], ['generate', 'מקטעים'], ['timeline', 'צירי זמן'], ['outputs', 'פלטים']];
 function Inbox({ stage }) {
   const S = useStudio();
   const label = (INBOX.find((x) => x[0] === stage) || [])[1] || stage;
@@ -1509,90 +1509,50 @@ function GenThumb({ g, selected, onClick, children }) {
 }
 
 // ----- Looks -----
-// Which look plays where in this video: a main look, a second angle, and a per-segment override.
-// Stored as production.cast {main, angle, segments:{sid: gen_id}}; generate_clips uses it.
-const AVATAR_TOOLS = { avatar: 'main', zoom: 'main', avatar_angle: 'angle' };
-function Cast({ p, segs, looks, mine }) {
-  const S = useStudio();
-  const cast = p.cast || {};
-  const usable = looks.filter((g) => g.rating !== 'rejected');
-  const byId = Object.fromEntries(usable.map((g) => [g.id, g]));
-  const avSegs = (segs || []).filter((s) => AVATAR_TOOLS[(s.visual || {}).tool]);
-  const needAngle = !cast.angle && avSegs.some((s) => AVATAR_TOOLS[s.visual.tool] === 'angle' && !(cast.segments || {})[s.id]);
-  const pick = async (role, g) => {
-    if (g && !g.rating) await rateGen(S, g, 'great');   // choosing a look for the video approves it
-    await safe(S.db.doc('productions/' + p.id).update({ cast: { ...cast, [role]: g ? g.id : null }, updated_at: now() }), g ? 'נבחר' : 'הוסר');
-  };
-  const pickSeg = async (sid, gid) => {
-    const segsMap = { ...(cast.segments || {}) }; if (gid) segsMap[sid] = gid; else delete segsMap[sid];
-    const g = byId[gid]; if (g && !g.rating) await rateGen(S, g, 'great');
-    await safe(S.db.doc('productions/' + p.id).update({ cast: { ...cast, segments: segsMap }, updated_at: now() }));
-  };
-  const slot = (role, label, hint) => { const g = byId[cast[role]];
-    return html`<div className="cast-slot"><b>${label}</b><span className="faint">${hint}</span>
-      ${g ? html`<div className="cast-pic"><img src=${g.url} alt=${g.title || ''} /><span>${g.title || ''}</span>${mine ? html`<button className="ghost sm" onClick=${() => pick(role, null)}>החלף</button>` : null}</div>`
-        : html`<div className="cast-empty">${mine ? 'בחר מהתמונות למטה ("לראשי" / "לזווית")' : 'לא נבחר'}</div>`}</div>`; };
-  const segLook = (s) => (cast.segments || {})[s.id] || cast[AVATAR_TOOLS[s.visual.tool]];
-  return html`<div className="card"><h3>המראות בסרטון הזה</h3>
-    <div className="faint">איזה מראה של המציג מופיע בכל מקום שהוא מדבר. ברירת המחדל: הראשי בכל המקטעים, והזווית השנייה במקטעים שתוכננו מזווית שנייה. אפשר להחליף מראה למקטע מסוים.</div>
-    <div className="cast-slots">${slot('main', 'מראה ראשי', 'פתיח, סגיר ורוב הקטעים')}${slot('angle', 'זווית שנייה', avSegs.some((s) => s.visual.tool === 'avatar_angle') ? 'לקטעים שתוכננו מזווית שנייה' : 'לא חובה בסרטון הזה')}</div>
-    ${avSegs.length ? html`<div className="tbl"><table><thead><tr><th>מקטע</th><th>מה נאמר</th><th>מראה</th></tr></thead><tbody>
-      ${avSegs.map((s) => { const g = byId[segLook(s)]; return html`<tr key=${s.id}><td className="faint">${(s.index || 0) + 1} · ${s.visual.tool === 'avatar_angle' ? 'זווית שנייה' : 'ראשי'}</td>
-        <td className="main-col"><div className="clamp1">${s.text}</div></td>
-        <td style=${{ whiteSpace: 'nowrap' }}>${g ? html`<img className="cast-mini" src=${g.url} alt="" />` : null}
-          ${mine ? html`<select id=${'cast-' + s.id} value=${(cast.segments || {})[s.id] || ''} onChange=${(e) => pickSeg(s.id, e.target.value)}>
-            <option value="">${s.visual.tool === 'avatar_angle' ? 'כמו הזווית השנייה' : 'כמו הראשי'}</option>
-            ${usable.map((x) => html`<option key=${x.id} value=${x.id}>${x.title || x.id}</option>`)}</select>` : html`<span className="faint">${g ? g.title : 'לא נבחר'}</span>`}</td></tr>`; })}
-    </tbody></table></div>` : html`<div className="faint">אין בסטוריבורד מקטעים עם המציג.</div>`}
-    ${mine ? html`<div className="row"><button className="go" disabled=${!cast.main || needAngle} onClick=${() => {
-        const ids = [...new Set([cast.main, cast.angle, ...Object.values(cast.segments || {})].filter(Boolean))];
-        return advance(S, p, 'generate', 'generate_clips', { look_ids: ids, cast: { ...cast, by_segment: Object.fromEntries(avSegs.map((s) => [s.id, segLook(s)])) } });
-      }}>המראות נבחרו. שלח ליצירת מקטעים</button>
-      ${!cast.main ? html`<span className="faint">צריך לבחור מראה ראשי</span>` : needAngle ? html`<span className="faint">צריך לבחור זווית שנייה (או מראה לכל מקטע מזווית שנייה)</span>` : null}</div>` : null}
-  </div>`;
-}
 function Looks({ p, segs }) {
+  // The video's image approval step (user, 2026-12-10): the images made for this video are approved or rejected here,
+  // like the script, the voice and the storyboard. Approved = approved for this video AND saved to the image bank.
   const S = useStudio();
   const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 400);
   const mine = p.stage === 'looks' && p.turn === 'you';
   const looks = gens.docs.filter((g) => g.production_id === p.id && g.purpose === 'look');
-  const approved = looks.filter((g) => g.rating === 'great' || g.rating === 'usable');
+  const ok = (g) => g.rating === 'great' || g.rating === 'usable';
+  const approved = looks.filter(ok);
+  const pending = looks.filter((g) => !g.rating);
+  const rejected = looks.filter((g) => g.rating === 'rejected');
   const shown = looks.filter((g) => g.rating !== 'rejected');
   const [rej, setRej] = useState(null);
   const have = new Set(looks.map((g) => g.asset_id || g.url));
   const libSeen = new Set();
-  const lib = gens.docs.filter((g) => g.purpose === 'look' && g.production_id !== p.id && (g.rating === 'great' || g.rating === 'usable') && (!g.presenter || g.presenter === p.presenter))
+  const lib = gens.docs.filter((g) => g.purpose === 'look' && g.production_id !== p.id && ok(g) && (!g.presenter || g.presenter === p.presenter))
     .filter((g) => { const k = g.asset_id || g.url; if (have.has(k) || libSeen.has(k)) return false; libSeen.add(k); return true; });
-  const reuse = async (g) => {
+  const approve = (g) => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }));
+  const fromBank = async (g) => {
     const { id, version, rated_at, reasons, note, ...rest } = g;
-    await safe(S.db.collection('generations').add({ ...rest, production_id: p.id, rating: g.rating, reused_from: g.id, cost_usd: 0, created_at: now() }), 'נוסף להפקה מהספרייה');
+    await safe(S.db.collection('generations').add({ ...rest, production_id: p.id, rating: 'great', rated_at: now(), reused_from: g.id, cost_usd: 0, created_at: now() }), 'נוסף לסרטון מהבנק');
     await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: 1, reused: true, recipe: { prompt: g.prompt, model: g.model } });
   };
-  return html`<${StageGate} p=${p} stage="looks"><div className="card"><h2>תמונות ומראות</h2>
-    <div className="faint">לוקיישן, לבוש וזוויות למציג. אשר את מה שמתאים, ופסול עם סיבה את מה שלא. פריט שאושר נשמר בספריית היצירות לשימוש חוזר.</div>
-    ${looks.some((g) => g.rating === 'rejected') ? html`<div className="faint">${looks.filter((g) => g.rating === 'rejected').length} תמונות שנפסלו מוסתרות. הן נשמרות בספרייה תחת "נפסלו".</div>` : null}
-    ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
-      html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${(p.cast || {}).main === g.id || (p.cast || {}).angle === g.id}>
+  return html`<${StageGate} p=${p} stage="looks"><div className="card"><h2>אישור תמונות לסרטון</h2>
+    <div className="faint">התמונות של המציג שנוצרו לסרטון הזה. תמונה שתאשר תשמש בסרטון ותישמר בבנק התמונות לסרטונים הבאים. תמונה שתפסול עם סיבה, Claude יחליף בחדשה.</div>
+    ${looks.length ? html`<div className="row" style=${{ gap: 8 }}><${Pill} tone="ok">${approved.length} מאושרות<//>${pending.length ? html`<${Pill} tone="you">${pending.length} מחכות לך<//>` : null}${rejected.length ? html`<span className="faint">${rejected.length} נפסלו ומוסתרות</span>` : null}</div>` : null}
+    ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות לסרטון.' : 'אין עדיין תמונות לסרטון. אפשר להוסיף מהבנק למטה.'}</div>` :
+      html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${ok(g)}>
         <span>${g.title || g.angle || ''}</span>
-        ${(p.cast || {}).main === g.id ? html`<${Pill} tone="you">מראה ראשי<//>` : (p.cast || {}).angle === g.id ? html`<${Pill} tone="you">זווית שנייה<//>` : null}
-        ${mine && (p.cast || {}).main !== g.id && (p.cast || {}).angle !== g.id ? html`<div className="row" style=${{ gap: 6 }}>
-          <button className="sm primary" onClick=${async () => { if (!g.rating) await rateGen(S, g, 'great'); await safe(S.db.doc('productions/' + p.id).update({ cast: { ...(p.cast || {}), main: g.id } }), 'נבחר כמראה ראשי'); }}>לראשי</button>
-          <button className="sm" onClick=${async () => { if (!g.rating) await rateGen(S, g, 'great'); await safe(S.db.doc('productions/' + p.id).update({ cast: { ...(p.cast || {}), angle: g.id } }), 'נבחר לזווית שנייה'); }}>לזווית</button></div>` : null}
-        ${g.rating ? html`<div className="row" style=${{ gap: 6 }}><${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>
-          ${mine && g.rating !== 'rejected' ? html`<button className="ghost sm" title="בחרת בטעות? מחזיר את התמונה לבחירה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'הדירוג בוטל')}>שנה</button>` : null}</div>` : mine ? html`<div className="row">
-          <button className="sm go" onClick=${() => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>מעולה</button>
-          <button className="sm" onClick=${() => rateGen(S, g, 'usable').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>שמיש</button>
-          <button className="sm danger" onClick=${() => setRej(g)}>פסול</button></div>` : null}
+        ${ok(g) ? html`<div className="row" style=${{ gap: 6 }}><${Pill} tone="ok">מאושרת לסרטון<//>
+            ${mine ? html`<button className="ghost sm" title="אישרת בטעות? מחזיר את התמונה להחלטה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'האישור בוטל')}>בטל</button>` : null}</div>`
+          : mine ? html`<div className="row" style=${{ gap: 6 }}><button className="sm go" onClick=${() => approve(g)}>אשר</button><button className="sm danger" onClick=${() => setRej(g)}>פסול</button></div>`
+          : html`<span className="faint">מחכה לאישור</span>`}
       <//>`)}</div>`}
     ${rej ? html`<${RejectBox} stage="looks" sendLabel="פסול וצור חדשה" onCancel=${() => setRej(null)} onSend=${async (reasons, note) => {
         await rateGen(S, rej, 'rejected', reasons, note);
         await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: rej.id, verdict: 'rejected', reasons, note, attempt: rej.attempt || 1, recipe: { prompt: rej.prompt, model: rej.model } });
         await enqueue(S, 'regenerate_look', p.id, { gen_id: rej.id, reasons, note }); setRej(null); }} />` : null}
+    ${mine ? html`<div className="row"><button className="go" disabled=${!approved.length} onClick=${() => advance(S, p, 'generate', 'generate_clips', { look_ids: approved.map((g) => g.id) })}>אשר את התמונות והמשך ליצירת מקטעים</button>
+      <span className="faint">${!approved.length ? 'צריך לאשר לפחות תמונה אחת' : pending.length ? pending.length + ' תמונות שלא אושרו לא ישמשו בסרטון' : ''}</span></div>` : null}
   </div>
-  ${shown.length ? html`<${Cast} p=${p} segs=${segs} looks=${looks} mine=${mine} />` : null}
-  ${lib.length ? html`<div className="card"><h3>מראות מאושרים מהספרייה</h3><div className="faint">מראות שכבר אישרת בהפקות אחרות. "השתמש" מוסיף אותם להפקה הזו, בלי יצירה ובלי עלות.</div>
+  ${lib.length ? html`<div className="card"><h3>מבנק התמונות</h3><div className="faint">תמונות של ${(S.presenters.find((x) => x.id === p.presenter) || {}).name || 'המציג'} שכבר אושרו בסרטונים קודמים. "הוסף לסרטון" מאשר אותן לסרטון הזה, בלי יצירה ובלי עלות.</div>
     <div className="media-grid">${lib.map((g) => html`<${GenThumb} key=${'lib' + g.id} g=${g}><span>${g.title || g.angle || ''}</span>
-      ${mine ? html`<div className="row"><button className="sm go" onClick=${() => reuse(g)}>השתמש</button></div>` : null}<//>`)}</div></div>` : null}<//>`;
+      ${mine ? html`<div className="row"><button className="sm go" onClick=${() => fromBank(g)}>הוסף לסרטון</button></div>` : null}<//>`)}</div></div>` : null}<//>`;
 }
 
 // ----- Generate -----
@@ -2111,7 +2071,7 @@ function Generations() {
     .filter((g) => { const k = g.asset_id || g.url || g.id; if (seen.has(k)) return false; seen.add(k); return true; });
   const [sel, setSel] = useState(null);
   const [tagEdit, setTagEdit] = useState('');
-  return html`<div className="page-head"><h1>מדיה מאושרת</h1><div className="muted">כל תמונה וכל וידאו שאישרת נשמרים כאן לשימוש חוזר: מראות של המציג, איורים, B-roll וקליפים. לפני יצירה חדשה Claude מחפש כאן קודם, ובשלב "תמונות ומראות" אפשר לבחור מכאן בלי לייצר מחדש.</div></div>
+  return html`<div className="page-head"><h1>מדיה מאושרת</h1><div className="muted">כל תמונה וכל וידאו שאישרת נשמרים כאן לשימוש חוזר: מראות של המציג, איורים, B-roll וקליפים. לפני יצירה חדשה Claude מחפש כאן קודם, ובשלב "אישור תמונות" של כל סרטון אפשר להוסיף מכאן בלי לייצר מחדש.</div></div>
     <div className="row"><input id="gq" style=${{ maxWidth: 260 }} placeholder="חיפוש לפי תגית או פרומפט" value=${q} onChange=${(e) => setQ(e.target.value)} />
       <select id="gk" style=${{ width: 'auto' }} value=${kind} onChange=${(e) => setKind(e.target.value)}><option value="">הכול</option><option value="image">תמונות</option><option value="video">וידאו</option></select>
       <div className="chips">${[['', 'כל הסוגים'], ['look', 'מראות מציג'], ['illustration', 'איורים'], ['broll', 'B-roll'], ['clip', 'קליפים']].map(([k, l]) => html`<span key=${'p' + k} role="button" tabIndex="0" className=${'chip' + (purpose === k ? ' on' : '')} onClick=${() => setPurpose(k)}>${l}</span>`)}</div>
