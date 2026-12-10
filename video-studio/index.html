@@ -1526,7 +1526,8 @@ function Looks({ p }) {
     ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
       html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${g.rating === 'great' || g.rating === 'usable'}>
         <span>${g.title || g.angle || ''}</span>
-        ${g.rating ? html`<${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>` : mine ? html`<div className="row">
+        ${g.rating ? html`<div className="row" style=${{ gap: 6 }}><${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>
+          ${mine && g.rating !== 'rejected' ? html`<button className="ghost sm" title="בחרת בטעות? מחזיר את התמונה לבחירה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'הדירוג בוטל')}>שנה</button>` : null}</div>` : mine ? html`<div className="row">
           <button className="sm go" onClick=${() => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>מעולה</button>
           <button className="sm" onClick=${() => rateGen(S, g, 'usable').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>שמיש</button>
           <button className="sm danger" onClick=${() => setRej(g)}>פסול</button></div>` : null}
