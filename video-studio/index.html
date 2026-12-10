@@ -181,6 +181,12 @@ tr.click { cursor: pointer; } tr.click:hover { background: rgb(var(--surface-2))
 .log { display: grid; gap: 6px; font-size: 13px; }
 .log > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid rgb(var(--line) / .7); padding-bottom: 6px; }
 .log .pill { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere; }
+.cast-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cast-slot { display: grid; gap: 6px; padding: 10px; border: 1px solid rgb(var(--line)); border-radius: 12px; background: rgb(var(--surface-2)); }
+.cast-pic { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; }
+.cast-pic img { width: 64px; height: 96px; object-fit: cover; border-radius: 8px; }
+.cast-empty { padding: 18px 8px; text-align: center; border: 1px dashed rgb(var(--line-strong)); border-radius: 8px; color: rgb(var(--ink-faint)); font-size: 13px; }
+.cast-mini { width: 28px; height: 42px; object-fit: cover; border-radius: 5px; vertical-align: middle; margin-inline-end: 6px; }
 tr.click.on td { background: rgb(var(--surface-3)); }
 .funnel { display: grid; grid-template-columns: repeat(11, minmax(78px, 1fr)); gap: 6px; overflow-x: auto; padding-bottom: 4px; direction: rtl; }
 .funnel .fn { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; align-content: start; padding: 8px 8px 7px; border-radius: 10px; border: 1px solid rgb(var(--line)); background: rgb(var(--surface)); min-height: 96px; }
@@ -1503,7 +1509,49 @@ function GenThumb({ g, selected, onClick, children }) {
 }
 
 // ----- Looks -----
-function Looks({ p }) {
+// Which look plays where in this video: a main look, a second angle, and a per-segment override.
+// Stored as production.cast {main, angle, segments:{sid: gen_id}}; generate_clips uses it.
+const AVATAR_TOOLS = { avatar: 'main', zoom: 'main', avatar_angle: 'angle' };
+function Cast({ p, segs, looks, mine }) {
+  const S = useStudio();
+  const cast = p.cast || {};
+  const usable = looks.filter((g) => g.rating !== 'rejected');
+  const byId = Object.fromEntries(usable.map((g) => [g.id, g]));
+  const avSegs = (segs || []).filter((s) => AVATAR_TOOLS[(s.visual || {}).tool]);
+  const needAngle = !cast.angle && avSegs.some((s) => AVATAR_TOOLS[s.visual.tool] === 'angle' && !(cast.segments || {})[s.id]);
+  const pick = async (role, g) => {
+    if (g && !g.rating) await rateGen(S, g, 'great');   // choosing a look for the video approves it
+    await safe(S.db.doc('productions/' + p.id).update({ cast: { ...cast, [role]: g ? g.id : null }, updated_at: now() }), g ? 'נבחר' : 'הוסר');
+  };
+  const pickSeg = async (sid, gid) => {
+    const segsMap = { ...(cast.segments || {}) }; if (gid) segsMap[sid] = gid; else delete segsMap[sid];
+    const g = byId[gid]; if (g && !g.rating) await rateGen(S, g, 'great');
+    await safe(S.db.doc('productions/' + p.id).update({ cast: { ...cast, segments: segsMap }, updated_at: now() }));
+  };
+  const slot = (role, label, hint) => { const g = byId[cast[role]];
+    return html`<div className="cast-slot"><b>${label}</b><span className="faint">${hint}</span>
+      ${g ? html`<div className="cast-pic"><img src=${g.url} alt=${g.title || ''} /><span>${g.title || ''}</span>${mine ? html`<button className="ghost sm" onClick=${() => pick(role, null)}>החלף</button>` : null}</div>`
+        : html`<div className="cast-empty">${mine ? 'בחר מהתמונות למטה ("לראשי" / "לזווית")' : 'לא נבחר'}</div>`}</div>`; };
+  const segLook = (s) => (cast.segments || {})[s.id] || cast[AVATAR_TOOLS[s.visual.tool]];
+  return html`<div className="card"><h3>המראות בסרטון הזה</h3>
+    <div className="faint">איזה מראה של המציג מופיע בכל מקום שהוא מדבר. ברירת המחדל: הראשי בכל המקטעים, והזווית השנייה במקטעים שתוכננו מזווית שנייה. אפשר להחליף מראה למקטע מסוים.</div>
+    <div className="cast-slots">${slot('main', 'מראה ראשי', 'פתיח, סגיר ורוב הקטעים')}${slot('angle', 'זווית שנייה', avSegs.some((s) => s.visual.tool === 'avatar_angle') ? 'לקטעים שתוכננו מזווית שנייה' : 'לא חובה בסרטון הזה')}</div>
+    ${avSegs.length ? html`<div className="tbl"><table><thead><tr><th>מקטע</th><th>מה נאמר</th><th>מראה</th></tr></thead><tbody>
+      ${avSegs.map((s) => { const g = byId[segLook(s)]; return html`<tr key=${s.id}><td className="faint">${(s.index || 0) + 1} · ${s.visual.tool === 'avatar_angle' ? 'זווית שנייה' : 'ראשי'}</td>
+        <td className="main-col"><div className="clamp1">${s.text}</div></td>
+        <td style=${{ whiteSpace: 'nowrap' }}>${g ? html`<img className="cast-mini" src=${g.url} alt="" />` : null}
+          ${mine ? html`<select id=${'cast-' + s.id} value=${(cast.segments || {})[s.id] || ''} onChange=${(e) => pickSeg(s.id, e.target.value)}>
+            <option value="">${s.visual.tool === 'avatar_angle' ? 'כמו הזווית השנייה' : 'כמו הראשי'}</option>
+            ${usable.map((x) => html`<option key=${x.id} value=${x.id}>${x.title || x.id}</option>`)}</select>` : html`<span className="faint">${g ? g.title : 'לא נבחר'}</span>`}</td></tr>`; })}
+    </tbody></table></div>` : html`<div className="faint">אין בסטוריבורד מקטעים עם המציג.</div>`}
+    ${mine ? html`<div className="row"><button className="go" disabled=${!cast.main || needAngle} onClick=${() => {
+        const ids = [...new Set([cast.main, cast.angle, ...Object.values(cast.segments || {})].filter(Boolean))];
+        return advance(S, p, 'generate', 'generate_clips', { look_ids: ids, cast: { ...cast, by_segment: Object.fromEntries(avSegs.map((s) => [s.id, segLook(s)])) } });
+      }}>המראות נבחרו. שלח ליצירת מקטעים</button>
+      ${!cast.main ? html`<span className="faint">צריך לבחור מראה ראשי</span>` : needAngle ? html`<span className="faint">צריך לבחור זווית שנייה (או מראה לכל מקטע מזווית שנייה)</span>` : null}</div>` : null}
+  </div>`;
+}
+function Looks({ p, segs }) {
   const S = useStudio();
   const gens = useCol(S.db, 'generations', ['created_at', 'desc'], 400);
   const mine = p.stage === 'looks' && p.turn === 'you';
@@ -1524,8 +1572,12 @@ function Looks({ p }) {
     <div className="faint">לוקיישן, לבוש וזוויות למציג. אשר את מה שמתאים, ופסול עם סיבה את מה שלא. פריט שאושר נשמר בספריית היצירות לשימוש חוזר.</div>
     ${looks.some((g) => g.rating === 'rejected') ? html`<div className="faint">${looks.filter((g) => g.rating === 'rejected').length} תמונות שנפסלו מוסתרות. הן נשמרות בספרייה תחת "נפסלו".</div>` : null}
     ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות.' : 'אין עדיין תמונות.'}</div>` :
-      html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${g.rating === 'great' || g.rating === 'usable'}>
+      html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${(p.cast || {}).main === g.id || (p.cast || {}).angle === g.id}>
         <span>${g.title || g.angle || ''}</span>
+        ${(p.cast || {}).main === g.id ? html`<${Pill} tone="you">מראה ראשי<//>` : (p.cast || {}).angle === g.id ? html`<${Pill} tone="you">זווית שנייה<//>` : null}
+        ${mine && (p.cast || {}).main !== g.id && (p.cast || {}).angle !== g.id ? html`<div className="row" style=${{ gap: 6 }}>
+          <button className="sm primary" onClick=${async () => { if (!g.rating) await rateGen(S, g, 'great'); await safe(S.db.doc('productions/' + p.id).update({ cast: { ...(p.cast || {}), main: g.id } }), 'נבחר כמראה ראשי'); }}>לראשי</button>
+          <button className="sm" onClick=${async () => { if (!g.rating) await rateGen(S, g, 'great'); await safe(S.db.doc('productions/' + p.id).update({ cast: { ...(p.cast || {}), angle: g.id } }), 'נבחר לזווית שנייה'); }}>לזווית</button></div>` : null}
         ${g.rating ? html`<div className="row" style=${{ gap: 6 }}><${Pill} tone=${g.rating === 'rejected' ? 'bad' : 'ok'}>${{ great: 'מעולה', usable: 'שמיש', rejected: 'נפסל' }[g.rating]}<//>
           ${mine && g.rating !== 'rejected' ? html`<button className="ghost sm" title="בחרת בטעות? מחזיר את התמונה לבחירה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'הדירוג בוטל')}>שנה</button>` : null}</div>` : mine ? html`<div className="row">
           <button className="sm go" onClick=${() => rateGen(S, g, 'great').then(() => decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: g.attempt || 1, recipe: { prompt: g.prompt, model: g.model } }))}>מעולה</button>
@@ -1536,8 +1588,8 @@ function Looks({ p }) {
         await rateGen(S, rej, 'rejected', reasons, note);
         await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: rej.id, verdict: 'rejected', reasons, note, attempt: rej.attempt || 1, recipe: { prompt: rej.prompt, model: rej.model } });
         await enqueue(S, 'regenerate_look', p.id, { gen_id: rej.id, reasons, note }); setRej(null); }} />` : null}
-    ${mine && approved.length ? html`<div className="row"><button className="go" onClick=${() => advance(S, p, 'generate', 'generate_clips', { look_ids: approved.map((g) => g.id) })}>המראות מאושרים. שלח ליצירת מקטעים</button></div>` : null}
   </div>
+  ${shown.length ? html`<${Cast} p=${p} segs=${segs} looks=${looks} mine=${mine} />` : null}
   ${lib.length ? html`<div className="card"><h3>מראות מאושרים מהספרייה</h3><div className="faint">מראות שכבר אישרת בהפקות אחרות. "השתמש" מוסיף אותם להפקה הזו, בלי יצירה ובלי עלות.</div>
     <div className="media-grid">${lib.map((g) => html`<${GenThumb} key=${'lib' + g.id} g=${g}><span>${g.title || g.angle || ''}</span>
       ${mine ? html`<div className="row"><button className="sm go" onClick=${() => reuse(g)}>השתמש</button></div>` : null}<//>`)}</div></div>` : null}<//>`;
