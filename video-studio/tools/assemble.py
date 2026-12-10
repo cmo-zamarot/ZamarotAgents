@@ -78,7 +78,8 @@ def main():
         if src and tool in AVATAR and layout == "pip":
             until = float(v.get("avatar_until") or dur + GAP)
             tl["clips"].append({"id": "p" + s["id"], "track": "pip", "start": start, "end": round(min(end, start + until + 0.05), 3), "src": src,
-                                "type": "image" if kind == "image" else "video", "in": float(v.get("in") or 0), "segment_id": s["id"], "label": d.get("presenter_name") or ""})
+                                "type": "image" if kind == "image" else "video", "in": float(v.get("in") or 0), "segment_id": s["id"], "label": d.get("presenter_name") or "",
+                                **(v.get("pip") or {})})   # shape, size, pos, zoom, fy
             if brolls:   # the first picture covers the screen from the start of the segment
                 b0 = dict(brolls[0]); b0["dur"] = float(b0.get("dur", dur)) + float(b0.get("at", 0)); b0["at"] = 0; brolls[0] = b0
             src = None

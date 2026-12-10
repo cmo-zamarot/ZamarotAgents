@@ -150,7 +150,9 @@
     const inA = ease(clamp((t - c.start) / 0.35, 0, 1)), outA = ease(clamp((c.end - t) / 0.3, 0, 1));
     const a = Math.min(inA, outA) * (1 - hide);
     if (a <= 0.01) return;
-    const w = W * 0.36, h = w * 1.22, x = W * 0.06, y = H * 0.16, r = W * 0.03;
+    // c.shape 'square' | default portrait; c.size (fraction of W); c.pos [x, y] (fractions); c.zoom {from, to} crop over the clip (zoom out = from > to); c.fy face height in the source
+    const sq = c.shape === 'square', w = W * (c.size || 0.36), h = sq ? w : w * 1.22;
+    const x = W * (c.pos ? c.pos[0] : 0.06), y = H * (c.pos ? c.pos[1] : 0.16), r = W * 0.03;
     const sc = 0.92 + 0.08 * a;
     ctx.save(); ctx.globalAlpha = a;
     ctx.translate(x + w / 2, y + h / 2); ctx.scale(sc, sc); ctx.translate(-(x + w / 2), -(y + h / 2));
@@ -158,9 +160,17 @@
     ctx.fillStyle = '#ffffff'; roundRect(ctx, x - W * 0.006, y - W * 0.006, w + W * 0.012, h + W * 0.012, r + W * 0.006); ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.save(); roundRect(ctx, x, y, w, h, r); ctx.clip();
-    const s = Math.max(w / nw, h / nh) * 1.6;           // crop in: head and shoulders
-    const dw = nw * s, dh = nh * s;
-    ctx.drawImage(v, x + (w - dw) / 2, y - dh * 0.15, dw, dh);
+    if (c.zoom) {   // a slow camera move inside the window: the face stays at ~40% of the window height
+      const k = ease(clamp((t - c.start) / Math.max(0.5, c.end - c.start), 0, 1));
+      const s = Math.max(w / nw, h / nh) * (c.zoom.from + (c.zoom.to - c.zoom.from) * k);
+      const dw = nw * s, dh = nh * s;
+      const dy = clamp(y + h * 0.4 - dh * (c.fy || 0.31), y + h - dh, y);
+      ctx.drawImage(v, x + (w - dw) / 2, dy, dw, dh);
+    } else {
+      const s = Math.max(w / nw, h / nh) * 1.6;           // crop in: head and shoulders
+      const dw = nw * s, dh = nh * s;
+      ctx.drawImage(v, x + (w - dw) / 2, y - dh * 0.15, dw, dh);
+    }
     ctx.restore();
     if (c.label) {
       ctx.font = font(500, W * 0.028, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
@@ -397,7 +407,7 @@
         if (g.props.gap_label) { ctx.fillStyle = B.accent; ctx.font = font(440, W * 0.048, B.font); ctx.textAlign = 'center'; ctx.fillText(g.props.gap_label, W * 0.66, y1 + (y2 - y1) / 2 + W * 0.018); }
       }
       ctx.globalAlpha = alpha;
-      sceneTitle(ctx, g.props.title, W, H, B);
+      if (p.inT >= (g.props.title_at || 0)) { ctx.globalAlpha = alpha * ease((p.inT - (g.props.title_at || 0)) / 0.4); sceneTitle(ctx, g.props.title, W, H, B); }   // title_at: the title appears when it is said
       ctx.globalAlpha = 1;
     },
     // checklist: props {title, items:[...], at:[seconds each item is ticked]}
@@ -960,7 +970,7 @@
       const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E2DBC8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(34,41,68,0.06)'; ctx.lineWidth = W * 0.004;
       for (let i = -20; i < 40; i++) { const x = (i * W * 0.08 + t * W * 0.03) % (W * 2.4) - W * 0.4; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - H * 0.5, H); ctx.stroke(); }
-      if (pr.title) { ctx.fillStyle = B.navy; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.068, B.font); ctx.fillText(pr.title, W - W * 0.08, H * 0.1); }
+      if (pr.title && p.inT >= (pr.title_at || 0)) { ctx.save(); ctx.globalAlpha *= ease((p.inT - (pr.title_at || 0)) / 0.4); ctx.fillStyle = B.navy; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.068, B.font); ctx.fillText(pr.title, W - W * 0.08, H * 0.1); ctx.restore(); }   // title_at: appears when said
       const icon = (kind, cx, cy, s) => {
         ctx.save(); ctx.translate(cx, cy);
         if (kind === 'deed') { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = B.navy; ctx.lineWidth = s * 0.04; roundRect(ctx, -s * 0.32, -s * 0.42, s * 0.64, s * 0.84, s * 0.05); ctx.fill(); ctx.stroke();
