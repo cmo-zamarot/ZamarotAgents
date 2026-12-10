@@ -567,9 +567,18 @@ function RejectBox({ stage, onSend, onCancel, sendLabel }) {
 
 // call Claude now: posts to one shared comment thread and sends it to Claude (wakes the studio session)
 let lastWake = 0;
+let wakeLater = null;
 async function wakeClaude(S, reason, force) {
   try {
-    if (!force && Date.now() - lastWake < 90000) return 'recent';
+    if (!force && Date.now() - lastWake < 90000) {
+      // a job added right after the last wake-up must not wait for the next one: try again when the 90 s window ends,
+      // and only if something is still pending then (Claude may already have picked it up)
+      if (!wakeLater) wakeLater = setTimeout(async () => {
+        wakeLater = null;
+        try { const q = await S.db.collection('queue').where('status', '==', 'pending').get(); if ((q.docs || q).length) await wakeClaude(S, reason, true); } catch (e) { /* next action will wake */ }
+      }, 90000 - (Date.now() - lastWake) + 1500);
+      return 'recent';
+    }
     const c = await window.claude.use('comments'); if (!c) return 'none';
     const can = await c.canSendToClaude(); if (can !== 'available') return can;
     const text = 'סטודיו: ' + (reason || 'יש משימות בתור') + '. נא לעבד את התור.';
