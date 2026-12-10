@@ -1533,13 +1533,14 @@ function Looks({ p, segs }) {
     await decide(S, { production_id: p.id, stage: 'looks', item: 'look', ref: g.id, verdict: 'approved', attempt: 1, reused: true, recipe: { prompt: g.prompt, model: g.model } });
   };
   return html`<${StageGate} p=${p} stage="looks"><div className="card"><h2>אישור תמונות לסרטון</h2>
-    <div className="faint">התמונות של המציג שנוצרו לסרטון הזה. תמונה שתאשר תשמש בסרטון ותישמר בבנק התמונות לסרטונים הבאים. תמונה שתפסול עם סיבה, Claude יחליף בחדשה.</div>
+    <div className="faint">התמונות של המציג שנוצרו לסרטון הזה. תמונה שתאשר תשמש בסרטון ותישמר בבנק התמונות לסרטונים הבאים. תמונה שתפסול עם סיבה, Claude יחליף בחדשה. בסרטון אחד המציג לובש תמיד אותם בגדים: קודם מאשרים תמונה אחת, ואז "עוד זוויות באותם בגדים" יוצר את השאר לפי הסטוריבורד.</div>
     ${looks.length ? html`<div className="row" style=${{ gap: 8 }}><${Pill} tone="ok">${approved.length} מאושרות<//>${pending.length ? html`<${Pill} tone="you">${pending.length} מחכות לך<//>` : null}${rejected.length ? html`<span className="faint">${rejected.length} נפסלו ומוסתרות</span>` : null}</div>` : null}
     ${!shown.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מייצר תמונות לסרטון.' : 'אין עדיין תמונות לסרטון. אפשר להוסיף מהבנק למטה.'}</div>` :
       html`<div className="media-grid">${shown.map((g) => html`<${GenThumb} key=${g.id} g=${g} selected=${ok(g)}>
         <span>${g.title || g.angle || ''}</span>
         ${ok(g) ? html`<div className="row" style=${{ gap: 6 }}><${Pill} tone="ok">מאושרת לסרטון<//>
-            ${mine ? html`<button className="ghost sm" title="אישרת בטעות? מחזיר את התמונה להחלטה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'האישור בוטל')}>בטל</button>` : null}</div>`
+            ${mine ? html`<button className="ghost sm" title="אישרת בטעות? מחזיר את התמונה להחלטה" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ rating: null, rated_at: null }), 'האישור בוטל')}>בטל</button>` : null}</div>
+          ${mine ? html`<button className="sm" title="שלב 2: Claude יוצר את שאר התמונות שהסטוריבורד צריך, באותם בגדים בדיוק" onClick=${() => enqueue(S, 'generate_looks', p.id, { anchor_id: g.id }).then(() => toast('Claude יוצר עוד תמונות באותם בגדים'))}>עוד זוויות באותם בגדים</button>` : null}`
           : mine ? html`<div className="row" style=${{ gap: 6 }}><button className="sm go" onClick=${() => approve(g)}>אשר</button><button className="sm danger" onClick=${() => setRej(g)}>פסול</button></div>`
           : html`<span className="faint">מחכה לאישור</span>`}
       <//>`)}</div>`}
