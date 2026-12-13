@@ -238,6 +238,19 @@
     ctx.fillStyle = o.accent ? B.charcoal : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(txt, bx + bw / 2, by + bh * 0.68);
     ctx.restore();
   }
+  // a handwritten signature path: a tall first letter, joined letters, an underline or a rising tail (seeded, every one differs)
+  function sigPath(seed, L, h) {
+    const bz = (p0, p1, p2, p3, out) => { for (let q = 1; q <= 14; q++) { const u = q / 14, m = 1 - u; out.push([m * m * m * p0[0] + 3 * m * m * u * p1[0] + 3 * m * u * u * p2[0] + u * u * u * p3[0], m * m * m * p0[1] + 3 * m * m * u * p1[1] + 3 * m * u * u * p2[1] + u * u * u * p3[1]]); } };
+    const r = (k) => Math.abs(Math.sin(seed * 12.9898 + k * 78.233) * 43758.5) % 1, pts = [[0, 0]], sl = 0.35 + r(9) * 0.25;
+    const H1 = h * (1.6 + r(1) * 0.9); bz([0, 0], [L * (0.0 + r(5) * 0.05), -H1], [L * (0.14 + r(2) * 0.08), -H1 * 0.9], [L * (0.06 + r(6) * 0.05), h * (0.1 + r(7) * 0.3)], pts);
+    let x = pts[pts.length - 1][0]; const n = 2 + (r(3) * 3 | 0); for (let j = 0; j < n; j++) { const tall = r(30 + j) > 0.7, hj = h * (tall ? 1.1 : 0.35 + r(10 + j) * 0.4), dx = L * (0.08 + r(20 + j) * 0.07), dn = r(40 + j) > 0.75 ? h * 0.9 : h * 0.1;
+      bz([x, h * 0.1], [x + dx * 0.1, -hj], [x + dx * 0.6, -hj], [x + dx, dn], pts); x += dx; }
+    if (r(4) > 0.5) bz([x, h * 0.2], [x + L * 0.12, h * 0.8], [L * 0.3, h * (1 + r(8) * 0.4)], [-L * 0.04, h * 0.55], pts);
+    else bz([x, h * 0.2], [x + L * 0.1, h * 0.6], [x + L * 0.22, h * 0.2], [x + L * (0.3 + r(8) * 0.15), -h * 0.9], pts);
+    return pts.map(([px, py]) => [px - py * sl, py]);
+  }
+  function drawSignature(ctx, x0, y0, L, h, k, seed, lw, col) { const pts = sigPath(seed, L, h), m = Math.floor(pts.length * k); if (m < 2) return;
+    ctx.save(); ctx.strokeStyle = col || '#1d2a5c'; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); for (let q = 0; q < m; q++) q ? ctx.lineTo(x0 + pts[q][0], y0 + pts[q][1]) : ctx.moveTo(x0 + pts[q][0], y0 + pts[q][1]); ctx.stroke(); ctx.restore(); }
   function pillChips(ctx, W, H, B, chips, t, a, y) {   // one chip at a time: the latest that has started
     if (!chips || !chips.length) return;
     let cur = null; for (const c of chips) if (t >= c.at) cur = c; if (!cur) return;
@@ -1146,13 +1159,14 @@
       ctx.save(); ctx.globalAlpha = a;
       const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E4DCC9'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       // camera: push in on the plot once the buildings rise
-      const zb = 1 + 0.22 * ease((t - (pr.build_at || 99)) / 1.6), cx = W / 2, cy = H * 0.6;
+      const zo = ease((t - (pr.crowd_at == null ? 99 : pr.crowd_at)) / 1.6), zb = (1 + 0.22 * ease((t - (pr.build_at || 99)) / 1.6)) * (1 - 0.5 * zo), cx = W / 2, cy = H * 0.6;
       ctx.save(); ctx.translate(cx, cy); ctx.scale(zb, zb); ctx.translate(-cx, -cy);
       const s = W * 0.06, iso = (u, v, z) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5 - z * s];
       const N = 6, o = -N / 2;
       // surrounding sand tiles fade, the plot itself is green
       const poly = (pts, fill, stroke, lw) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } };
       poly([iso(o - 3, o - 3, 0), iso(-o + 3, o - 3, 0), iso(-o + 3, -o + 3, 0), iso(o - 3, -o + 3, 0)], '#dccfae');
+      if (zo > 0) poly([iso(o - 14, o - 14, 0), iso(-o + 14, o - 14, 0), iso(-o + 14, -o + 14, 0), iso(o - 14, -o + 14, 0)], `rgba(220,207,174,${zo})`);
       poly([iso(o, o, 0), iso(-o, o, 0), iso(-o, -o, 0), iso(o, -o, 0)], '#8DB36A');
       for (let i = 1; i < N; i++) { ctx.strokeStyle = 'rgba(60,90,40,0.25)'; ctx.lineWidth = W * 0.002; const [x0, y0] = iso(o + i, o, 0), [x1, y1] = iso(o + i, -o, 0); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
       // fixed border (lock) and the red flash on "the land doesn't"
@@ -1168,8 +1182,13 @@
         ctx.fillStyle = '#c8861f'; ctx.beginPath(); ctx.ellipse(x, yy - W * 0.004, W * 0.014, W * 0.007, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
       // people arriving
       const pa = pr.people_at || 99;
-      for (let i = 0; i < 40; i++) { const st = pa + i * 0.05, k = ease((t - st) / 0.6); if (k <= 0) continue;
-        const ang = i * 2.4, r0 = 9, r1 = 3.4 + (i % 5) * 0.35, rr = r0 + (r1 - r0) * k, u = Math.cos(ang) * rr, v = Math.sin(ang) * rr, [x, y] = iso(u, v, 0), sz = W * 0.012;
+      const crowd = pr.crowd_at == null ? 40 : 520;
+      const people = []; for (let i = 0; i < crowd; i++) { const st = (i < 40 ? pa + i * 0.05 : pr.crowd_at - 0.6 + (i - 40) * 0.004), k = ease((t - st) / 0.7); if (k <= 0) continue;
+        const ang = i * 2.39996, ring = i < 40 ? 3.4 + (i % 5) * 0.35 : 3.6 + Math.sqrt((i - 40) / 480) * 12.5, r0 = ring + 7, rr = r0 + (ring - r0) * k;
+        let u = Math.cos(ang) * rr, v = Math.sin(ang) * rr; if (Math.abs(u) < 3.3 && Math.abs(v) < 3.3) { const m = 3.3 / Math.max(Math.abs(u), Math.abs(v)); u *= m; v *= m; }
+        people.push([u, v, i]); }
+      people.sort((A, Bp) => (A[0] + A[1]) - (Bp[0] + Bp[1]));
+      for (const [u, v, i] of people) { const [x, y] = iso(u, v, 0), sz = W * 0.012;
         ctx.fillStyle = i % 4 ? B.navy : '#c0392b'; ctx.beginPath(); ctx.arc(x, y - sz * 2.6 + Math.sin(t * 6 + i) * 1.5, sz, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y - sz * 0.9, sz * 1.1, sz * 1.5, 0, Math.PI, 0); ctx.fill(); }
       // buildings rise, packed on the same plot (back to front)
       const ba = pr.build_at || 99, boxes = [];
@@ -1201,7 +1220,10 @@
       // land slab
       const poly = (pts, fill) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
       const glow = ease((t - (pr.lift_at || 99)) / 0.5);
-      poly([iso(-2.4, -2.4, 0), iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(-2.4, 2.4, 0)], glow > 0 ? `rgba(227,163,59,${0.35 + 0.45 * glow})` : '#c9d9a8');
+      const blink = glow > 0 && t < (pr.split_at || 99) ? 0.5 + 0.5 * Math.cos((t - pr.lift_at) * 7) : 1;
+      poly([iso(-2.4, -2.4, 0), iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(-2.4, 2.4, 0)], glow > 0 ? `rgba(227,163,59,${(0.35 + 0.55 * glow) * (0.45 + 0.55 * blink)})` : '#c9d9a8');
+      if (glow > 0 && t < (pr.split_at || 99)) { ctx.save(); ctx.strokeStyle = `rgba(227,163,59,${0.9 * blink})`; ctx.lineWidth = W * 0.012; ctx.shadowColor = B.accent; ctx.shadowBlur = W * 0.04 * blink;
+        ctx.beginPath(); [iso(-2.4, -2.4, 0), iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(-2.4, 2.4, 0)].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); ctx.restore(); }
       poly([iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(2.4, 2.4, -0.5), iso(2.4, -2.4, -0.5)], '#9c8a62');
       poly([iso(-2.4, 2.4, 0), iso(2.4, 2.4, 0), iso(2.4, 2.4, -0.5), iso(-2.4, 2.4, -0.5)], '#b39f74');
       // the building grows floor by floor, then lifts
@@ -1278,19 +1300,42 @@
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
       const rows = pr.rows || [], r0 = rows.length ? rows[0].at : 99, introOut = ease((t - r0 + 0.5) / 0.5);
-      // intro: plots on a board, a magnifier passes, three get a red X
+      // intro: a land search on a map: the query types in, result pins drop on plots, most of them fail (red), one stays
       if (introOut < 1) {
         ctx.save(); ctx.globalAlpha = a * (1 - introOut);
-        const cx = W / 2, cy = H * 0.55, s = W * 0.07, iso = (u, v) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5];
-        const plots = [[-3, -3], [0, -3.2], [3, -2.8], [-3, 0], [0.2, 0.1], [3, 0.2], [-2.8, 3], [0.1, 3.1], [3, 3]], bad = [0, 2, 5, 6, 7];
-        plots.forEach(([u, v], i) => { const pts = [iso(u - 1.2, v - 1.2), iso(u + 1.2, v - 1.2), iso(u + 1.2, v + 1.2), iso(u - 1.2, v + 1.2)];
-          ctx.beginPath(); pts.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = i % 3 ? '#b9cf8f' : '#d8c79a'; ctx.fill();
-          const bi = bad.indexOf(i), xk = bi >= 0 ? ease((t - 0.5 - bi * 0.35) / 0.25) : 0;
-          if (xk > 0) { const [x, y] = iso(u, v); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.013; ctx.lineCap = 'round'; const r = W * 0.045 * xk;
-            ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.6); ctx.lineTo(x + r, y + r * 0.6); ctx.moveTo(x + r, y - r * 0.6); ctx.lineTo(x - r, y + r * 0.6); ctx.stroke(); } });
-        const mx = cx + Math.cos(t * 1.4) * W * 0.28, my = cy + Math.sin(t * 1.9) * W * 0.18;
-        ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.018; ctx.beginPath(); ctx.arc(mx, my, W * 0.09, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill(); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(mx + W * 0.065, my + W * 0.065); ctx.lineTo(mx + W * 0.15, my + W * 0.15); ctx.stroke();
+        const mx0 = W * 0.06, my0 = H * 0.25, mw = W * 0.88, mh = H * 0.62, rad = W * 0.05;
+        ctx.save(); ctx.shadowColor = 'rgba(34,41,68,0.18)'; ctx.shadowBlur = W * 0.05; ctx.shadowOffsetY = W * 0.01; ctx.fillStyle = '#eef0e6'; roundRect(ctx, mx0, my0, mw, mh, rad); ctx.fill(); ctx.restore();
+        ctx.save(); roundRect(ctx, mx0, my0, mw, mh, rad); ctx.clip();
+        const zm = 1 + 0.08 * ease(t / 4), cxm = mx0 + mw / 2, cym = my0 + mh / 2; ctx.translate(cxm, cym); ctx.scale(zm, zm); ctx.translate(-cxm, -cym);
+        // sea on the left with a soft coast, a few towns, roads
+        ctx.fillStyle = '#a9d3e6'; ctx.beginPath(); ctx.moveTo(mx0 - 10, my0 - 10); for (let q = 0; q <= 20; q++) { const yy = my0 + mh * q / 20; ctx.lineTo(mx0 + mw * (0.14 + 0.05 * Math.sin(q * 0.7)) + q * mw * 0.006, yy); } ctx.lineTo(mx0 - 10, my0 + mh + 10); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+        [[0.2, 0.15, 0.95, 0.35], [0.25, 0.7, 0.98, 0.55], [0.55, 0.0, 0.62, 1.0]].forEach(([x0, y0, x1, y1]) => { ctx.lineWidth = W * 0.014; ctx.beginPath(); ctx.moveTo(mx0 + mw * x0, my0 + mh * y0); ctx.quadraticCurveTo(mx0 + mw * (x0 + x1) / 2, my0 + mh * ((y0 + y1) / 2 - 0.06), mx0 + mw * x1, my0 + mh * y1); ctx.stroke(); });
+        [[0.36, 0.22, 0.13], [0.8, 0.72, 0.12], [0.42, 0.84, 0.1]].forEach(([x, y, r]) => { ctx.fillStyle = '#d6d9e2'; ctx.beginPath(); ctx.ellipse(mx0 + mw * x, my0 + mh * y, mw * r, mw * r * 0.75, 0.3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#c2c7d3'; for (let b = 0; b < 7; b++) ctx.fillRect(mx0 + mw * (x - r * 0.6) + (b % 4) * mw * r * 0.32, my0 + mh * y + ((b / 4) | 0) * mw * r * 0.36 - mw * r * 0.3, mw * r * 0.22, mw * r * 0.22); });
+        // plots (soft parcels), the results light up and get pins
+        const plots = [[0.3, 0.42, 0.12, 0.08], [0.48, 0.3, 0.1, 0.09], [0.72, 0.4, 0.13, 0.08], [0.68, 0.18, 0.1, 0.07], [0.35, 0.6, 0.11, 0.08], [0.58, 0.55, 0.12, 0.08], [0.8, 0.88, 0.1, 0.07], [0.26, 0.9, 0.1, 0.06]];
+        const good = 5, ps = 0.7, pd = 0.12, xs = 1.8, xd = 0.12;
+        plots.forEach(([x, y, w, h], i) => { const k = ease((t - ps - i * pd) / 0.3), bad = i !== good, xk = bad ? ease((t - xs - i * xd) / 0.25) : 0;
+          ctx.fillStyle = k > 0 ? (xk > 0 ? `rgba(192,57,43,${0.18 + 0.12 * xk})` : `rgba(227,163,59,${0.25 + 0.35 * k})`) : 'rgba(141,179,106,0.55)'; roundRect(ctx, mx0 + mw * (x - w / 2), my0 + mh * (y - h / 2), mw * w, mh * h, W * 0.01); ctx.fill();
+          if (i === good && t > xs + 1) { ctx.strokeStyle = `rgba(227,163,59,${0.6 + 0.4 * Math.sin(t * 6)})`; ctx.lineWidth = W * 0.008; roundRect(ctx, mx0 + mw * (x - w / 2), my0 + mh * (y - h / 2), mw * w, mh * h, W * 0.01); ctx.stroke(); } });
+        // scan ring that sweeps the map while searching
+        if (t < xs + 0.6) { const sr = ((t * 0.9) % 1), scx = mx0 + mw * 0.55, scy = my0 + mh * 0.5; ctx.strokeStyle = `rgba(34,41,68,${0.35 * (1 - sr)})`; ctx.lineWidth = W * 0.006; ctx.beginPath(); ctx.arc(scx, scy, mw * 0.7 * sr, 0, Math.PI * 2); ctx.stroke(); }
+        // pins: drop in, then turn red with an X, the one good plot keeps a gold pin
+        plots.forEach(([x, y], i) => { const k = ease((t - ps - i * pd) / 0.35); if (k <= 0) return; const bad = i !== good, xk = bad ? ease((t - xs - i * xd) / 0.25) : 0;
+          const px = mx0 + mw * x, py = my0 + mh * y - (1 - k) * H * 0.08, r = W * (i === good && t > xs + 1 ? 0.034 : 0.028);
+          ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.015; ctx.fillStyle = xk > 0.5 ? '#c0392b' : i === good ? B.accent : B.navy;
+          ctx.beginPath(); ctx.arc(px, py - r * 1.6, r, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(px, py); ctx.closePath(); ctx.fill(); ctx.restore();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py - r * 1.6, r * 0.42, 0, Math.PI * 2); ctx.fill();
+          if (xk > 0) { ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.006; ctx.lineCap = 'round'; const q = r * 0.3 * xk; ctx.beginPath(); ctx.moveTo(px - q, py - r * 1.6 - q); ctx.lineTo(px + q, py - r * 1.6 + q); ctx.moveTo(px + q, py - r * 1.6 - q); ctx.lineTo(px - q, py - r * 1.6 + q); ctx.stroke(); } });
+        ctx.restore();
+        // the search bar on top of the map: the query types in, a result count
+        { const bx = mx0 + W * 0.04, bw = mw - W * 0.08, byb = my0 + W * 0.04, bhh = W * 0.11, q = 'קרקע להשקעה', n = Math.floor(clamp((t - 0.1) / 0.6, 0, 1) * q.length);
+          ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fff'; roundRect(ctx, bx, byb, bw, bhh, bhh / 2); ctx.fill(); ctx.restore();
+          ctx.strokeStyle = '#8b92a6'; ctx.lineWidth = W * 0.006; ctx.beginPath(); ctx.arc(bx + W * 0.07, byb + bhh * 0.46, W * 0.02, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(bx + W * 0.084, byb + bhh * 0.6); ctx.lineTo(bx + W * 0.1, byb + bhh * 0.76); ctx.stroke();
+          ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.045, B.font); ctx.fillStyle = B.navy; const shown = q.slice(0, n) + (n < q.length && Math.sin(t * 12) > 0 ? '|' : ''); ctx.fillText(shown, bx + bw - W * 0.05, byb + bhh * 0.64);
+          if (t > ps + 0.3) { const cnt = Math.min(plots.length, Math.floor((t - ps) / pd) + 1), okc = t > xs + plots.length * xd ? 1 : cnt; ctx.textAlign = 'left'; ctx.font = font(440, W * 0.034, B.font); ctx.fillStyle = t > xs + plots.length * xd ? '#2e7d4f' : '#6b7385';
+            ctx.direction = 'ltr'; ctx.fillText(t > xs + plots.length * xd ? '1 / ' + plots.length : String(okc), bx + W * 0.13, byb + bhh * 0.62); } }
         ctx.restore();
         if (t < (pr.intro2_at || 99)) pill(ctx, W, B, pr.intro_text || '', W / 2, H * 0.14, W * 0.058, { alpha: a * (1 - introOut) });
       }
@@ -1317,8 +1362,8 @@
             ctx.strokeStyle = '#c0392b'; ctx.lineWidth = sc * 0.05; ctx.strokeRect(-sc * 0.3, -sc * 0.16, sc * 0.6, sc * 0.32); ctx.fillStyle = '#c0392b'; ctx.font = font(440, sc * 0.18, B.font); ctx.textAlign = 'center'; ctx.fillText('מאושר', 0, sc * 0.06); ctx.restore(); }
         } else {   // agreement: a sheet with signatures being added
           ctx.fillStyle = '#fbfaf6'; ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = sc * 0.03; roundRect(ctx, ix - sc * 0.55, iy - sc * 0.75, sc * 1.1, sc * 1.35, sc * 0.06); ctx.fill(); ctx.stroke();
-          for (let l = 0; l < 4; l++) { const ly = iy - sc * 0.35 + l * sc * 0.25; ctx.strokeStyle = '#c9c1ae'; ctx.beginPath(); ctx.moveTo(ix - sc * 0.4, ly); ctx.lineTo(ix + sc * 0.4, ly); ctx.stroke();
-            const sk = clamp((tt - l * 0.35) / 0.3, 0, 1); if (sk > 0) { ctx.strokeStyle = B.navy; ctx.lineWidth = sc * 0.035; ctx.beginPath(); for (let q = 0; q <= 12 * sk; q++) { const qx = ix - sc * 0.35 + q * sc * 0.055, qy = ly - sc * 0.06 - Math.sin(q * 1.7 + l) * sc * 0.05; q ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); } ctx.stroke(); } }
+          for (let l = 0; l < 4; l++) { const ly = iy - sc * 0.32 + l * sc * 0.25; ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = sc * 0.02; ctx.beginPath(); ctx.moveTo(ix - sc * 0.42, ly); ctx.lineTo(ix + sc * 0.42, ly); ctx.stroke();
+            const sk = clamp((tt - l * 0.35) / 0.45, 0, 1); if (sk > 0) drawSignature(ctx, ix - sc * 0.34 + (l % 2) * sc * 0.08, ly - sc * 0.03, sc * 0.6, sc * 0.05, sk, l * 11 + 5, sc * 0.03); }
         }
         // label + check
         ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.05, B.font); ctx.fillStyle = B.navy;
@@ -1332,15 +1377,18 @@
       if (wk > 0) {
         const by = H * 0.74, bh = H * 0.22;
         ctx.save(); ctx.globalAlpha = a * wk; ctx.fillStyle = B.navy; roundRect(ctx, W * 0.06, by, W * 0.88, bh, W * 0.04); ctx.fill();
-        const hx = W * 0.2, hy = by + bh * 0.5, hs = bh * 0.32, rot = Math.floor((t - pr.warn_at) / 1.2) * Math.PI + ease(((t - pr.warn_at) % 1.2 - 0.9) / 0.3) * Math.PI;
-        ctx.save(); ctx.translate(hx, hy); ctx.rotate(rot); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008;
-        ctx.beginPath(); ctx.moveTo(-hs * 0.5, -hs); ctx.lineTo(hs * 0.5, -hs); ctx.lineTo(-hs * 0.5, hs); ctx.lineTo(hs * 0.5, hs); ctx.closePath(); ctx.stroke();
-        const sand = ((t - pr.warn_at) % 1.2) / 1.2; ctx.fillStyle = B.accent; ctx.beginPath(); ctx.moveTo(-hs * 0.5 * (1 - sand), -hs * (1 - sand)); ctx.lineTo(hs * 0.5 * (1 - sand), -hs * (1 - sand)); ctx.lineTo(0, 0); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(-hs * 0.5 * sand, hs); ctx.lineTo(hs * 0.5 * sand, hs); ctx.lineTo(0, hs * (1 - sand)); ctx.fill(); ctx.restore();
-        // calendar with flipping years
-        const yk = t >= (pr.years_at || 99); const cxk = W * 0.36, cyk = by + bh * 0.5;
-        ctx.fillStyle = '#fff'; roundRect(ctx, cxk - W * 0.06, cyk - W * 0.07, W * 0.12, W * 0.14, W * 0.012); ctx.fill(); ctx.fillStyle = '#c0392b'; ctx.fillRect(cxk - W * 0.06, cyk - W * 0.07, W * 0.12, W * 0.035);
-        if (yk) { const fl = (t - pr.years_at) * 3 % 1; ctx.save(); ctx.globalAlpha *= 1 - fl; ctx.fillStyle = '#ddd'; ctx.fillRect(cxk - W * 0.06, cyk - W * 0.035 - fl * W * 0.06, W * 0.12, W * 0.1); ctx.restore(); }
+        // one hourglass, standing still; the sand runs down slowly over the rest of the scene
+        { const hx = W * 0.24, hy = by + bh * 0.5, hh = bh * 0.36, hw = bh * 0.24, run = clamp((t - pr.warn_at) / Math.max(2, (g.end - g.start) - pr.warn_at), 0, 1);
+          const bulb = (dir) => { ctx.beginPath(); ctx.moveTo(hx - hw, hy - dir * hh); ctx.bezierCurveTo(hx - hw, hy - dir * hh * 0.35, hx - hw * 0.12, hy - dir * hh * 0.18, hx - hw * 0.1, hy); ctx.lineTo(hx + hw * 0.1, hy); ctx.bezierCurveTo(hx + hw * 0.12, hy - dir * hh * 0.18, hx + hw, hy - dir * hh * 0.35, hx + hw, hy - dir * hh); ctx.closePath(); };
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'; bulb(1); ctx.fill(); bulb(-1); ctx.fill();
+          // sand: top heap shrinks from the top down, bottom heap grows as a mound
+          ctx.save(); bulb(1); ctx.clip(); ctx.fillStyle = B.accent; const ts = hy - hh * 0.92 + hh * 0.9 * run; ctx.fillRect(hx - hw, ts, hw * 2, hy - ts); ctx.restore();
+          ctx.save(); bulb(-1); ctx.clip(); ctx.fillStyle = B.accent; const mh = hh * 0.85 * run; ctx.beginPath(); ctx.moveTo(hx - hw, hy + hh); ctx.lineTo(hx - hw, hy + hh - mh * 0.35); ctx.quadraticCurveTo(hx, hy + hh - mh * 1.25, hx + hw, hy + hh - mh * 0.35); ctx.lineTo(hx + hw, hy + hh); ctx.closePath(); ctx.fill(); ctx.restore();
+          if (run < 1) { ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.004; ctx.setLineDash([W * 0.006, W * 0.006]); ctx.lineDashOffset = -t * 20; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + hh - hh * 0.85 * run * 0.9); ctx.stroke(); ctx.setLineDash([]); }
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = W * 0.006; bulb(1); ctx.stroke(); bulb(-1); ctx.stroke();
+          ctx.fillStyle = '#b07a3a'; roundRect(ctx, hx - hw * 1.3, hy - hh - W * 0.022, hw * 2.6, W * 0.022, W * 0.008); ctx.fill(); roundRect(ctx, hx - hw * 1.3, hy + hh, hw * 2.6, W * 0.022, W * 0.008); ctx.fill();
+          ctx.fillStyle = '#8a5a2b'; ctx.fillRect(hx - hw * 1.15, hy - hh, W * 0.008, hh * 2); ctx.fillRect(hx + hw * 1.15 - W * 0.008, hy - hh, W * 0.008, hh * 2); }
+        const yk = t >= (pr.years_at || 99);
         ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.font = font(440, W * 0.052, B.font);
         wrapLines(ctx, pr.warn_text || '', W * 0.46).slice(0, 2).forEach((l, j) => ctx.fillText(l, W * 0.9, by + bh * 0.24 + j * W * 0.068));
         if (yk) { ctx.globalAlpha = a * wk * ease((t - pr.years_at) / 0.4); ctx.fillStyle = B.accent; wrapLines(ctx, pr.years_text || '', W * 0.46).slice(0, 2).forEach((l, j) => ctx.fillText(l, W * 0.9, by + bh * 0.62 + j * W * 0.068)); }
@@ -1446,10 +1494,11 @@
       const zk = pr.zoom_at == null ? 1 : ease((t - pr.zoom_at) / 2.0);
       const tk = pr.tilt_at == null ? 0 : ease((t - pr.tilt_at) / (pr.tilt_dur || 2.4));
       const after = pr.tilt_at == null ? 0 : Math.max(0, t - pr.tilt_at - (pr.tilt_dur || 2.4));   // slow drift once in 3D
-      const ppk = Math.exp(Math.log(H * 0.8 / 95) + (Math.log(W * 0.21) - Math.log(H * 0.8 / 95)) * zk) * (1 + 0.55 * tk + 0.012 * after);
+      const fly = pr.fly ? 0.6 + 0.4 * ease(t / pr.fly) : 1;
+      const ppk = Math.exp(Math.log(H * 0.8 / 95) + (Math.log(W * 0.21) - Math.log(H * 0.8 / 95)) * zk) * (1 + 0.55 * tk + 0.012 * after) * fly;
       const fx = 0.25 * zk + 1.05 * tk, fy = 0 - 0.01 * after * tk;
-      const sx0 = W * (0.55 - 0.05 * zk) + W * 0.02 * tk, sy0 = H * (0.5 + 0.07 * zk) + H * 0.05 * tk + Math.sin(t * 0.3) * W * 0.004;
-      const th = tk * Math.PI / 2, T = tk * 1.08, sT = Math.sin(T), cT = Math.cos(T), Dd = W * 1.5, ct = Math.cos(th), st = Math.sin(th);
+      const sx0 = W * (0.55 - 0.05 * zk) + W * 0.02 * tk, sy0 = H * (0.5 + 0.07 * zk) + H * 0.05 * tk - H * (pr.lift || 0) * ease((t - (pr.lift_at || 0)) / 1.0) + Math.sin(t * 0.3) * W * 0.004;
+      const th = tk * Math.PI / 2 + (pr.orbit ? pr.orbit * Math.sin(t * 0.35) + (pr.fly ? 0.35 * (1 - ease(t / pr.fly)) : 0) : 0), T = tk * 1.08, sT = Math.sin(T), cT = Math.cos(T), Dd = W * 1.5, ct = Math.cos(th), st = Math.sin(th);
       // ground (x, y) at height h (km) -> screen; rotated so east points up the screen, tilted so the far side recedes
       const PJ = (x, y, h) => { const u = (x - fx) * ppk, v = (y - fy) * ppk, ur = u * ct - v * st, vr = u * st + v * ct, s = Dd / Math.max(Dd * 0.06, Dd + vr * sT);
         return [sx0 + ur * s, sy0 - vr * cT * s - (h || 0) * ppk * s * sT, s]; };
@@ -1492,12 +1541,25 @@
       const hk = ease((zk - 0.5) / 0.4), boxes = [];
       if (hk > 0) { const rows = tk > 0.05 ? 22 : 9; for (let i = 0; i < rows; i++) { const jn = 9 + (tk > 0.05 ? i : 0); for (let j = -jn; j <= jn; j++) { const y = j * 0.3 + (i % 2) * 0.05, x = coastX(y) + 1.6 + i * 0.32, r = Math.abs(Math.sin(i * 12.7 + j * 3.1) * 999) % 1;
         const tall = i > 3 && r > 0.93 ? 0.2 + r * 0.15 : 0;   // a few taller buildings deeper in town
-        boxes.push({ x0: x, y0: y - 0.1, x1: x + 0.22, y1: y + 0.1, h: (0.05 + r * 0.07 + tall) * hk, lit: dusk && pr.build_at != null && (i + j) % 3 !== 0, kind: 'hood' }); } } }
+        boxes.push({ x0: x, y0: y - 0.1, x1: x + 0.22, y1: y + 0.1, h: (0.05 + r * 0.07 + tall) * hk, lit: dusk && (pr.lights ? r < Math.min(0.85, 0.15 + t / pr.lights * 0.7) : pr.build_at != null && (i + j) % 3 !== 0), kind: 'hood' }); } } }
+      const gk = pr.grow_at == null ? 0 : ease((t - pr.grow_at) / 0.9), gm = 1 + ((pr.grow || 1.5) - 1) * gk;
       if (zz > 0 && pr.build_at != null) { const bk = t - pr.build_at; for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const k = ease((bk - (i + j + 2) * 0.12) / 0.6); if (k <= 0) continue;
-        const y = j * 0.3, x = coastX(y) + 0.32 + i * 0.27; boxes.push({ x0: x, y0: y - 0.08, x1: x + 0.16, y1: y + 0.08, h: (0.22 + ((i * 3 + j + 5) % 4) * 0.06) * k, kind: 'tower' }); } }
-      boxes.sort((m, n) => vrOf(n.x0, n.y0) - vrOf(m.x0, m.y0));
+        const y = j * 0.3, x = coastX(y) + 0.32 + i * 0.27; boxes.push({ x0: x, y0: y - 0.08, x1: x + 0.16, y1: y + 0.08, h: (0.22 + ((i * 3 + j + 5) % 4) * 0.06) * k * gm, kind: 'tower' }); }
+        // the plan grows: more towers fill the gaps between the first ones (still inside the zone)
+        if (pr.more_at != null) for (let i = 0; i < 3; i++) for (let j = -2; j < 2; j++) { const k = ease((t - pr.more_at - (i + j + 2) * 0.08) / 0.6); if (k <= 0) continue;
+          const y = j * 0.3 + 0.15, x = coastX(y) + 0.46 + i * 0.27; boxes.push({ x0: x, y0: y - 0.05, x1: x + 0.11, y1: y + 0.05, h: (0.18 + ((i + j * 2 + 6) % 3) * 0.07) * k * gm, kind: 'tower' }); } }
+      // foundations and cranes before the towers rise
+      if (zz > 0 && pr.cranes_at != null && t >= pr.cranes_at) { const ck2 = ease((t - pr.cranes_at) / 0.8), fade = pr.build_at != null ? 1 - ease((t - pr.build_at - 1.6) / 0.8) : 1;
+        for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const y = j * 0.3, x = coastX(y) + 0.32 + i * 0.27; boxes.push({ x0: x, y0: y - 0.08, x1: x + 0.16, y1: y + 0.08, h: 0.012 * ck2, kind: 'found' }); }
+        boxes.push({ crane: true, x: coastX(0.35) + 0.6, y: 0.35, k: ck2 * fade }, { crane: true, x: coastX(-0.4) + 0.95, y: -0.4, k: ck2 * fade, ph: 1.7 }); }
+      boxes.sort((m, n) => vrOf(n.crane ? n.x : n.x0, n.crane ? n.y : n.y0) - vrOf(m.crane ? m.x : m.x0, m.crane ? m.y : m.y0));
       ctx.save(); ctx.globalAlpha = a * Math.max(hk, 0);
-      boxes.forEach((b) => { if (b.kind === 'tower') box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? '#ffe2a8' : '#ffffff', dusk ? '#e2a85a' : '#d9dde6', dusk ? '#f3c372' : '#eceff4');
+      boxes.forEach((b) => { if (b.crane) { if (b.k <= 0) return; const [bx, by] = P(b.x, b.y), [tx, ty] = PJ(b.x, b.y, 0.5 * b.k), sw = Math.sin(t * 0.6 + (b.ph || 0)) * 0.12;
+          const [jx, jy] = PJ(b.x - 0.3 + sw, b.y + 0.25, 0.5 * b.k), [cx2, cy2] = PJ(b.x + 0.1, b.y - 0.08, 0.5 * b.k);
+          ctx.save(); ctx.globalAlpha *= b.k; ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.007; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.moveTo(cx2, cy2); ctx.lineTo(jx, jy); ctx.stroke();
+          ctx.lineWidth = W * 0.002; ctx.beginPath(); ctx.moveTo(jx, jy); ctx.lineTo(jx, jy + W * 0.05); ctx.stroke(); ctx.restore(); return; }
+        if (b.kind === 'found') { box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? '#9a8a6a' : '#cbbf9f', '#8d7f61', '#a8987a'); return; }
+        if (b.kind === 'tower') box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? '#ffe2a8' : '#ffffff', dusk ? '#e2a85a' : '#a9b4c6', dusk ? '#f3c372' : '#d3dae6');
         else box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? (b.lit ? '#6b7192' : '#565d78') : '#d4d9e1', dusk ? '#3f455e' : '#aab2c0', dusk ? (b.lit ? '#d9b26a' : '#4a5069') : '#bcc3cf'); });
       ctx.restore();
       if (zz > 0) { const [lx, ly] = PJ(coastX(0) + 0.8, 0, tk * (pr.build_at != null ? 0.75 : 0.55)); pill(ctx, W, B, pr.zone_label || 'רובע הים', lx, ly - W * 0.02, W * 0.05, { accent: true, alpha: a * zz }); }
@@ -1513,10 +1575,23 @@
           ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hl * Math.cos(an - 0.6), y1 - hl * Math.sin(an - 0.6)); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hl * Math.cos(an + 0.6), y1 - hl * Math.sin(an + 0.6)); ctx.stroke(); }); ctx.restore();
         const [lx, ly] = tk > 0.5 ? PJ(coastX(0) + 2.4, 0, 0.3) : P(coastX(-1.1) + 2.4, -1.1); pill(ctx, W, B, pr.hoods_label || 'צמוד לשכונות הקיימות', tk > 0.5 ? W * 0.5 : Math.min(lx, W * 0.6), tk > 0.5 ? Math.max(H * 0.2, ly - W * 0.06) : ly, W * 0.045, { alpha: a * nk }); }
-      if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, W * 0.7, H * (pr.top || 0.07), W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
+      if (pr.counter && t >= pr.counter.at - 0.6) { const c = pr.counter, k = c.jump_at != null ? ease((t - c.jump_at) / (c.dur || 0.8)) : ease((t - c.at) / (c.dur || 2)), n = Math.round(c.from + (c.to - c.from) * k);
+        pill(ctx, W, B, n.toLocaleString('en-US') + (c.suffix || ''), W / 2, H * 0.17, W * 0.075, { accent: true, alpha: a * ease((t - c.at + 0.6) / 0.4) });
+        if (c.label) pill(ctx, W, B, c.label, W / 2, H * 0.235, W * 0.038, { alpha: a * ease((t - c.at + 0.6) / 0.4) }); }
+      if (pr.quote && t >= pr.quote.at) { const q = pr.quote, k = ease((t - q.at) / 0.5), y = H * 0.7 + (1 - k) * H * 0.1, x = W * 0.06, w = W * 0.88;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.font = font(440, W * 0.05, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+        const lines = wrapLines(ctx, q.text, w - W * 0.12).slice(0, 4), h = W * 0.16 + lines.length * W * 0.068;
+        ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = B.accent; ctx.fillRect(x + w - W * 0.025, y + W * 0.04, W * 0.012, h - W * 0.08);
+        ctx.fillStyle = '#6b7385'; ctx.font = font(440, W * 0.04, B.font); ctx.fillText(q.head || '', x + w - W * 0.06, y + W * 0.085);
+        ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.05, B.font); lines.forEach((l, i) => ctx.fillText(l, x + w - W * 0.06, y + W * 0.16 + i * W * 0.068));
+        ctx.restore(); }
+      if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, pr.title_x != null ? W * pr.title_x : W * 0.7, H * (pr.top || 0.07), W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
       pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.86);
       ctx.restore();
     },
+    // coastbuild: the same 3D Hadera coast, continued from coastmap: the towers rise inside Rova HaYam (own name so it counts as its own scene)
+    coastbuild(ctx, g, p, W, H, B) { TEMPLATES.coastmap(ctx, g, p, W, H, B); },
     // deal: the agreement is signed by every owner, then a path of stages with the price jumping after the deposit.
     // props {title, sign_at[], stamp_at, path_at, nodes:[{text, done}], next, enter_at, enter_text, price_at, price_text, marks}
     deal(ctx, g, p, W, H, B) {
@@ -1696,7 +1771,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, deal: 1, centermap: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
