@@ -147,7 +147,7 @@
     const nw = c.type === 'image' ? v && v.naturalWidth : v && v.readyState >= 2 && v.videoWidth;
     const nh = c.type === 'image' ? v && v.naturalHeight : v && v.videoHeight;
     if (!nw || !nh) return;
-    const inA = ease(clamp((t - c.start) / 0.35, 0, 1)), outA = ease(clamp((c.end - t) / 0.3, 0, 1));
+    const inA = c.start <= 0 ? 1 : ease(clamp((t - c.start) / 0.35, 0, 1)), outA = ease(clamp((c.end - t) / 0.3, 0, 1));
     const a = Math.min(inA, outA) * (1 - hide);
     if (a <= 0.01) return;
     // c.shape 'square' | default portrait; c.size (fraction of W); c.pos [x, y] (fractions); c.zoom {from, to} crop over the clip (zoom out = from > to); c.fy face height in the source
@@ -254,7 +254,7 @@
   function pillChips(ctx, W, H, B, chips, t, a, y) {   // one chip at a time: the latest that has started
     if (!chips || !chips.length) return;
     let cur = null; for (const c of chips) if (t >= c.at) cur = c; if (!cur) return;
-    pill(ctx, W, B, cur.text, W / 2, y, W * (cur.size || 0.055), { accent: cur.accent, red: cur.red, alpha: a * ease((t - cur.at) / 0.35) });
+    pill(ctx, W, B, cur.text, W / 2, y, W * (cur.size || 0.055), { accent: cur.accent, red: cur.red, alpha: a * (cur.at <= 0 ? 1 : ease((t - cur.at) / 0.35)) });
   }
   // an isometric box (iso(u, v, z) -> [x, y]); windows on the two visible faces, lit = 0..1 warm light
   function isoBox(ctx, iso, u, v, du, dv, h, top, left, right, W, windows, lit) {
@@ -1102,7 +1102,7 @@
     // ===== scenes made for "רובע הים" (2026-12-13). Every text sits on a solid pill (contrast) and is fitted inside the frame. =====
     // shore: side view of a coast: sea, beach, open land with a plot, a town on the horizon. props {mode:'day'|'dusk', plot_at, chips:[{at, text, accent}], marks}
     shore(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
       ctx.save(); ctx.globalAlpha = a;
       const hz = H * 0.5, pan = Math.sin(t * 0.25) * W * 0.03 - t * W * 0.004;
       const sky = ctx.createLinearGradient(0, 0, 0, hz);
@@ -1155,7 +1155,7 @@
     // scarcity: big investors put money into land; the land stays the same size while people and buildings fill it.
     // props {title, title_at, sub, sub_at, reasons_at, fixed_at, fixed_text, people_at, people_text, build_at, same_at, same_text, marks}
     scarcity(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E4DCC9'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       // camera: push in on the plot once the buildings rise
@@ -1212,7 +1212,7 @@
     // rawmaterial: an apartment building lifts off its land; the price of the flat splits: about half is the land.
     // props {title, building_at, lift_at, land_label, area_at, area_text, split_at, full_label, land_part, build_part, marks}
     rawmaterial(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E4DCC9'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       const cx = W / 2, cy = H * 0.62, s = W * 0.085, iso = (u, v, z) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5 - z * s];
@@ -1254,7 +1254,7 @@
     // nohassle: tenants, repairs, headaches drawn as small scenes, each struck out when it is said.
     // props {title, items:[{show, at, kind:'tenant'|'repair'|'headache', text, done}], marks}
     nohassle(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
       pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.056, {});
@@ -1296,7 +1296,7 @@
     // checks3: a magnifier over plots (not every plot is good), then three checks drawn as small scenes, then an hourglass over a plot with no agreement.
     // props {intro_text, intro2_at, intro2_text, rows:[{at, kind:'city'|'hall'|'deal', text}], warn_at, warn_text, years_at, years_text, marks}
     checks3(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
       const rows = pr.rows || [], r0 = rows.length ? rows[0].at : 99, introOut = ease((t - r0 + 0.5) / 0.5);
@@ -1400,7 +1400,7 @@
     // props {sea, title, title_at, ticks:[{at, text}] (✓ badges), plan_at, roads_at, build_at, more_at, keys_at, stages:{items:[], at:[]},
     //        chips:[{at, text, accent}], counter:{at, dur, from, to, label, suffix}, quote:{at, head, text}, cam:[{at, z, u, v}], marks}
     site3d(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#dfe9ee'); bg.addColorStop(1, '#efe8d8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       // camera
@@ -1487,7 +1487,7 @@
     // the Rova HaYam zone on the beach next to the neighbourhoods. 3D boxes for the neighbourhoods and the new towers (footprints inside the zone).
     // props {mode:'day'|'dusk', zoom_at, tilt_at (negative = already tilted), tilt_dur, title, title_at, zone_at, zone_label, coast_at, coast_label, hoods_at, hoods_label, build_at, chips:[{at,text,accent}], top, marks}
     coastmap(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
       ctx.save(); ctx.globalAlpha = a;
       // km coordinates: x east, y north; Hadera zone at (0.5, 0). Coast x = 0.07*y (slight tilt)
       const coastX = (y) => 0.07 * y + 0.08 * Math.sin(y * 0.9) + (y > 30 ? -(y - 30) * 0.25 : 0);
@@ -1595,7 +1595,7 @@
     // deal: the agreement is signed by every owner, then a path of stages with the price jumping after the deposit.
     // props {title, sign_at[], stamp_at, path_at, nodes:[{text, done}], next, enter_at, enter_text, price_at, price_text, marks}
     deal(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
       const pk = ease((t - (pr.path_at || 99)) / 0.7);
@@ -1665,7 +1665,7 @@
     // centermap: central Israel with the sea; zoom to Rehovot East and to Hod Hasharon; a value card with a line chart for each; buildings rise and light up.
     // props {title, years:{at, dur, from, to}, sites:[{name, x, y, at, chart:{at, from, to, from_label, to_label, title}, build_at, lights_at, lights_text}], marks}
     centermap(ctx, g, p, W, H, B) {
-      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, sites = pr.sites || [];
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, sites = pr.sites || [];
       ctx.save(); ctx.globalAlpha = a;
       const coastX = (y) => -0.18 * y + 0.4 * Math.sin(y * 0.15);   // km; Tel Aviv coast at (0, 0)
       // camera: overview → each site
