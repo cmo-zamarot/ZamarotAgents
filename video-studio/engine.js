@@ -1303,7 +1303,7 @@
         ctx.save(); ctx.globalAlpha = a * k; ctx.translate(0, (1 - k) * W * 0.08);
         ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
         if (hl) { ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008; roundRect(ctx, x, y, w, h, W * 0.04); ctx.stroke(); }
-        const ix = x + w * 0.19, iy = y + h * 0.56, sc = h * 0.46, tt = t - r.at;
+        const ix = x + w * 0.25, iy = y + h * 0.56, sc = h * 0.42, tt = t - r.at;
         if (r.kind === 'city') {   // town blocks with the plot right next to them
           for (let b = 0; b < 4; b++) { const bh = sc * (0.5 + (b % 3) * 0.25); ctx.fillStyle = '#9aa6bd'; ctx.fillRect(ix - sc * 1.1 + b * sc * 0.28, iy + sc * 0.4 - bh, sc * 0.22, bh); }
           const pk = ease(tt / 0.6); ctx.fillStyle = `rgba(227,163,59,${0.4 + 0.5 * pk})`; ctx.fillRect(ix + sc * 0.1, iy + sc * 0.05, sc * 0.9 * pk, sc * 0.35);
@@ -1397,7 +1397,8 @@
         lots.sort((A, Bx) => (A[0] + A[1]) - (Bx[0] + Bx[1]));
         const lit = ease((t - (pr.keys_at || 99)) / 0.8);
         lots.forEach(([u, v, h, d, extra]) => { const st = extra && ma != null ? ma + d * 1.6 : ba + d * 2.0, k = ease((t - st) / 0.7); if (k <= 0 || (extra && ma == null && false)) return;
-          isoBox(ctx, iso, u, v, 1.1, 1.1, h * k, '#F7F3EA', '#d8cfbb', '#bfb39a', W, true, lit); });
+          const gk = pr.grow_at != null ? ease((t - pr.grow_at - d * 0.5) / 0.9) : 0, gf = 1 + ((pr.grow || 1.6) - 1) * gk;
+          isoBox(ctx, iso, u, v, 1.1, 1.1, h * k * gf, '#F7F3EA', '#d8cfbb', '#bfb39a', W, true, lit); });
       }
       ctx.restore();
       ctx.save(); ctx.globalAlpha = a;
@@ -1407,7 +1408,7 @@
         ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.014; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-W * 0.025, 0); ctx.lineTo(-W * 0.005, W * 0.02); ctx.lineTo(W * 0.028, -W * 0.022); ctx.stroke();
         if (tk.text) { ctx.restore(); pill(ctx, W, B, tk.text, x, y + W * 0.12, W * 0.036, { alpha: a * k }); return; } ctx.restore(); });
       if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, W / 2, H * 0.1, W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
-      if (pr.counter && t >= pr.counter.at - 0.6) { const c = pr.counter, k = ease((t - c.at) / (c.dur || 2)), n = Math.round(c.from + (c.to - c.from) * k);
+      if (pr.counter && t >= pr.counter.at - 0.6) { const c = pr.counter, k = c.jump_at != null ? ease((t - c.jump_at) / (c.dur || 0.8)) : ease((t - c.at) / (c.dur || 2)), n = Math.round(c.from + (c.to - c.from) * k);
         pill(ctx, W, B, n.toLocaleString('en-US') + (c.suffix || ''), W / 2, H * 0.19, W * 0.075, { accent: true, alpha: a * ease((t - c.at + 0.6) / 0.4) });
         if (c.label) pill(ctx, W, B, c.label, W / 2, H * 0.255, W * 0.038, { alpha: a * ease((t - c.at + 0.6) / 0.4) }); }
       pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.19);
@@ -1467,10 +1468,6 @@
         ctx.save(); ctx.globalAlpha = a * hk;
         for (let i = 0; i < 9; i++) for (let j = -8; j < 9; j++) { const x = coastX(j * 0.3) + 1.55 + i * 0.32 + (j % 2) * 0.05, y = j * 0.3; const [px, py] = P(x, y);
           const lit = pr.build_at != null && dusk; ctx.fillStyle = dusk ? (lit && (i + j) % 3 ? '#d9b26a' : '#565d78') : '#c9cfd8'; ctx.fillRect(px, py, ppk * 0.24, ppk * 0.22); }
-        // power-station chimneys up the coast (landmark), roads
-        const [chx, chy] = P(coastX(2.6) + 0.35, 2.6);
-        for (let c = 0; c < 4; c++) { ctx.fillStyle = dusk ? '#8a8fa3' : '#9aa1ad'; ctx.fillRect(chx + c * ppk * 0.09, chy - ppk * 0.5, ppk * 0.04, ppk * 0.5); }
-        pill(ctx, W, B, 'תחנת הכוח', chx + ppk * 0.15, chy - ppk * 0.68, W * 0.032, { alpha: a * hk * 0.95 });
         ctx.restore();
       }
       // the zone: between the beach and the neighbourhoods
@@ -1505,40 +1502,43 @@
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
       const pk = ease((t - (pr.path_at || 99)) / 0.7);
-      // the contract (shrinks up and away when the path comes)
-      { const sc = 1 - 0.55 * pk, cx = W / 2 + pk * W * 0.24, cy = H * 0.5 - pk * H * 0.3, w = W * 0.62 * sc, h = W * 0.8 * sc;
+      const scrib = (x0, y0, len, hgt, k, seed, lw) => { ctx.strokeStyle = B.navy; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+        const n = 18; for (let q = 0; q <= n * k; q++) { const f = q / n, qx = x0 + len * f, qy = y0 - Math.sin(f * 9 + seed) * hgt * (0.6 + 0.4 * Math.sin(seed * 3 + f * 4)) - (f < 0.2 ? (0.2 - f) * hgt * 3 : 0); q ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); } ctx.stroke(); };
+      // the contract: signatures pile up all over it, then it flies up and away
+      { const sc = 1 - 0.6 * pk, cx = W / 2, cy = H * 0.5 - pk * H * 0.45, w = W * 0.66 * sc, h = W * 0.92 * sc;
         ctx.save(); ctx.globalAlpha = a * (1 - pk); ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#fff'; roundRect(ctx, cx - w / 2, cy - h / 2, w, h, W * 0.03); ctx.fill(); ctx.shadowColor = 'transparent';
-        ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.05 * sc, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillText('הסכם שיתוף', cx, cy - h * 0.36);
-        for (let l = 0; l < 3; l++) { ctx.fillStyle = '#d6d0c2'; ctx.fillRect(cx - w * 0.36, cy - h * 0.25 + l * h * 0.06, w * 0.72, h * 0.018); }
-        (pr.sign_at || []).forEach((sa, i) => { const ly = cy + h * (0.0 + i * 0.11); ctx.fillStyle = '#c9c1ae'; ctx.fillRect(cx - w * 0.36, ly, w * 0.72, h * 0.006);
-          const k = clamp((t - sa) / 0.4, 0, 1); if (k > 0) { ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.005 * sc; ctx.beginPath();
-            for (let q = 0; q <= 16 * k; q++) { const qx = cx + w * 0.3 - q * w * 0.035, qy = ly - h * 0.02 - Math.sin(q * 1.3 + i) * h * 0.02; q ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); } ctx.stroke(); } });
-        const stk = ease((t - (pr.stamp_at || 99)) / 0.25);
-        if (stk > 0) { ctx.save(); ctx.translate(cx - w * 0.2, cy + h * 0.33); ctx.rotate(-0.2); ctx.scale(1.8 - 0.8 * stk, 1.8 - 0.8 * stk); ctx.globalAlpha *= stk; ctx.strokeStyle = '#2e7d4f'; ctx.lineWidth = W * 0.008;
-          ctx.strokeRect(-W * 0.11, -W * 0.045, W * 0.22, W * 0.09); ctx.fillStyle = '#2e7d4f'; ctx.font = font(440, W * 0.05, B.font); ctx.textAlign = 'center'; ctx.fillText('חתום', 0, W * 0.017); ctx.restore(); }
+        ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.055 * sc, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillText('הסכם שיתוף', cx, cy - h * 0.38);
+        for (let l = 0; l < 4; l++) { ctx.fillStyle = '#d6d0c2'; ctx.fillRect(cx - w * 0.38, cy - h * 0.28 + l * h * 0.05, w * 0.76, h * 0.014); }
+        // many owners sign: two columns of signature lines, then signatures in the margins too
+        const s0 = (pr.sign_at || [1.9])[0], s1 = (pr.path_at || s0 + 2) - 0.3, N = pr.signatures || 22;
+        for (let i = 0; i < N; i++) { const col = i % 2, row = (i / 2) | 0, onSheet = row < 7;
+          const hsh = (k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5) % 1;
+          const x0 = onSheet ? cx + (col ? -w * 0.42 : w * 0.04) : cx - w * 0.45 + hsh(1) * w * 0.6, y0 = onSheet ? cy - h * 0.02 + row * h * 0.075 : cy - h * 0.3 + hsh(2) * h * 0.75;
+          if (onSheet) { ctx.fillStyle = '#c9c1ae'; ctx.fillRect(x0, y0 + h * 0.008, w * 0.38, h * 0.004); }
+          const st = s0 + (s1 - s0 - 0.4) * i / N, k = clamp((t - st) / 0.35, 0, 1); if (k <= 0) continue;
+          scrib(x0 + w * 0.02, y0, w * (0.28 + hsh(3) * 0.08), h * 0.022, k, i * 1.7, W * 0.0045 * sc); }
         ctx.restore(); }
-      if (pk < 1) pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.058, { alpha: a * (1 - pk) });
-      // the path (vertical, top = done)
+      if (pk < 1) { pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.058, { alpha: a * (1 - pk) }); }
+      // the path: one clear vertical line in the middle. Stage names on the right, what it means for you on the left.
       if (pk > 0) {
-        const nodes = pr.nodes || [], n = nodes.length, x = W * 0.8, y0 = H * 0.2, y1 = H * 0.8, ny = (i) => y0 + (y1 - y0) * i / Math.max(1, n - 1);
+        const nodes = pr.nodes || [], n = nodes.length, x = W * 0.5, y0 = H * 0.22, y1 = H * 0.82, ny = (i) => y0 + (y1 - y0) * i / Math.max(1, n - 1), nx = pr.next || 1;
         ctx.save(); ctx.globalAlpha = a * pk;
-        ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = W * 0.012; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
-        nodes.forEach((nd, i) => { const cur = i === pr.next, r = W * (cur ? 0.04 : 0.03), pulse = cur ? 1 + 0.12 * Math.sin(t * 6) : 1;
+        ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = W * 0.014; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+        ctx.strokeStyle = '#2e7d4f'; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, (ny(nx - 1) + ny(nx)) / 2); ctx.stroke();
+        nodes.forEach((nd, i) => { const cur = i === nx, r = W * (cur ? 0.042 : 0.032), pulse = cur ? 1 + 0.12 * Math.sin(t * 6) : 1;
           ctx.fillStyle = nd.done ? '#2e7d4f' : cur ? B.accent : '#9aa0b4'; ctx.beginPath(); ctx.arc(x, ny(i), r * pulse, 0, Math.PI * 2); ctx.fill();
           if (nd.done) { ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(x - r * 0.4, ny(i)); ctx.lineTo(x - r * 0.1, ny(i) + r * 0.3); ctx.lineTo(x + r * 0.45, ny(i) - r * 0.35); ctx.stroke(); }
-          pill(ctx, W, B, nd.text, x - W * 0.08, ny(i), W * 0.046, { align: 'right', accent: cur, alpha: a * pk }); });
-        // price line on the left: flat until the deposit, then a step up
-        const px0 = W * 0.1, pw = W * 0.14, priceUp = ease((t - (pr.price_at || 99)) / 0.6);
-        const yy = (i) => ny(i), stepAt = yy(pr.next || 1);
-        ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.01; ctx.beginPath(); ctx.moveTo(px0, y0); ctx.lineTo(px0, stepAt); ctx.stroke();
-        if (priceUp > 0) { ctx.strokeStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(px0, stepAt); ctx.lineTo(px0 + pw * priceUp, stepAt); ctx.lineTo(px0 + pw * priceUp, stepAt + (y1 - stepAt) * priceUp); ctx.stroke();
-          pill(ctx, W, B, pr.price_text || '', px0 - W * 0.02, y1 + H * 0.06, W * 0.046, { red: true, align: 'left', alpha: a * priceUp }); }
-        pill(ctx, W, B, pr.price_label || 'מחיר הכניסה', px0 - W * 0.02, y0 - H * 0.05, W * 0.04, { align: 'left', alpha: a * pk });
-        // "you": enter between the done node and the next one
-        const ek = ease((t - (pr.enter_at || 99)) / 0.5);
-        if (ek > 0) { const ey = (yy((pr.next || 1) - 1) + stepAt) / 2, ex = x - (1 - ek) * W * 0.5; ctx.fillStyle = B.accent;
-          ctx.beginPath(); ctx.arc(ex, ey - W * 0.03, W * 0.022, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(ex, ey + W * 0.012, W * 0.026, W * 0.03, 0, Math.PI, 0); ctx.fill();
-          pill(ctx, W, B, pr.enter_text || '', x - W * 0.3, ey, W * 0.042, { accent: true, align: 'right', alpha: a * ek }); }
+          pill(ctx, W, B, nd.text, x + W * 0.07, ny(i), W * 0.05, { align: 'left', accent: cur, alpha: a * pk }); });
+        // "you": a person walks in onto the line before the next stage
+        const ek = ease((t - (pr.enter_at || 99)) / 0.6);
+        if (ek > 0) { const ey = (ny(nx - 1) + ny(nx)) / 2, ex = x - (1 - ek) * W * 0.45; ctx.fillStyle = B.navy;
+          ctx.beginPath(); ctx.arc(ex, ey - W * 0.035, W * 0.024, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(ex, ey + W * 0.012, W * 0.03, W * 0.034, 0, Math.PI, 0); ctx.fill();
+          pill(ctx, W, B, pr.enter_text || '', x - W * 0.07, ey, W * 0.046, { accent: true, align: 'right', alpha: a * ek }); }
+        // after the deposit the price goes up: red arrows climb next to the later stages
+        const pu = ease((t - (pr.price_at || 99)) / 0.5);
+        if (pu > 0) { for (let i = nx; i < n; i++) { const k = ease((t - pr.price_at - (i - nx) * 0.3) / 0.4); if (k <= 0) continue; const ax = x - W * 0.14, ay = ny(i), sz = W * (0.03 + 0.012 * (i - nx));
+            ctx.save(); ctx.globalAlpha = a * k; ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(ax, ay - sz * 1.2); ctx.lineTo(ax + sz, ay); ctx.lineTo(ax + sz * 0.4, ay); ctx.lineTo(ax + sz * 0.4, ay + sz); ctx.lineTo(ax - sz * 0.4, ay + sz); ctx.lineTo(ax - sz * 0.4, ay); ctx.lineTo(ax - sz, ay); ctx.closePath(); ctx.fill(); ctx.restore(); }
+          pill(ctx, W, B, pr.price_text || '', x - W * 0.07, (ny(nx) + ny(n - 1)) / 2 + W * 0.0, W * 0.046, { red: true, align: 'right', alpha: a * pu, maxW: W * 0.3 }); }
         ctx.restore();
       }
       ctx.restore();
@@ -1552,9 +1552,11 @@
       // camera: overview → each site
       const views = [{ at: 0, x: 6, y: 3, ppk: H * 0.68 / 60 }].concat(sites.map((s) => ({ at: s.at, x: s.x, y: s.y, ppk: W * 0.2 })));
       let vi = 0; while (vi + 1 < views.length && views[vi + 1].at <= t) vi++;
-      const prev = views[Math.max(0, vi - 1)], cur = views[vi], vk = vi === 0 ? 1 : ease((t - cur.at) / 1.4);
-      const lg = (u, v) => Math.exp(Math.log(u) + (Math.log(v) - Math.log(u)) * vk);
-      const ppk = lg(prev.ppk, cur.ppk), cxk = prev.x + (cur.x - prev.x) * vk, cyk = prev.y + (cur.y - prev.y) * vk;
+      const prev = views[Math.max(0, vi - 1)], cur = views[vi], vk = vi === 0 ? 1 : vi >= 2 ? clamp((t - cur.at) / 2.4, 0, 1) : ease((t - cur.at) / 1.4);
+      const lg = (u, v, f) => Math.exp(Math.log(u) + (Math.log(v) - Math.log(u)) * (f == null ? vk : f));
+      // site to site: zoom out to the overview on the way and back in, so the viewer sees where we go
+      const hop = vi >= 2 && vk < 1, mid = views[0].ppk * 1.3;
+      const ppk = hop ? (vk < 0.5 ? lg(prev.ppk, mid, ease(vk * 2)) : lg(mid, cur.ppk, ease((vk - 0.5) * 2))) : lg(prev.ppk, cur.ppk), cxk = prev.x + (cur.x - prev.x) * vk, cyk = prev.y + (cur.y - prev.y) * vk;
       const sx0 = W * 0.5, sy0 = H * (0.42 - 0.06 * (vi === 0 ? 0 : vk)), P = (x, y) => [sx0 + (x - cxk) * ppk, sy0 - (y - cyk) * ppk];
       ctx.fillStyle = '#efe6cf'; ctx.fillRect(0, 0, W, H);
       const yTop = cyk + sy0 / ppk + 2, yBot = cyk - (H - sy0) / ppk - 2, step = Math.max(0.05, (yTop - yBot) / 160);

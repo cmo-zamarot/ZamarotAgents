@@ -93,7 +93,8 @@ input:focus, select:focus, textarea:focus { border-color: rgb(var(--ink-muted));
 input::placeholder, textarea::placeholder { color: rgb(var(--ink-faint)); }
 input[type=file] { height: auto; padding: 6px; }
 select { appearance: none; padding-inline-end: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23808699' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 10px center; }
-textarea { height: auto; min-height: 72px; padding-block: 8px; resize: vertical; line-height: 1.6; }
+textarea { height: auto; min-height: 72px; padding-block: 8px; resize: vertical; line-height: 1.6; direction: rtl; text-align: right; }
+.cm-claude { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 label.lbl { font-size: 12px; color: rgb(var(--ink-muted)); letter-spacing: .02em; display: grid; gap: 4px; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -561,13 +562,13 @@ function Chips({ options, value, onChange }) {
     onClick=${() => onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o])}
     onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o]); } }}>${o}</span>`)}</div>`;
 }
-function RejectBox({ stage, onSend, onCancel, sendLabel }) {
+function RejectBox({ stage, onSend, onCancel, sendLabel, allowEmpty }) {
   const [reasons, setReasons] = useState([]); const [note, setNote] = useState('');
   return html`<div className="pop">
     <div className="faint">למה? הסיבה נשמרת ביומן ההחלטות ומשמשת ללמידה.</div>
     <${Chips} options=${REASONS[stage] || []} value=${reasons} onChange=${setReasons} />
     <textarea placeholder="מה לשנות? (לא חובה)" value=${note} onChange=${(e) => setNote(e.target.value)}></textarea>
-    <div className="row"><button className="primary sm" disabled=${!reasons.length && !note.trim()} onClick=${() => onSend(reasons, note.trim())}>${sendLabel || 'שלח לתיקון'}</button>
+    <div className="row"><button className="primary sm" disabled=${!allowEmpty && !reasons.length && !note.trim()} onClick=${() => onSend(reasons, note.trim())}>${sendLabel || 'שלח לתיקון'}</button>
     <button className="ghost sm" onClick=${onCancel}>ביטול</button></div></div>`;
 }
 
@@ -1737,9 +1738,10 @@ function Timeline({ p }) {
         <div className="log">${comments.docs.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
           <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>
           ${c.source === 'managers' ? html` <${Pill} tone="info">מנהלים${c.author ? ' · ' + c.author : ''}<//>` : null}
-          ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? html` <${Pill} tone="claude">אצל Claude<//>` : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
+          ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? (() => { const busy = S.queue.some((q) => q.status === 'working' && q.production_id === p.id && ((q.payload || {}).comment_ids || []).includes(c.id));
+            return html` <span className="cm-claude" title=${busy ? 'Claude עובד על זה עכשיו' : 'אצל Claude, בתור'}><${Mascot} busy=${busy} size=${22} />${busy ? html`<${Typing} />` : null}</span>`; })() : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
       </div></div>`}
-    ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
+    ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" allowEmpty=${open.length > 0} sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
           for (const c of open) await safe(S.db.doc('productions/' + p.id + '/comments/' + c.id).update({ status: 'sent' }));
           await decide(S, { production_id: p.id, stage: 'timeline', item: 'timeline', verdict: 'rejected', reasons, note, attempt: version, comments: open.map((c) => ({ t: c.t, text: c.text, segment_id: c.segment_id })) });
           await enqueue(S, 'fix_comments', p.id, { comment_ids: open.map((c) => c.id), reasons, note, version }); setRejecting(false); }} />` :
