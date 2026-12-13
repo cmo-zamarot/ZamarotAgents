@@ -6,7 +6,7 @@ The file may be {data: timeline} or the timeline itself. Prints one line per pro
 import json
 import sys
 
-SCENES = {"dial", "steps", "compare", "checklist", "trend", "island", "field", "map", "world", "market", "ambient", "cards", "gap"}
+SCENES = {"dial", "steps", "compare", "checklist", "trend", "island", "field", "map", "world", "market", "ambient", "cards", "gap", "shore", "scarcity", "rawmaterial", "nohassle", "checks3", "site3d", "coastmap", "deal", "centermap"}
 TEXT_MIN = 2.0          # any text on screen at least this long
 SCENE_STILL_MAX = 6.0   # a scene longer than this needs a new beat at least every 3.5 s
 BEAT_GAP_MAX = 3.5
@@ -38,6 +38,7 @@ def beats(g):
     """Seconds (from the scene start) where something new happens in a scene."""
     p, t = g.get("props") or {}, g["template"]
     xs = [0.0]
+    xs += [x for x in (p.get("marks") or []) if isinstance(x, (int, float))]   # scenes list their beats in props.marks
     for k in ("at",):
         v = p.get(k)
         if isinstance(v, list):

@@ -217,6 +217,48 @@
     ctx.fillStyle = g; ctx.fillRect(0, H * from, W, H * (1 - from));
   }
 
+  // ---- helpers for scenes: text always on a solid pill, fitted inside the frame ----
+  function fitStr(ctx, s, maxW) {   // shrink the current font until s fits maxW
+    const m = /(\d+)px/.exec(ctx.font); if (!m) return s; let px = +m[1];
+    while (px > 10 && ctx.measureText(s).width > maxW) { px -= 2; ctx.font = ctx.font.replace(/\d+px/, px + 'px'); }
+    return s;
+  }
+  function pill(ctx, W, B, txt, x, y, size, o) {
+    o = o || {}; if (!txt) return;
+    ctx.save(); if (o.alpha != null) ctx.globalAlpha = Math.max(0, Math.min(1, o.alpha));
+    ctx.font = font(440, size, B.font); ctx.direction = 'rtl';
+    fitStr(ctx, txt, o.maxW || W * 0.84);
+    const px = +/(\d+)px/.exec(ctx.font)[1], tw = ctx.measureText(txt).width, padX = px * 0.55, bh = px * 1.5, bw = tw + padX * 2;
+    let bx = o.align === 'right' ? x - bw : o.align === 'left' ? x : x - bw / 2;
+    bx = Math.max(W * 0.03, Math.min(W * 0.97 - bw, bx));
+    const by = y - bh / 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = px * 0.4; ctx.shadowOffsetY = px * 0.06;
+    ctx.fillStyle = o.accent ? B.accent : o.red ? '#c0392b' : 'rgba(28,32,52,0.94)'; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = o.accent ? B.charcoal : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(txt, bx + bw / 2, by + bh * 0.68);
+    ctx.restore();
+  }
+  function pillChips(ctx, W, H, B, chips, t, a, y) {   // one chip at a time: the latest that has started
+    if (!chips || !chips.length) return;
+    let cur = null; for (const c of chips) if (t >= c.at) cur = c; if (!cur) return;
+    pill(ctx, W, B, cur.text, W / 2, y, W * (cur.size || 0.055), { accent: cur.accent, red: cur.red, alpha: a * ease((t - cur.at) / 0.35) });
+  }
+  // an isometric box (iso(u, v, z) -> [x, y]); windows on the two visible faces, lit = 0..1 warm light
+  function isoBox(ctx, iso, u, v, du, dv, h, top, left, right, W, windows, lit) {
+    if (h <= 0.01) return;
+    const face = (pts, fill) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+    face([iso(u + du, v, 0), iso(u + du, v + dv, 0), iso(u + du, v + dv, h), iso(u + du, v, h)], right);
+    face([iso(u, v + dv, 0), iso(u + du, v + dv, 0), iso(u + du, v + dv, h), iso(u, v + dv, h)], left);
+    face([iso(u, v, h), iso(u + du, v, h), iso(u + du, v + dv, h), iso(u, v + dv, h)], top);
+    if (!windows) return;
+    const col = lit > 0 ? `rgba(255,${200 + 20 * lit | 0},120,${0.4 + 0.6 * lit})` : 'rgba(80,100,130,0.45)';
+    for (let z = 0.35; z < h - 0.2; z += 0.55) for (let f = 0.2; f < 0.9; f += 0.3) {
+      const pts1 = [iso(u + du, v + dv * f, z), iso(u + du, v + dv * (f + 0.14), z), iso(u + du, v + dv * (f + 0.14), z + 0.25), iso(u + du, v + dv * f, z + 0.25)];
+      const pts2 = [iso(u + du * f, v + dv, z), iso(u + du * (f + 0.14), v + dv, z), iso(u + du * (f + 0.14), v + dv, z + 0.25), iso(u + du * f, v + dv, z + 0.25)];
+      face(pts1, col); face(pts2, col);
+    }
+  }
+
   const TEMPLATES = {
     title(ctx, g, p, W, H, B) {
       const a = ease(p.inT / 0.6), out = ease(p.outT / 0.4);
@@ -1044,6 +1086,519 @@
       if (g.props.label) { const kl = ease((p.inT - (g.props.at || 0) - 0.6) / 0.4); ctx.globalAlpha = k * kl * (1 - out); ctx.fillStyle = '#ffffff'; ctx.font = font(440, W * 0.055, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillText(g.props.label, W * 0.42, y - W * 0.27); }
       ctx.restore();
     },
+    // ===== scenes made for "רובע הים" (2026-12-13). Every text sits on a solid pill (contrast) and is fitted inside the frame. =====
+    // shore: side view of a coast: sea, beach, open land with a plot, a town on the horizon. props {mode:'day'|'dusk', plot_at, chips:[{at, text, accent}], marks}
+    shore(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
+      ctx.save(); ctx.globalAlpha = a;
+      const hz = H * 0.5, pan = Math.sin(t * 0.25) * W * 0.03 - t * W * 0.004;
+      const sky = ctx.createLinearGradient(0, 0, 0, hz);
+      if (dusk) { sky.addColorStop(0, '#1d2340'); sky.addColorStop(0.6, '#5a4a6a'); sky.addColorStop(1, '#f0a35e'); }
+      else { sky.addColorStop(0, '#9cc6e6'); sky.addColorStop(1, '#eaf2f4'); }
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hz + 2);
+      // sun
+      const sx = W * 0.2 + pan * 0.3, sy = dusk ? hz - W * 0.06 : H * 0.14;
+      const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.3); sg.addColorStop(0, dusk ? 'rgba(255,190,110,0.9)' : 'rgba(255,250,220,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg; ctx.fillRect(0, 0, W, hz); ctx.fillStyle = dusk ? '#ffb46a' : '#fff6d8'; ctx.beginPath(); ctx.arc(sx, sy, W * 0.055, 0, Math.PI * 2); ctx.fill();
+      // birds
+      ctx.strokeStyle = dusk ? 'rgba(30,30,40,0.6)' : 'rgba(40,50,70,0.5)'; ctx.lineWidth = W * 0.004;
+      for (let i = 0; i < 4; i++) { const bx = ((t * 0.05 + i * 0.23) % 1.2) * W - W * 0.1, by = H * (0.12 + i * 0.035) + Math.sin(t * 3 + i) * W * 0.006, s = W * 0.018;
+        ctx.beginPath(); ctx.moveTo(bx - s, by); ctx.quadraticCurveTo(bx - s / 2, by - s * 0.6 * (1 + 0.4 * Math.sin(t * 8 + i)), bx, by); ctx.quadraticCurveTo(bx + s / 2, by - s * 0.6 * (1 + 0.4 * Math.sin(t * 8 + i)), bx + s, by); ctx.stroke(); }
+      // sea (whole lower band), then the land wedge from the shoreline to the right
+      const sea = ctx.createLinearGradient(0, hz, 0, H); sea.addColorStop(0, dusk ? '#4a5a7a' : '#5fa4c4'); sea.addColorStop(1, dusk ? '#1f2a48' : '#1f6f93');
+      ctx.fillStyle = sea; ctx.fillRect(0, hz, W, H - hz);
+      if (dusk) { ctx.fillStyle = 'rgba(255,180,100,0.35)'; for (let i = 0; i < 14; i++) { const y = hz + (i + 1) * W * 0.03, w = W * (0.06 + i * 0.012); ctx.fillRect(sx - w / 2 + Math.sin(t * 2 + i) * W * 0.01, y, w, W * 0.006); } }
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = W * 0.004;
+      for (let i = 0; i < 16; i++) { const f = Math.pow(i / 16, 1.7), y = hz + f * (H - hz) + 4, ph = t * 1.4 + i;
+        ctx.beginPath(); for (let x = -W * 0.1; x <= W * 0.6; x += W * 0.02) { const yy = y + Math.sin(x / (W * 0.05) + ph) * (2 + f * 8); x < -W * 0.09 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke(); }
+      const shoreAt = (y) => W * 0.36 + pan - (y - hz) / (H - hz) * W * 0.36;   // shoreline x for a height y
+      // foam line
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.moveTo(shoreAt(hz), hz);
+      for (let y = hz; y <= H; y += 10) ctx.lineTo(shoreAt(y) - W * 0.012 - Math.sin(y / 30 + t * 3) * W * 0.008, y);
+      ctx.lineTo(shoreAt(H), H); ctx.closePath(); ctx.fill();
+      // sand + land
+      ctx.fillStyle = dusk ? '#c9a77a' : '#ead7a8'; ctx.beginPath(); ctx.moveTo(shoreAt(hz), hz); ctx.lineTo(W + 10, hz); ctx.lineTo(W + 10, H); ctx.lineTo(shoreAt(H), H); ctx.closePath(); ctx.fill();
+      const land = (y) => shoreAt(y) + W * 0.06 + (y - hz) / (H - hz) * W * 0.22;
+      ctx.fillStyle = dusk ? '#7d8a5c' : '#a8be7c'; ctx.beginPath(); ctx.moveTo(land(hz), hz); ctx.lineTo(W + 10, hz); ctx.lineTo(W + 10, H); ctx.lineTo(land(H), H); ctx.closePath(); ctx.fill();
+      // field rows in perspective
+      ctx.strokeStyle = dusk ? 'rgba(40,50,30,0.25)' : 'rgba(80,110,50,0.25)'; ctx.lineWidth = W * 0.003;
+      for (let i = 1; i < 14; i++) { const y = hz + Math.pow(i / 14, 1.6) * (H - hz); ctx.beginPath(); ctx.moveTo(land(y), y); ctx.lineTo(W, y); ctx.stroke(); }
+      // town on the horizon (right)
+      for (let i = 0; i < 16; i++) { const bw = W * (0.03 + (i * 37 % 5) * 0.006), bh = W * (0.04 + (i * 53 % 7) * 0.014), bx = W * 0.6 + i * W * 0.026 + pan * 0.5;
+        ctx.fillStyle = dusk ? '#2a3150' : '#b9c2cc'; ctx.fillRect(bx, hz - bh, bw, bh);
+        if (dusk) { ctx.fillStyle = 'rgba(255,210,130,0.85)'; for (let wy = hz - bh + W * 0.01; wy < hz - W * 0.008; wy += W * 0.014) for (let wx = bx + W * 0.006; wx < bx + bw - W * 0.006; wx += W * 0.01) if ((wx * 7 + wy * 3) % 5 < 2.6) ctx.fillRect(wx, wy, W * 0.004, W * 0.005); } }
+      // the plot
+      if (pr.plot_at != null && t >= pr.plot_at) {
+        const k = ease((t - pr.plot_at) / 0.6), y0 = hz + (H - hz) * 0.18, y1 = hz + (H - hz) * 0.42, x0 = land(y0) + W * 0.04, x1 = land(y1) + W * 0.05;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.fillStyle = 'rgba(227,163,59,0.35)'; ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008; ctx.setLineDash([W * 0.02, W * 0.012]); ctx.lineDashOffset = -t * 40;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + W * 0.3, y0); ctx.lineTo(x1 + W * 0.42, y1); ctx.lineTo(x1, y1); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+      // scrim: a dark band so closing lines over the beach keep their contrast
+      if (pr.scrim) { const [y0, y1] = pr.scrim, gr = ctx.createLinearGradient(0, H * y0 - H * 0.06, 0, H * y1 + H * 0.06); gr.addColorStop(0, 'rgba(20,24,40,0)'); gr.addColorStop(0.25, 'rgba(20,24,40,0.62)'); gr.addColorStop(0.75, 'rgba(20,24,40,0.62)'); gr.addColorStop(1, 'rgba(20,24,40,0)');
+        ctx.fillStyle = gr; ctx.fillRect(0, H * y0 - H * 0.06, W, H * (y1 - y0) + H * 0.12); }
+      pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.83);
+      ctx.restore();
+    },
+    // scarcity: big investors put money into land; the land stays the same size while people and buildings fill it.
+    // props {title, title_at, sub, sub_at, reasons_at, fixed_at, fixed_text, people_at, people_text, build_at, same_at, same_text, marks}
+    scarcity(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E4DCC9'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // camera: push in on the plot once the buildings rise
+      const zb = 1 + 0.22 * ease((t - (pr.build_at || 99)) / 1.6), cx = W / 2, cy = H * 0.6;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(zb, zb); ctx.translate(-cx, -cy);
+      const s = W * 0.06, iso = (u, v, z) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5 - z * s];
+      const N = 6, o = -N / 2;
+      // surrounding sand tiles fade, the plot itself is green
+      const poly = (pts, fill, stroke, lw) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } };
+      poly([iso(o - 3, o - 3, 0), iso(-o + 3, o - 3, 0), iso(-o + 3, -o + 3, 0), iso(o - 3, -o + 3, 0)], '#dccfae');
+      poly([iso(o, o, 0), iso(-o, o, 0), iso(-o, -o, 0), iso(o, -o, 0)], '#8DB36A');
+      for (let i = 1; i < N; i++) { ctx.strokeStyle = 'rgba(60,90,40,0.25)'; ctx.lineWidth = W * 0.002; const [x0, y0] = iso(o + i, o, 0), [x1, y1] = iso(o + i, -o, 0); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+      // fixed border (lock) and the red flash on "the land doesn't"
+      const fk = ease((t - (pr.fixed_at || 99)) / 0.4), rk = t >= (pr.same_at || 99) ? 0.5 + 0.5 * Math.sin((t - pr.same_at) * 7) : 0;
+      if (fk > 0) { ctx.save(); ctx.setLineDash([W * 0.025, W * 0.014]); ctx.lineDashOffset = -t * 30;
+        poly([iso(o, o, 0), iso(-o, o, 0), iso(-o, -o, 0), iso(o, -o, 0)], null, rk > 0 ? `rgba(192,57,43,${0.6 + 0.4 * rk})` : B.accent, W * 0.012 * fk); ctx.restore(); }
+      // coins dropping into the plot
+      const c0 = pr.coins_at || 0.3, cend = pr.reasons_at || 4;
+      for (let i = 0; i < 18; i++) { const st = c0 + i * 0.18, k = (t - st) / 0.7; if (k < 0 || t > cend + 0.8) continue;
+        const u = o + 0.6 + (i * 37 % 47) / 47 * (N - 1.2), v = o + 0.6 + (i * 53 % 41) / 41 * (N - 1.2), [x, y] = iso(u, v, 0);
+        const yy = k < 1 ? y - (1 - ease(k)) * H * 0.5 : y, fade = 1 - ease((t - cend) / 0.8);
+        ctx.save(); ctx.globalAlpha = a * fade; ctx.fillStyle = '#E3A33B'; ctx.beginPath(); ctx.ellipse(x, yy, W * 0.022, W * 0.013, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#c8861f'; ctx.beginPath(); ctx.ellipse(x, yy - W * 0.004, W * 0.014, W * 0.007, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      // people arriving
+      const pa = pr.people_at || 99;
+      for (let i = 0; i < 40; i++) { const st = pa + i * 0.05, k = ease((t - st) / 0.6); if (k <= 0) continue;
+        const ang = i * 2.4, r0 = 9, r1 = 3.4 + (i % 5) * 0.35, rr = r0 + (r1 - r0) * k, u = Math.cos(ang) * rr, v = Math.sin(ang) * rr, [x, y] = iso(u, v, 0), sz = W * 0.012;
+        ctx.fillStyle = i % 4 ? B.navy : '#c0392b'; ctx.beginPath(); ctx.arc(x, y - sz * 2.6 + Math.sin(t * 6 + i) * 1.5, sz, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y - sz * 0.9, sz * 1.1, sz * 1.5, 0, Math.PI, 0); ctx.fill(); }
+      // buildings rise, packed on the same plot (back to front)
+      const ba = pr.build_at || 99, boxes = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if ((i + j) % 2 === 0 || i % 3 === 1) boxes.push([o + i + 0.15, o + j + 0.15, 1 + ((i * 7 + j * 3) % 5) * 0.8, (i * 5 + j * 11) % 17 / 17]);
+      boxes.sort((A, Bx) => (A[0] + A[1]) - (Bx[0] + Bx[1]));
+      boxes.forEach(([u, v, hgt, d]) => { const k = ease((t - ba - d * 1.4) / 0.6); if (k <= 0) return; isoBox(ctx, iso, u, v, 0.7, 0.7, hgt * k, '#EDE6D6', '#cfc4ab', '#b3a688', W); });
+      ctx.restore();
+      // texts (top), all on pills
+      if (t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.062, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
+      if (pr.sub && t >= pr.sub_at && t < (pr.fixed_at || 99)) pill(ctx, W, B, pr.sub, W / 2, H * 0.17, W * 0.05, { accent: true, alpha: a * ease((t - pr.sub_at) / 0.4) });
+      const ra = pr.reasons_at || 99;
+      if (t >= ra) { [1, 2, 3].forEach((n, i) => { const k = ease((t - ra - i * 0.18) / 0.35), dim = t >= (pr.fixed_at || 99) && n !== 1 ? 0.3 : 1;
+        const x = W / 2 + (1 - i) * W * 0.16, y = H * 0.25, r = W * 0.055 * (0.6 + 0.4 * k);
+        ctx.save(); ctx.globalAlpha = a * k * dim; ctx.fillStyle = n === 1 && t >= (pr.fixed_at || 99) ? B.accent : B.navy; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = n === 1 && t >= (pr.fixed_at || 99) ? B.charcoal : '#fff'; ctx.font = font(440, W * 0.06, B.font); ctx.textAlign = 'center'; ctx.fillText(String(n), x, y + W * 0.021); ctx.restore(); }); }
+      if (t >= (pr.fixed_at || 99) && t < (pr.people_at || 99)) pill(ctx, W, B, pr.fixed_text || '', W / 2, H * 0.33, W * 0.05, { accent: true, alpha: a * ease((t - pr.fixed_at) / 0.4) });
+      if (t >= (pr.people_at || 99)) pill(ctx, W, B, (pr.people_text || '') + '  ▲', W / 2, H * 0.33, W * 0.05, { alpha: a * ease((t - pr.people_at) / 0.4) });
+      if (t >= (pr.same_at || 99)) pill(ctx, W, B, pr.same_text || '', W / 2, H * 0.86, W * 0.06, { red: true, alpha: a * ease((t - pr.same_at) / 0.4) });
+      ctx.restore();
+    },
+    // rawmaterial: an apartment building lifts off its land; the price of the flat splits: about half is the land.
+    // props {title, building_at, lift_at, land_label, area_at, area_text, split_at, full_label, land_part, build_part, marks}
+    rawmaterial(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F3EEE3'); bg.addColorStop(1, '#E4DCC9'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const cx = W / 2, cy = H * 0.62, s = W * 0.085, iso = (u, v, z) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5 - z * s];
+      const lift = ease((t - (pr.lift_at || 99)) / 0.7) * (1 - ease((t - (pr.split_at || 99) + 0.2) / 0.6)) * 1.6;
+      // land slab
+      const poly = (pts, fill) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+      const glow = ease((t - (pr.lift_at || 99)) / 0.5);
+      poly([iso(-2.4, -2.4, 0), iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(-2.4, 2.4, 0)], glow > 0 ? `rgba(227,163,59,${0.35 + 0.45 * glow})` : '#c9d9a8');
+      poly([iso(2.4, -2.4, 0), iso(2.4, 2.4, 0), iso(2.4, 2.4, -0.5), iso(2.4, -2.4, -0.5)], '#9c8a62');
+      poly([iso(-2.4, 2.4, 0), iso(2.4, 2.4, 0), iso(2.4, 2.4, -0.5), iso(-2.4, 2.4, -0.5)], '#b39f74');
+      // the building grows floor by floor, then lifts
+      const fl = Math.floor(clamp((t - (pr.building_at || 0)) / 0.14, 0, 7));
+      ctx.save(); ctx.translate(0, -lift * s);
+      ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = W * 0.03 * (lift > 0 ? 1 : 0);
+      if (fl > 0) isoBox(ctx, iso, -1.6, -1.6, 3.2, 3.2, fl * 0.62, '#F7F3EA', '#d8cfbb', '#bfb39a', W, true);
+      ctx.restore();
+      // texts
+      pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.056, {});
+      if (glow > 0) { const [lx, ly] = iso(0, 2.4, 0); pill(ctx, W, B, pr.land_label || 'קרקע', lx, ly + W * 0.09, W * 0.05, { accent: true, alpha: a * glow }); }
+      if (t >= (pr.area_at || 99)) pill(ctx, W, B, pr.area_text || '', W / 2, H * 0.18, W * 0.05, { alpha: a * ease((t - pr.area_at) / 0.4) });
+      // price bar: the whole flat; the land fills about half of it
+      const sk = ease((t - (pr.split_at || 99) + 1.0) / 0.5);
+      if (sk > 0) {
+        const bx = W * 0.08, bw = W * 0.84, by = H * 0.8, bh = W * 0.13;
+        ctx.save(); ctx.globalAlpha = a * sk;
+        ctx.fillStyle = B.navy; roundRect(ctx, bx, by, bw, bh, W * 0.03); ctx.fill();
+        const fk = ease((t - (pr.split_at || 99)) / 0.6);
+        ctx.fillStyle = B.accent; roundRect(ctx, bx + bw * (1 - 0.5 * fk), by, bw * 0.5 * fk, bh, W * 0.03); ctx.fill();
+        ctx.font = font(440, W * 0.045, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl';
+        if (fk > 0.6) { ctx.fillStyle = B.charcoal; ctx.fillText(pr.land_part || 'הקרקע: כחצי', bx + bw * 0.75, by + bh * 0.62); ctx.fillStyle = '#fff'; ctx.fillText(pr.build_part || 'הבנייה', bx + bw * 0.25, by + bh * 0.62); }
+        else { ctx.fillStyle = '#fff'; ctx.fillText(pr.full_label || 'מחיר דירה בנויה', bx + bw / 2, by + bh * 0.62); }
+        ctx.restore();
+      }
+      ctx.restore();
+    },
+    // nohassle: tenants, repairs, headaches drawn as small scenes, each struck out when it is said.
+    // props {title, items:[{show, at, kind:'tenant'|'repair'|'headache', text, done}], marks}
+    nohassle(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
+      pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.056, {});
+      (pr.items || []).forEach((it, i) => {
+        const k = ease((t - (it.show || 0)) / 0.45); if (k <= 0) return;
+        const x = W * 0.07, y = H * (0.19 + i * 0.25), w = W * 0.86, h = H * 0.21, off = (1 - k) * W * 0.3;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.translate(off, 0);
+        ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+        const ix = x + w * 0.72, iy = y + h * 0.52, sc = h * 0.34, tt = t - it.show, done = ease((t - it.at) / 0.4);
+        ctx.save(); ctx.globalAlpha = a * k * (1 - 0.55 * done);
+        if (it.kind === 'tenant') {   // a phone that keeps ringing
+          const sh = done > 0 ? 0 : Math.sin(tt * 40) * sc * 0.04;
+          ctx.fillStyle = B.navy; roundRect(ctx, ix - sc * 0.32 + sh, iy - sc * 0.6, sc * 0.64, sc * 1.2, sc * 0.1); ctx.fill();
+          ctx.fillStyle = '#9fb7d6'; roundRect(ctx, ix - sc * 0.26 + sh, iy - sc * 0.48, sc * 0.52, sc * 0.86, sc * 0.05); ctx.fill();
+          ctx.strokeStyle = '#c0392b'; ctx.lineWidth = sc * 0.06; for (let r = 1; r <= 2; r++) { const ph = (tt * 2 + r * 0.3) % 1; ctx.globalAlpha = a * k * (1 - ph) * (1 - done);
+            ctx.beginPath(); ctx.arc(ix, iy, sc * (0.75 + 0.35 * r + ph * 0.2), -0.5, 0.5); ctx.stroke(); ctx.beginPath(); ctx.arc(ix, iy, sc * (0.75 + 0.35 * r + ph * 0.2), Math.PI - 0.5, Math.PI + 0.5); ctx.stroke(); }
+        } else if (it.kind === 'repair') {   // a dripping pipe and a wrench
+          ctx.fillStyle = '#8a95a8'; ctx.fillRect(ix - sc * 0.9, iy - sc * 0.5, sc * 1.1, sc * 0.22); ctx.fillRect(ix + sc * 0.05, iy - sc * 0.5, sc * 0.22, sc * 0.55);
+          for (let d = 0; d < 3; d++) { const ph = (tt * 1.2 + d / 3) % 1; ctx.fillStyle = '#3b8fd1'; ctx.beginPath(); ctx.ellipse(ix + sc * 0.16, iy + sc * 0.1 + ph * sc * 0.8, sc * 0.05, sc * 0.08, 0, 0, Math.PI * 2); ctx.fill(); }
+          ctx.save(); ctx.translate(ix - sc * 0.5, iy + sc * 0.35); ctx.rotate(-0.6 + Math.sin(tt * 6) * 0.25 * (1 - done)); ctx.fillStyle = B.navy; ctx.fillRect(-sc * 0.06, -sc * 0.45, sc * 0.12, sc * 0.7);
+          ctx.beginPath(); ctx.arc(0, -sc * 0.5, sc * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-sc * 0.05, -sc * 0.7, sc * 0.1, sc * 0.2); ctx.restore();
+        } else {   // a head with a storm cloud
+          ctx.fillStyle = '#e9c39b'; ctx.beginPath(); ctx.arc(ix, iy + sc * 0.15, sc * 0.42, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(ix - sc * 0.14, iy + sc * 0.1, sc * 0.04, 0, Math.PI * 2); ctx.arc(ix + sc * 0.14, iy + sc * 0.1, sc * 0.04, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = B.navy; ctx.lineWidth = sc * 0.04; ctx.beginPath(); ctx.arc(ix, iy + sc * 0.42, sc * 0.14, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+          const cy2 = iy - sc * 0.5 + Math.sin(tt * 3) * sc * 0.03; ctx.fillStyle = '#6b7385'; [[-0.25, 0, 0.22], [0.05, -0.08, 0.28], [0.32, 0.02, 0.2]].forEach(([dx, dy, r]) => { ctx.beginPath(); ctx.arc(ix + dx * sc, cy2 + dy * sc, r * sc, 0, Math.PI * 2); ctx.fill(); });
+          if (done <= 0 && Math.sin(tt * 9) > 0.2) { ctx.fillStyle = B.accent; ctx.beginPath(); ctx.moveTo(ix, cy2 + sc * 0.15); ctx.lineTo(ix - sc * 0.1, cy2 + sc * 0.38); ctx.lineTo(ix + sc * 0.02, cy2 + sc * 0.36); ctx.lineTo(ix - sc * 0.06, cy2 + sc * 0.58); ctx.lineTo(ix + sc * 0.14, cy2 + sc * 0.28); ctx.lineTo(ix + sc * 0.02, cy2 + sc * 0.3); ctx.closePath(); ctx.fill(); }
+        }
+        ctx.restore();
+        if (done > 0) { ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.014; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ix - sc * 0.9, iy + sc * 0.8); ctx.lineTo(ix - sc * 0.9 + sc * 1.8 * done, iy + sc * 0.8 - sc * 1.6 * done); ctx.stroke(); }
+        // label: "דיירים" → "אין דיירים" with a check
+        ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.06, B.font); ctx.fillStyle = done > 0.5 ? '#2e7d4f' : B.navy;
+        const lbl = done > 0.5 ? (it.done || it.text) : it.text; ctx.fillText(fitStr(ctx, lbl, w * 0.34), x + w * 0.5, y + h * 0.56);
+        if (done > 0.5) { ctx.fillStyle = '#2e7d4f'; ctx.beginPath(); ctx.arc(x + w * 0.08, y + h * 0.5, W * 0.035, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(x + w * 0.065, y + h * 0.5); ctx.lineTo(x + w * 0.078, y + h * 0.52); ctx.lineTo(x + w * 0.1, y + h * 0.475); ctx.stroke(); }
+        ctx.restore();
+      });
+      ctx.restore();
+    },
+    // checks3: a magnifier over plots (not every plot is good), then three checks drawn as small scenes, then an hourglass over a plot with no agreement.
+    // props {intro_text, intro2_at, intro2_text, rows:[{at, kind:'city'|'hall'|'deal', text}], warn_at, warn_text, years_at, years_text, marks}
+    checks3(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
+      const rows = pr.rows || [], r0 = rows.length ? rows[0].at : 99, introOut = ease((t - r0 + 0.5) / 0.5);
+      // intro: plots on a board, a magnifier passes, three get a red X
+      if (introOut < 1) {
+        ctx.save(); ctx.globalAlpha = a * (1 - introOut);
+        const cx = W / 2, cy = H * 0.55, s = W * 0.07, iso = (u, v) => [cx + (u - v) * s * 0.87, cy + (u + v) * s * 0.5];
+        const plots = [[-3, -3], [0, -3.2], [3, -2.8], [-3, 0], [0.2, 0.1], [3, 0.2], [-2.8, 3], [0.1, 3.1], [3, 3]], bad = [0, 2, 5, 6, 7];
+        plots.forEach(([u, v], i) => { const pts = [iso(u - 1.2, v - 1.2), iso(u + 1.2, v - 1.2), iso(u + 1.2, v + 1.2), iso(u - 1.2, v + 1.2)];
+          ctx.beginPath(); pts.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = i % 3 ? '#b9cf8f' : '#d8c79a'; ctx.fill();
+          const bi = bad.indexOf(i), xk = bi >= 0 ? ease((t - 0.5 - bi * 0.35) / 0.25) : 0;
+          if (xk > 0) { const [x, y] = iso(u, v); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.013; ctx.lineCap = 'round'; const r = W * 0.045 * xk;
+            ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.6); ctx.lineTo(x + r, y + r * 0.6); ctx.moveTo(x + r, y - r * 0.6); ctx.lineTo(x - r, y + r * 0.6); ctx.stroke(); } });
+        const mx = cx + Math.cos(t * 1.4) * W * 0.28, my = cy + Math.sin(t * 1.9) * W * 0.18;
+        ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.018; ctx.beginPath(); ctx.arc(mx, my, W * 0.09, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill(); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(mx + W * 0.065, my + W * 0.065); ctx.lineTo(mx + W * 0.15, my + W * 0.15); ctx.stroke();
+        ctx.restore();
+        if (t < (pr.intro2_at || 99)) pill(ctx, W, B, pr.intro_text || '', W / 2, H * 0.14, W * 0.058, { alpha: a * (1 - introOut) });
+      }
+      if (t >= (pr.intro2_at || 99)) pill(ctx, W, B, pr.intro2_text || '', W / 2, H * 0.075, W * 0.058, { alpha: a * ease((t - pr.intro2_at) / 0.4) });
+      // the three checks
+      rows.forEach((r, i) => {
+        const k = ease((t - r.at + 0.1) / 0.45); if (k <= 0) return;
+        const x = W * 0.06, y = H * (0.15 + i * 0.19), w = W * 0.88, h = H * 0.17;
+        const hl = pr.warn_at != null && t >= pr.warn_at && i === rows.length - 1;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.translate(0, (1 - k) * W * 0.08);
+        ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+        if (hl) { ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008; roundRect(ctx, x, y, w, h, W * 0.04); ctx.stroke(); }
+        const ix = x + w * 0.19, iy = y + h * 0.56, sc = h * 0.46, tt = t - r.at;
+        if (r.kind === 'city') {   // town blocks with the plot right next to them
+          for (let b = 0; b < 4; b++) { const bh = sc * (0.5 + (b % 3) * 0.25); ctx.fillStyle = '#9aa6bd'; ctx.fillRect(ix - sc * 1.1 + b * sc * 0.28, iy + sc * 0.4 - bh, sc * 0.22, bh); }
+          const pk = ease(tt / 0.6); ctx.fillStyle = `rgba(227,163,59,${0.4 + 0.5 * pk})`; ctx.fillRect(ix + sc * 0.1, iy + sc * 0.05, sc * 0.9 * pk, sc * 0.35);
+          ctx.fillStyle = '#6b7385'; ctx.fillRect(ix - sc * 1.15, iy + sc * 0.4, sc * 2.3, sc * 0.08);
+        } else if (r.kind === 'hall') {   // city hall: columns and a flag, a plan sheet gets a stamp
+          ctx.fillStyle = '#b8c0cf'; ctx.beginPath(); ctx.moveTo(ix - sc * 0.8, iy - sc * 0.15); ctx.lineTo(ix, iy - sc * 0.55); ctx.lineTo(ix + sc * 0.8, iy - sc * 0.15); ctx.closePath(); ctx.fill();
+          for (let c = 0; c < 4; c++) ctx.fillRect(ix - sc * 0.65 + c * sc * 0.4, iy - sc * 0.1, sc * 0.14, sc * 0.55); ctx.fillRect(ix - sc * 0.85, iy + sc * 0.45, sc * 1.7, sc * 0.1);
+          ctx.strokeStyle = B.navy; ctx.lineWidth = sc * 0.04; ctx.beginPath(); ctx.moveTo(ix, iy - sc * 0.55); ctx.lineTo(ix, iy - sc * 0.95); ctx.stroke();
+          ctx.fillStyle = '#3b6fb6'; ctx.beginPath(); ctx.moveTo(ix, iy - sc * 0.95); ctx.lineTo(ix + sc * 0.3 + Math.sin(tt * 6) * sc * 0.03, iy - sc * 0.85); ctx.lineTo(ix, iy - sc * 0.75); ctx.fill();
+          const sk = ease((tt - 0.5) / 0.25); if (sk > 0) { ctx.save(); ctx.translate(ix + sc * 0.75, iy + sc * 0.05); ctx.rotate(-0.25); ctx.scale(1.6 - 0.6 * sk, 1.6 - 0.6 * sk); ctx.globalAlpha *= sk;
+            ctx.strokeStyle = '#c0392b'; ctx.lineWidth = sc * 0.05; ctx.strokeRect(-sc * 0.3, -sc * 0.16, sc * 0.6, sc * 0.32); ctx.fillStyle = '#c0392b'; ctx.font = font(440, sc * 0.18, B.font); ctx.textAlign = 'center'; ctx.fillText('מאושר', 0, sc * 0.06); ctx.restore(); }
+        } else {   // agreement: a sheet with signatures being added
+          ctx.fillStyle = '#fbfaf6'; ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = sc * 0.03; roundRect(ctx, ix - sc * 0.55, iy - sc * 0.75, sc * 1.1, sc * 1.35, sc * 0.06); ctx.fill(); ctx.stroke();
+          for (let l = 0; l < 4; l++) { const ly = iy - sc * 0.35 + l * sc * 0.25; ctx.strokeStyle = '#c9c1ae'; ctx.beginPath(); ctx.moveTo(ix - sc * 0.4, ly); ctx.lineTo(ix + sc * 0.4, ly); ctx.stroke();
+            const sk = clamp((tt - l * 0.35) / 0.3, 0, 1); if (sk > 0) { ctx.strokeStyle = B.navy; ctx.lineWidth = sc * 0.035; ctx.beginPath(); for (let q = 0; q <= 12 * sk; q++) { const qx = ix - sc * 0.35 + q * sc * 0.055, qy = ly - sc * 0.06 - Math.sin(q * 1.7 + l) * sc * 0.05; q ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); } ctx.stroke(); } }
+        }
+        // label + check
+        ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.font = font(440, W * 0.05, B.font); ctx.fillStyle = B.navy;
+        const lines = wrapLines(ctx, r.text, w * 0.56).slice(0, 2); lines.forEach((l, j) => ctx.fillText(l, x + w - W * 0.05, y + h * (lines.length > 1 ? 0.45 : 0.58) + j * W * 0.065));
+        const ck = ease((tt - 0.4) / 0.3); if (ck > 0) { ctx.fillStyle = '#2e7d4f'; ctx.beginPath(); ctx.arc(x + w * 0.42, y + h * 0.5, W * 0.035 * ck, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(x + w * 0.405, y + h * 0.5); ctx.lineTo(x + w * 0.418, y + h * 0.525); ctx.lineTo(x + w * 0.44, y + h * 0.475); ctx.stroke(); }
+        ctx.restore();
+      });
+      // without an agreement: an hourglass and pages of a calendar over a plot (bottom band)
+      const wk = ease((t - (pr.warn_at || 99)) / 0.45);
+      if (wk > 0) {
+        const by = H * 0.74, bh = H * 0.22;
+        ctx.save(); ctx.globalAlpha = a * wk; ctx.fillStyle = B.navy; roundRect(ctx, W * 0.06, by, W * 0.88, bh, W * 0.04); ctx.fill();
+        const hx = W * 0.2, hy = by + bh * 0.5, hs = bh * 0.32, rot = Math.floor((t - pr.warn_at) / 1.2) * Math.PI + ease(((t - pr.warn_at) % 1.2 - 0.9) / 0.3) * Math.PI;
+        ctx.save(); ctx.translate(hx, hy); ctx.rotate(rot); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.008;
+        ctx.beginPath(); ctx.moveTo(-hs * 0.5, -hs); ctx.lineTo(hs * 0.5, -hs); ctx.lineTo(-hs * 0.5, hs); ctx.lineTo(hs * 0.5, hs); ctx.closePath(); ctx.stroke();
+        const sand = ((t - pr.warn_at) % 1.2) / 1.2; ctx.fillStyle = B.accent; ctx.beginPath(); ctx.moveTo(-hs * 0.5 * (1 - sand), -hs * (1 - sand)); ctx.lineTo(hs * 0.5 * (1 - sand), -hs * (1 - sand)); ctx.lineTo(0, 0); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-hs * 0.5 * sand, hs); ctx.lineTo(hs * 0.5 * sand, hs); ctx.lineTo(0, hs * (1 - sand)); ctx.fill(); ctx.restore();
+        // calendar with flipping years
+        const yk = t >= (pr.years_at || 99); const cxk = W * 0.36, cyk = by + bh * 0.5;
+        ctx.fillStyle = '#fff'; roundRect(ctx, cxk - W * 0.06, cyk - W * 0.07, W * 0.12, W * 0.14, W * 0.012); ctx.fill(); ctx.fillStyle = '#c0392b'; ctx.fillRect(cxk - W * 0.06, cyk - W * 0.07, W * 0.12, W * 0.035);
+        if (yk) { const fl = (t - pr.years_at) * 3 % 1; ctx.save(); ctx.globalAlpha *= 1 - fl; ctx.fillStyle = '#ddd'; ctx.fillRect(cxk - W * 0.06, cyk - W * 0.035 - fl * W * 0.06, W * 0.12, W * 0.1); ctx.restore(); }
+        ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.font = font(440, W * 0.052, B.font);
+        wrapLines(ctx, pr.warn_text || '', W * 0.46).slice(0, 2).forEach((l, j) => ctx.fillText(l, W * 0.9, by + bh * 0.24 + j * W * 0.068));
+        if (yk) { ctx.globalAlpha = a * wk * ease((t - pr.years_at) / 0.4); ctx.fillStyle = B.accent; wrapLines(ctx, pr.years_text || '', W * 0.46).slice(0, 2).forEach((l, j) => ctx.fillText(l, W * 0.9, by + bh * 0.62 + j * W * 0.068)); }
+        ctx.restore();
+      }
+      ctx.restore();
+    },
+    // site3d: a model of a neighbourhood being built: (sea, beach,) plan lines, roads with roundabouts, buildings, lights.
+    // props {sea, title, title_at, ticks:[{at, text}] (✓ badges), plan_at, roads_at, build_at, more_at, keys_at, stages:{items:[], at:[]},
+    //        chips:[{at, text, accent}], counter:{at, dur, from, to, label, suffix}, quote:{at, head, text}, cam:[{at, z, u, v}], marks}
+    site3d(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#dfe9ee'); bg.addColorStop(1, '#efe8d8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // camera
+      const cam = pr.cam || [{ at: 0, z: 1, u: 0, v: 0 }]; let ci = 0; while (ci + 1 < cam.length && cam[ci + 1].at <= t) ci++;
+      const c0 = cam[ci], c1 = cam[Math.min(cam.length - 1, ci + 1)], ck = c1 === c0 ? 0 : ease((t - c0.at) / Math.max(0.5, Math.min(1.6, c1.at - c0.at)));
+      const cz = c0.z + (c1.z - c0.z) * ck, cu = c0.u + (c1.u - c0.u) * ck, cv = c0.v + (c1.v - c0.v) * ck;
+      const s = W * 0.036 * cz, cx = W / 2, cy = H * 0.52, iso = (u, v, z) => [cx + ((u - cu) - (v - cv)) * s * 0.87, cy + ((u - cu) + (v - cv)) * s * 0.5 - (z || 0) * s];
+      const quad = (u0, v0, u1, v1, fill) => { const P = [iso(u0, v0), iso(u1, v0), iso(u1, v1), iso(u0, v1)]; ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+      const G = 7;   // zone: u,v in [-G, G]
+      // ground
+      quad(-G - 8, -G - 8, G + 8, G + 8, '#d9d2b8');
+      if (pr.sea) {   // sea on the far-left side (u < -G-1), beach strip
+        quad(-G - 20, -G - 20, -G - 1.6, G + 20, '#4f9cc0');
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = W * 0.003;
+        for (let i = 0; i < 9; i++) { const u = -G - 2.2 - i * 1.1 + Math.sin(t * 1.5 + i) * 0.2; const [x0, y0] = iso(u, -G - 8), [x1, y1] = iso(u, G + 8); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+        quad(-G - 1.6, -G - 20, -G - 0.4, G + 20, '#f0dba6');
+      }
+      // existing neighbourhood (far side, v > G+1)
+      for (let i = -G; i < G; i += 2) for (let j = 0; j < 3; j++) { const u = i + 0.3, v = G + 1.6 + j * 2; isoBox(ctx, iso, u, v, 1.3, 1.3, 0.9 + ((i * 3 + j * 5) & 3) * 0.4, '#c9cfd8', '#aab2bf', '#959eae', W); }
+      // zone
+      const zk = ease((t - (pr.plan_at || 0)) / 0.6);
+      quad(-G, -G, G, G, `rgba(141,179,106,${0.9 - 0.3 * zk})`);
+      if (zk > 0) { ctx.save(); ctx.setLineDash([W * 0.018, W * 0.012]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.007; const P = [iso(-G, -G), iso(G, -G), iso(G, G), iso(-G, G)];
+        ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.globalAlpha *= zk; ctx.stroke(); ctx.restore(); }
+      // roads: a boulevard on each axis and a ring, roundabouts at the crossings
+      const rk = ease((t - (pr.roads_at || 99)) / 1.0);
+      if (rk > 0) {
+        const road = (u0, v0, u1, v1) => { const um = u0 + (u1 - u0) * rk, vm = v0 + (v1 - v0) * rk, w = 0.35; if (u0 === u1) quad(u0 - w, v0, u0 + w, vm, '#5d6475'); else quad(u0, v0 - w, um, v0 + w, '#5d6475'); };
+        [-3.5, 3.5].forEach((q) => { road(q, -G, q, G); road(-G, q, G, q); });
+        road(0, -G, 0, G); road(-G, 0, G, 0);
+        [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5], [0, 0]].forEach(([u, v], i) => { const k = ease((t - pr.roads_at - 0.6 - i * 0.1) / 0.3); if (k <= 0) return;
+          const [x, y] = iso(u, v); ctx.fillStyle = '#5d6475'; ctx.beginPath(); ctx.ellipse(x, y, s * 0.95 * k, s * 0.55 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#8DB36A'; ctx.beginPath(); ctx.ellipse(x, y, s * 0.5 * k, s * 0.29 * k, 0, 0, Math.PI * 2); ctx.fill(); });
+      }
+      // buildings in the blocks between the roads
+      const ba = pr.build_at, ma = pr.more_at;
+      if (ba != null) {
+        const lots = [];
+        for (let i = -G + 0.6; i < G - 0.6; i += 1.75) for (let j = -G + 0.6; j < G - 0.6; j += 1.75) {
+          if ([-3.5, 0, 3.5].some((q) => Math.abs(i + 0.55 - q) < 0.75 || Math.abs(j + 0.55 - q) < 0.75)) continue;
+          const d = ((i * 13 + j * 7) % 10 + 10) % 10 / 10, extra = ((i * 5 + j * 3) % 3 + 3) % 3 === 0;
+          lots.push([i, j, 1.4 + ((i * 3 + j * 11) % 4 + 4) % 4 * 0.9, d, extra]); }
+        lots.sort((A, Bx) => (A[0] + A[1]) - (Bx[0] + Bx[1]));
+        const lit = ease((t - (pr.keys_at || 99)) / 0.8);
+        lots.forEach(([u, v, h, d, extra]) => { const st = extra && ma != null ? ma + d * 1.6 : ba + d * 2.0, k = ease((t - st) / 0.7); if (k <= 0 || (extra && ma == null && false)) return;
+          isoBox(ctx, iso, u, v, 1.1, 1.1, h * k, '#F7F3EA', '#d8cfbb', '#bfb39a', W, true, lit); });
+      }
+      ctx.restore();
+      ctx.save(); ctx.globalAlpha = a;
+      // ✓ badges stamped on the model
+      (pr.ticks || []).forEach((tk, i) => { const k = ease((t - tk.at) / 0.3) * (1 - ease((t - (pr.ticks_out || 99)) / 0.4)); if (k <= 0) return; const x = W * (0.3 + i * 0.2), y = H * 0.3;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.translate(x, y); ctx.scale(1.5 - 0.5 * k, 1.5 - 0.5 * k); ctx.fillStyle = '#2e7d4f'; ctx.beginPath(); ctx.arc(0, 0, W * 0.06, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.014; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-W * 0.025, 0); ctx.lineTo(-W * 0.005, W * 0.02); ctx.lineTo(W * 0.028, -W * 0.022); ctx.stroke();
+        if (tk.text) { ctx.restore(); pill(ctx, W, B, tk.text, x, y + W * 0.12, W * 0.036, { alpha: a * k }); return; } ctx.restore(); });
+      if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, W / 2, H * 0.1, W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
+      if (pr.counter && t >= pr.counter.at - 0.6) { const c = pr.counter, k = ease((t - c.at) / (c.dur || 2)), n = Math.round(c.from + (c.to - c.from) * k);
+        pill(ctx, W, B, n.toLocaleString('en-US') + (c.suffix || ''), W / 2, H * 0.19, W * 0.075, { accent: true, alpha: a * ease((t - c.at + 0.6) / 0.4) });
+        if (c.label) pill(ctx, W, B, c.label, W / 2, H * 0.255, W * 0.038, { alpha: a * ease((t - c.at + 0.6) / 0.4) }); }
+      pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.19);
+      // stage bar (bottom)
+      if (pr.stages) { const it = pr.stages.items || [], at = pr.stages.at || [], n = it.length, y = H * 0.88, x0 = W * 0.1, x1 = W * 0.9;
+        const vis = ease((t - (at[0] || 0) + 0.3) / 0.4); if (vis > 0) {
+          ctx.save(); ctx.globalAlpha = a * vis; ctx.fillStyle = 'rgba(34,41,68,0.9)'; roundRect(ctx, W * 0.04, y - W * 0.09, W * 0.92, W * 0.2, W * 0.04); ctx.fill();
+          let cur = -1; at.forEach((x, i) => { if (t >= x) cur = i; });
+          ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+          const px = (i) => x1 - (x1 - x0) * i / Math.max(1, n - 1);   // right to left (Hebrew)
+          if (cur >= 0) { const prevX = px(Math.max(0, cur - 1)), k = ease((t - at[cur]) / 0.4), mx = cur === 0 ? px(0) : prevX + (px(cur) - prevX) * k;
+            ctx.strokeStyle = B.accent; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(mx, y); ctx.stroke(); }
+          it.forEach((lbl, i) => { const on = i <= cur; ctx.fillStyle = on ? B.accent : '#5a607a'; ctx.beginPath(); ctx.arc(px(i), y, W * (i === cur ? 0.022 : 0.016), 0, Math.PI * 2); ctx.fill();
+            ctx.font = font(440, W * 0.036, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillStyle = on ? '#fff' : '#9aa0b4'; ctx.fillText(lbl, px(i), y + W * 0.07); });
+          ctx.restore(); } }
+      // quote card (bottom)
+      if (pr.quote && t >= pr.quote.at) { const q = pr.quote, k = ease((t - q.at) / 0.5), y = H * 0.7 + (1 - k) * H * 0.1, x = W * 0.06, w = W * 0.88;
+        ctx.save(); ctx.globalAlpha = a * k; ctx.font = font(440, W * 0.05, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+        const lines = wrapLines(ctx, q.text, w - W * 0.12).slice(0, 4), h = W * 0.16 + lines.length * W * 0.068;
+        ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = B.accent; ctx.fillRect(x + w - W * 0.025, y + W * 0.04, W * 0.012, h - W * 0.08);
+        ctx.fillStyle = '#6b7385'; ctx.font = font(440, W * 0.04, B.font); ctx.fillText(q.head || '', x + w - W * 0.06, y + W * 0.085);
+        ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.05, B.font); lines.forEach((l, i) => ctx.fillText(l, x + w - W * 0.06, y + W * 0.16 + i * W * 0.068));
+        ctx.restore(); }
+      ctx.restore();
+    },
+    // coastmap: a map of the coast around Hadera: Haifa–Tel Aviv overview, zoom into Hadera, the Rova HaYam zone on the beach next to the neighbourhoods.
+    // props {mode:'day'|'dusk', zoom_at, title, title_at, zone_at, zone_label, coast_at, coast_label, hoods_at, hoods_label, build_at, chips:[{at,text,accent}], top, marks}
+    coastmap(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
+      ctx.save(); ctx.globalAlpha = a;
+      // km coordinates: x east, y north; Hadera zone at (0.5, 0). Coast x = 0.07*y (slight tilt)
+      const coastX = (y) => 0.07 * y + 0.08 * Math.sin(y * 0.9) + (y > 30 ? -(y - 30) * 0.25 : 0);
+      const zk = pr.zoom_at == null ? 1 : ease((t - pr.zoom_at) / 2.0);
+      const ppk = Math.exp(Math.log(H * 0.8 / 95) + (Math.log(W * 0.21) - Math.log(H * 0.8 / 95)) * zk);   // pixels per km
+      const fx = 0.25 * zk, fy = 0, sx0 = W * (0.55 - 0.05 * zk), sy0 = H * (0.5 + 0.07 * zk) + Math.sin(t * 0.3) * W * 0.004;
+      const P = (x, y) => [sx0 + (x - fx) * ppk, sy0 - (y - fy) * ppk];
+      // land
+      ctx.fillStyle = dusk ? '#3a3f55' : '#efe6cf'; ctx.fillRect(0, 0, W, H);
+      // sea: polygon left of the coast
+      const yTop = fy + (sy0) / ppk + 2, yBot = fy - (H - sy0) / ppk - 2, step = Math.max(0.05, (yTop - yBot) / 160);
+      ctx.beginPath(); ctx.moveTo(-10, P(0, yTop)[1]); for (let y = yTop; y >= yBot; y -= step) { const [x, yy] = P(coastX(y), y); ctx.lineTo(x, yy); } ctx.lineTo(-10, P(0, yBot)[1]); ctx.closePath();
+      const sg = ctx.createLinearGradient(0, 0, W * 0.6, 0); sg.addColorStop(0, dusk ? '#1c2742' : '#2f7fa6'); sg.addColorStop(1, dusk ? '#33486e' : '#5fb0d0'); ctx.fillStyle = sg; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.strokeStyle = dusk ? 'rgba(255,190,120,0.25)' : 'rgba(255,255,255,0.3)'; ctx.lineWidth = W * 0.003;
+      for (let i = 0; i < 30; i++) { const yy = (i / 30) * H + ((t * 12) % (H / 30)); ctx.beginPath(); for (let x = 0; x < W * 0.8; x += W * 0.03) { const y2 = yy + Math.sin(x / (W * 0.06) + t * 1.5 + i) * W * 0.006; x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2); } ctx.stroke(); } ctx.restore();
+      // beach strip
+      ctx.strokeStyle = dusk ? '#b99a6e' : '#f4d98f'; ctx.lineWidth = Math.max(W * 0.006, ppk * 0.12); ctx.beginPath();
+      for (let y = yTop; y >= yBot; y -= step) { const [x, yy] = P(coastX(y) + 0.06, y); y === yTop ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke();
+      // overview cities (fade out as we zoom in)
+      const ov = 1 - ease((zk - 0.35) / 0.3);
+      if (ov > 0) [['חיפה', 45], ['חדרה', 0], ['נתניה', -16], ['תל אביב', -45]].forEach(([n, y]) => { const [x, yy] = P(coastX(y) + 2.5, y);
+        ctx.fillStyle = n === 'חדרה' ? B.accent : (dusk ? '#c3c8d6' : B.navy); ctx.beginPath(); ctx.arc(x, yy, W * (n === 'חדרה' ? 0.016 : 0.01), 0, Math.PI * 2); ctx.fill();
+        pill(ctx, W, B, n, x + W * 0.09, yy, W * 0.04, { accent: n === 'חדרה', alpha: a * ov, align: 'left' }); });
+      // Hadera neighbourhoods: blocks east of the zone
+      const hk = ease((zk - 0.5) / 0.4);
+      if (hk > 0) {
+        ctx.save(); ctx.globalAlpha = a * hk;
+        for (let i = 0; i < 9; i++) for (let j = -8; j < 9; j++) { const x = coastX(j * 0.3) + 1.55 + i * 0.32 + (j % 2) * 0.05, y = j * 0.3; const [px, py] = P(x, y);
+          const lit = pr.build_at != null && dusk; ctx.fillStyle = dusk ? (lit && (i + j) % 3 ? '#d9b26a' : '#565d78') : '#c9cfd8'; ctx.fillRect(px, py, ppk * 0.24, ppk * 0.22); }
+        // power-station chimneys up the coast (landmark), roads
+        const [chx, chy] = P(coastX(2.6) + 0.35, 2.6);
+        for (let c = 0; c < 4; c++) { ctx.fillStyle = dusk ? '#8a8fa3' : '#9aa1ad'; ctx.fillRect(chx + c * ppk * 0.09, chy - ppk * 0.5, ppk * 0.04, ppk * 0.5); }
+        pill(ctx, W, B, 'תחנת הכוח', chx + ppk * 0.15, chy - ppk * 0.68, W * 0.032, { alpha: a * hk * 0.95 });
+        ctx.restore();
+      }
+      // the zone: between the beach and the neighbourhoods
+      const zz = ease((t - (pr.zone_at || 99)) / 0.6);
+      if (zz > 0) {
+        const pts = []; for (let y = 0.85; y >= -0.85; y -= 0.1) pts.push(P(coastX(y) + 0.12, y)); for (let y = -0.85; y <= 0.85; y += 0.1) pts.push(P(coastX(y) + 1.45, y));
+        ctx.save(); ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+        ctx.fillStyle = `rgba(227,163,59,${(0.35 + 0.15 * Math.sin(t * 3)) * zz})`; ctx.fill(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.007; ctx.globalAlpha *= zz; ctx.stroke(); ctx.restore();
+        if (pr.build_at != null) { const bk = t - pr.build_at; for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const k = ease((bk - (i + j + 2) * 0.12) / 0.5); if (k <= 0) continue;
+          const [px, py] = P(coastX(j * 0.3) + 0.35 + i * 0.27, j * 0.3 + 0.12); ctx.fillStyle = dusk ? '#ffd38a' : '#fff'; ctx.fillRect(px, py - ppk * 0.18 * k, ppk * 0.18, ppk * 0.18 * k); } }
+        const [lx, ly] = P(coastX(0) + 0.8, 0); pill(ctx, W, B, pr.zone_label || 'רובע הים', lx, ly, W * 0.05, { accent: true, alpha: a * zz });
+      }
+      // the coastline glows
+      const ck = ease((t - (pr.coast_at || 99)) / 0.5);
+      if (ck > 0) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = W * 0.012; ctx.shadowColor = '#fff'; ctx.shadowBlur = W * 0.03; ctx.globalAlpha = a * ck * (0.6 + 0.4 * Math.sin(t * 5));
+        ctx.beginPath(); for (let y = 1.6; y >= -1.6; y -= 0.05) { const [x, yy] = P(coastX(y) + 0.06, y); y === 1.6 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke(); ctx.restore();
+        const [lx, ly] = P(coastX(-1.3) - 0.9, -1.3); pill(ctx, W, B, pr.coast_label || 'על קו החוף', lx, ly, W * 0.045, { alpha: a * ck }); }
+      // arrows from the zone to the neighbourhoods
+      const nk = ease((t - (pr.hoods_at || 99)) / 0.5);
+      if (nk > 0) { ctx.save(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.01; ctx.lineCap = 'round'; ctx.globalAlpha = a * nk;
+        [-0.5, 0, 0.5].forEach((y) => { const [x0, y0] = P(coastX(y) + 1.3, y), [x1, y1] = P(coastX(y) + 1.3 + 0.55 * nk, y); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - W * 0.02, y1 - W * 0.015); ctx.moveTo(x1, y1); ctx.lineTo(x1 - W * 0.02, y1 + W * 0.015); ctx.stroke(); }); ctx.restore();
+        const [lx, ly] = P(coastX(-1.1) + 2.4, -1.1); pill(ctx, W, B, pr.hoods_label || 'צמוד לשכונות הקיימות', Math.min(lx, W * 0.6), ly, W * 0.045, { alpha: a * nk }); }
+      if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, W * 0.7, H * (pr.top || 0.07), W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
+      pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.86);
+      ctx.restore();
+    },
+    // deal: the agreement is signed by every owner, then a path of stages with the price jumping after the deposit.
+    // props {title, sign_at[], stamp_at, path_at, nodes:[{text, done}], next, enter_at, enter_text, price_at, price_text, marks}
+    deal(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
+      const pk = ease((t - (pr.path_at || 99)) / 0.7);
+      // the contract (shrinks up and away when the path comes)
+      { const sc = 1 - 0.55 * pk, cx = W / 2 + pk * W * 0.24, cy = H * 0.5 - pk * H * 0.3, w = W * 0.62 * sc, h = W * 0.8 * sc;
+        ctx.save(); ctx.globalAlpha = a * (1 - pk); ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#fff'; roundRect(ctx, cx - w / 2, cy - h / 2, w, h, W * 0.03); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.05 * sc, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillText('הסכם שיתוף', cx, cy - h * 0.36);
+        for (let l = 0; l < 3; l++) { ctx.fillStyle = '#d6d0c2'; ctx.fillRect(cx - w * 0.36, cy - h * 0.25 + l * h * 0.06, w * 0.72, h * 0.018); }
+        (pr.sign_at || []).forEach((sa, i) => { const ly = cy + h * (0.0 + i * 0.11); ctx.fillStyle = '#c9c1ae'; ctx.fillRect(cx - w * 0.36, ly, w * 0.72, h * 0.006);
+          const k = clamp((t - sa) / 0.4, 0, 1); if (k > 0) { ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.005 * sc; ctx.beginPath();
+            for (let q = 0; q <= 16 * k; q++) { const qx = cx + w * 0.3 - q * w * 0.035, qy = ly - h * 0.02 - Math.sin(q * 1.3 + i) * h * 0.02; q ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); } ctx.stroke(); } });
+        const stk = ease((t - (pr.stamp_at || 99)) / 0.25);
+        if (stk > 0) { ctx.save(); ctx.translate(cx - w * 0.2, cy + h * 0.33); ctx.rotate(-0.2); ctx.scale(1.8 - 0.8 * stk, 1.8 - 0.8 * stk); ctx.globalAlpha *= stk; ctx.strokeStyle = '#2e7d4f'; ctx.lineWidth = W * 0.008;
+          ctx.strokeRect(-W * 0.11, -W * 0.045, W * 0.22, W * 0.09); ctx.fillStyle = '#2e7d4f'; ctx.font = font(440, W * 0.05, B.font); ctx.textAlign = 'center'; ctx.fillText('חתום', 0, W * 0.017); ctx.restore(); }
+        ctx.restore(); }
+      if (pk < 1) pill(ctx, W, B, pr.title || '', W / 2, H * 0.1, W * 0.058, { alpha: a * (1 - pk) });
+      // the path (vertical, top = done)
+      if (pk > 0) {
+        const nodes = pr.nodes || [], n = nodes.length, x = W * 0.8, y0 = H * 0.2, y1 = H * 0.8, ny = (i) => y0 + (y1 - y0) * i / Math.max(1, n - 1);
+        ctx.save(); ctx.globalAlpha = a * pk;
+        ctx.strokeStyle = '#c9c1ae'; ctx.lineWidth = W * 0.012; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+        nodes.forEach((nd, i) => { const cur = i === pr.next, r = W * (cur ? 0.04 : 0.03), pulse = cur ? 1 + 0.12 * Math.sin(t * 6) : 1;
+          ctx.fillStyle = nd.done ? '#2e7d4f' : cur ? B.accent : '#9aa0b4'; ctx.beginPath(); ctx.arc(x, ny(i), r * pulse, 0, Math.PI * 2); ctx.fill();
+          if (nd.done) { ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.008; ctx.beginPath(); ctx.moveTo(x - r * 0.4, ny(i)); ctx.lineTo(x - r * 0.1, ny(i) + r * 0.3); ctx.lineTo(x + r * 0.45, ny(i) - r * 0.35); ctx.stroke(); }
+          pill(ctx, W, B, nd.text, x - W * 0.08, ny(i), W * 0.046, { align: 'right', accent: cur, alpha: a * pk }); });
+        // price line on the left: flat until the deposit, then a step up
+        const px0 = W * 0.1, pw = W * 0.14, priceUp = ease((t - (pr.price_at || 99)) / 0.6);
+        const yy = (i) => ny(i), stepAt = yy(pr.next || 1);
+        ctx.strokeStyle = B.navy; ctx.lineWidth = W * 0.01; ctx.beginPath(); ctx.moveTo(px0, y0); ctx.lineTo(px0, stepAt); ctx.stroke();
+        if (priceUp > 0) { ctx.strokeStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(px0, stepAt); ctx.lineTo(px0 + pw * priceUp, stepAt); ctx.lineTo(px0 + pw * priceUp, stepAt + (y1 - stepAt) * priceUp); ctx.stroke();
+          pill(ctx, W, B, pr.price_text || '', px0 - W * 0.02, y1 + H * 0.06, W * 0.046, { red: true, align: 'left', alpha: a * priceUp }); }
+        pill(ctx, W, B, pr.price_label || 'מחיר הכניסה', px0 - W * 0.02, y0 - H * 0.05, W * 0.04, { align: 'left', alpha: a * pk });
+        // "you": enter between the done node and the next one
+        const ek = ease((t - (pr.enter_at || 99)) / 0.5);
+        if (ek > 0) { const ey = (yy((pr.next || 1) - 1) + stepAt) / 2, ex = x - (1 - ek) * W * 0.5; ctx.fillStyle = B.accent;
+          ctx.beginPath(); ctx.arc(ex, ey - W * 0.03, W * 0.022, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(ex, ey + W * 0.012, W * 0.026, W * 0.03, 0, Math.PI, 0); ctx.fill();
+          pill(ctx, W, B, pr.enter_text || '', x - W * 0.3, ey, W * 0.042, { accent: true, align: 'right', alpha: a * ek }); }
+        ctx.restore();
+      }
+      ctx.restore();
+    },
+    // centermap: central Israel with the sea; zoom to Rehovot East and to Hod Hasharon; a value card with a line chart for each; buildings rise and light up.
+    // props {title, years:{at, dur, from, to}, sites:[{name, x, y, at, chart:{at, from, to, from_label, to_label, title}, build_at, lights_at, lights_text}], marks}
+    centermap(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, sites = pr.sites || [];
+      ctx.save(); ctx.globalAlpha = a;
+      const coastX = (y) => -0.18 * y + 0.4 * Math.sin(y * 0.15);   // km; Tel Aviv coast at (0, 0)
+      // camera: overview → each site
+      const views = [{ at: 0, x: 6, y: 3, ppk: H * 0.68 / 60 }].concat(sites.map((s) => ({ at: s.at, x: s.x, y: s.y, ppk: W * 0.2 })));
+      let vi = 0; while (vi + 1 < views.length && views[vi + 1].at <= t) vi++;
+      const prev = views[Math.max(0, vi - 1)], cur = views[vi], vk = vi === 0 ? 1 : ease((t - cur.at) / 1.4);
+      const lg = (u, v) => Math.exp(Math.log(u) + (Math.log(v) - Math.log(u)) * vk);
+      const ppk = lg(prev.ppk, cur.ppk), cxk = prev.x + (cur.x - prev.x) * vk, cyk = prev.y + (cur.y - prev.y) * vk;
+      const sx0 = W * 0.5, sy0 = H * (0.42 - 0.06 * (vi === 0 ? 0 : vk)), P = (x, y) => [sx0 + (x - cxk) * ppk, sy0 - (y - cyk) * ppk];
+      ctx.fillStyle = '#efe6cf'; ctx.fillRect(0, 0, W, H);
+      const yTop = cyk + sy0 / ppk + 2, yBot = cyk - (H - sy0) / ppk - 2, step = Math.max(0.05, (yTop - yBot) / 160);
+      ctx.beginPath(); ctx.moveTo(-10, P(0, yTop)[1]); for (let y = yTop; y >= yBot; y -= step) { const [x, yy] = P(coastX(y), y); ctx.lineTo(x, yy); } ctx.lineTo(-10, P(0, yBot)[1]); ctx.closePath();
+      const sg = ctx.createLinearGradient(0, 0, W * 0.6, 0); sg.addColorStop(0, '#2f7fa6'); sg.addColorStop(1, '#5fb0d0'); ctx.fillStyle = sg; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = W * 0.003;
+      for (let i = 0; i < 30; i++) { const yy = (i / 30) * H + ((t * 12) % (H / 30)); ctx.beginPath(); for (let x = 0; x < W; x += W * 0.03) { const y2 = yy + Math.sin(x / (W * 0.06) + t * 1.5 + i) * W * 0.006; x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2); } ctx.stroke(); } ctx.restore();
+      // cities (soft blobs) and labels
+      [['תל אביב', 3, 0, 3.2], ['רחובות', 9.5, -21, 2.2], ['הוד השרון', 12, 17, 1.8], ['נתניה', -2, 30, 2]].forEach(([n, x, y, r]) => { const [px, py] = P(x, y);
+        ctx.fillStyle = 'rgba(150,160,180,0.45)'; ctx.beginPath(); ctx.ellipse(px, py, r * ppk, r * ppk * 0.8, 0.3, 0, Math.PI * 2); ctx.fill();
+        if (ppk < W * 0.03 || !sites.some((s) => s.name.indexOf(n) >= 0)) pill(ctx, W, B, n, px, py - r * ppk * 0.9 - W * 0.03, W * 0.036, { alpha: a * 0.95 }); });
+      // sites: a plot with a mini model
+      sites.forEach((s, i) => { const [px, py] = P(s.x, s.y), k = ease((t - s.at - 0.6) / 0.5); if (t < s.at - 0.2) { ctx.fillStyle = B.accent; ctx.beginPath(); ctx.arc(px, py, W * 0.012, 0, Math.PI * 2); ctx.fill(); return; }
+        const sz = ppk * 1.2, iso = (u, v, z) => [px + (u - v) * sz * 0.5, py + (u + v) * sz * 0.29 - (z || 0) * sz * 0.5];
+        // the existing city around the site: grey blocks (seen when zoomed in)
+        if (ppk > W * 0.05) { const ga = clamp((ppk - W * 0.05) / (W * 0.1), 0, 1); ctx.save(); ctx.globalAlpha *= ga;
+          for (let u = -4.2; u <= 4.2; u += 0.75) for (let v = -4.2; v <= 4.2; v += 0.75) { if (Math.abs(u) < 1.5 && Math.abs(v) < 1.5) continue; const hsh = Math.abs(Math.sin(u * 12.9898 + v * 78.233 + i) * 43758.5) % 1; if (hsh < 0.55) continue;
+            const [qx, qy] = iso(u, v); if (qy < H * 0.12 || qy > H * 0.95 || qx < -W * 0.1 || qx > W * 1.1) continue;
+            isoBox(ctx, iso, u - 0.25, v - 0.25, 0.5, 0.5, 0.2 + (hsh - 0.55) * 1.4, '#c9cedb', '#a9b0c3', '#8e96ad', W, false, 0); }
+          ctx.strokeStyle = 'rgba(120,128,150,0.55)'; ctx.lineWidth = W * 0.008; [[-1.5, -4.5, -1.5, 4.5], [1.5, -4.5, 1.5, 4.5], [-4.5, -1.5, 4.5, -1.5], [-4.5, 1.5, 4.5, 1.5]].forEach(([u0, v0, u1, v1]) => { const [x0, y0] = iso(u0, v0), [x1, y1] = iso(u1, v1); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); });
+          ctx.restore(); }
+        ctx.beginPath(); [iso(-1, -1), iso(1, -1), iso(1, 1), iso(-1, 1)].forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+        ctx.fillStyle = `rgba(227,163,59,${0.4 + 0.2 * Math.sin(t * 3)})`; ctx.fill(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.006; ctx.stroke();
+        if (s.build_at != null) { const lit = ease((t - (s.lights_at || 99)) / 0.6); for (let u = -0.75; u <= 0.76; u += 0.5) for (let v = -0.75; v <= 0.76; v += 0.5) { const kk = ease((t - s.build_at - (u + v + 1.5) * 0.2) / 0.6); if (kk <= 0) continue;
+          isoBox(ctx, iso, u - 0.17, v - 0.17, 0.34, 0.34, (1.2 + ((u * 10 + v * 7) % 3 + 3) % 3 * 0.5) * kk, '#F7F3EA', '#d8cfbb', '#bfb39a', W, true, lit); } }
+        if (k > 0) pill(ctx, W, B, s.name, px, py - sz * 1.1, W * 0.05, { accent: true, alpha: a * k });
+        // value card with a line chart
+        const ch = s.chart; if (ch && t >= ch.at && (i === sites.length - 1 || t < sites[i + 1].at)) { const ck = ease((t - ch.at) / 0.5), x = W * 0.06, y = H * 0.66, w = W * 0.88, h = H * 0.27;
+          ctx.save(); ctx.globalAlpha = a * ck; ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = W * 0.04; ctx.fillStyle = '#fff'; roundRect(ctx, x, y, w, h, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = '#6b7385'; ctx.font = font(440, W * 0.038, B.font); ctx.textAlign = 'left'; ctx.fillText(ch.title || '', x + W * 0.05, y + W * 0.08);
+          const gx0 = x + W * 0.1, gx1 = x + w - W * 0.1, gy0 = y + h - W * 0.1, gy1 = y + W * 0.2, lk = clamp((t - ch.at - 0.3) / 1.6, 0, 1);
+          ctx.strokeStyle = '#e1dccf'; ctx.lineWidth = W * 0.003; for (let r = 0; r < 4; r++) { const yy = gy0 - (gy0 - gy1) * r / 3; ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke(); }
+          const pt = (f) => [gx0 + (gx1 - gx0) * f, gy0 - (gy0 - gy1) * (ch.from / ch.to + (1 - ch.from / ch.to) * Math.pow(f, 1.5))];
+          ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.012; ctx.lineJoin = 'round'; ctx.beginPath(); for (let q = 0; q <= 40; q++) { const [xx, yy] = pt(q / 40 * lk); q ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); } ctx.stroke();
+          const [ax, ay] = pt(0); ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(ax, ay, W * 0.014, 0, Math.PI * 2); ctx.fill();
+          ctx.restore(); pill(ctx, W, B, ch.from_label, ax + W * 0.02, ay + W * 0.055, W * 0.04, { align: 'left', alpha: a * ck });
+          if (t >= (ch.to_at || ch.at + 1.6)) { const [bx, by] = pt(1), kk = ease((t - (ch.to_at || ch.at + 1.6)) / 0.4); ctx.save(); ctx.globalAlpha = a * kk; ctx.fillStyle = B.accent; ctx.beginPath(); ctx.arc(bx, by, W * 0.018, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            pill(ctx, W, B, ch.to_label, bx - W * 0.02, by - W * 0.06, W * 0.05, { accent: true, align: 'right', alpha: a * kk }); } }
+        if (s.lights_at != null && t >= s.lights_text_at) pill(ctx, W, B, s.lights_text || '', W / 2, H * 0.58, W * 0.055, { accent: true, alpha: a * ease((t - s.lights_text_at) / 0.4) });
+      });
+      if (pr.title) pill(ctx, W, B, pr.title, W / 2, H * 0.07, W * 0.056, {});
+      if (pr.years && t < (sites[0] ? sites[0].at + 0.3 : 99)) { const y = pr.years, k = ease((t - y.at) / (y.dur || 3)); pill(ctx, W, B, String(Math.round(y.from + (y.to - y.from) * k)), W * 0.66, H * 0.5, W * 0.1, { accent: true, alpha: a * ease((t - y.at + 0.3) / 0.3) }); }
+      ctx.restore();
+    },
     // logo: the official file (never redrawn). props {src, h (fraction of the height, ≥ 120 px), x, y (fractions, top-left corner)}
     logo(ctx, g, p, W, H, B) {
       const img = graphicImages.get(g.props.src); if (!img || !img.naturalWidth) return;
@@ -1087,7 +1642,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, deal: 1, centermap: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
