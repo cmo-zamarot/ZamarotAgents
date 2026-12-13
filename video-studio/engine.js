@@ -1533,8 +1533,11 @@
         const xr = (i) => W * 0.95 - i * sw, top = (i) => H * (0.62 - i * 0.115);
         ctx.save(); ctx.globalAlpha = a * pk;
         pill(ctx, W, B, pr.path_title || '', W / 2, H * 0.11, W * 0.058, { alpha: a * pk });
+        ctx.fillStyle = 'rgba(34,41,68,0.12)'; ctx.beginPath(); ctx.ellipse(W * 0.5, bot + W * 0.01, W * 0.5, W * 0.025, 0, 0, Math.PI * 2); ctx.fill();
         nodes.forEach((nd, i) => { const k = ease((t - pr.path_at - 0.2 - i * 0.18) / 0.5); if (k <= 0) return;
           const x1 = xr(i), x0 = x1 - sw, y = bot - (bot - top(i)) * k, col = nd.done ? '#3f8f63' : i === nx ? B.accent : '#39426a', topc = nd.done ? '#5fae82' : i === nx ? '#f0c06a' : '#56608a';
+          const side = nd.done ? '#2f6e4b' : i === nx ? '#b97f22' : '#262d4d';
+          ctx.fillStyle = side; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 - d, y - d * 0.7); ctx.lineTo(x0 - d, bot - d * 0.7); ctx.lineTo(x0, bot); ctx.closePath(); ctx.fill();
           ctx.fillStyle = col; ctx.fillRect(x0, y, sw - W * 0.006, bot - y);
           ctx.fillStyle = topc; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1 - W * 0.006, y); ctx.lineTo(x1 - W * 0.006 - d, y - d * 0.7); ctx.lineTo(x0 - d, y - d * 0.7); ctx.closePath(); ctx.fill();
           if (i === nx) { ctx.save(); ctx.strokeStyle = `rgba(227,163,59,${0.35 + 0.35 * Math.sin(t * 5)})`; ctx.lineWidth = W * 0.012; ctx.strokeRect(x0 - W * 0.008, y - W * 0.008, sw + W * 0.004, bot - y + W * 0.016); ctx.restore(); }
