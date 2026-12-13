@@ -95,6 +95,8 @@ input[type=file] { height: auto; padding: 6px; }
 select { appearance: none; padding-inline-end: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23808699' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 10px center; }
 textarea { height: auto; min-height: 72px; padding-block: 8px; resize: vertical; line-height: 1.6; direction: rtl; text-align: right; }
 .cm-claude { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.cm-claude.idle .wmascot, .cm-claude.idle .wmascot * { animation-play-state: paused !important; }
+.cm-claude.idle { opacity: .75; }
 label.lbl { font-size: 12px; color: rgb(var(--ink-muted)); letter-spacing: .02em; display: grid; gap: 4px; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -1739,7 +1741,8 @@ function Timeline({ p }) {
           <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>
           ${c.source === 'managers' ? html` <${Pill} tone="info">מנהלים${c.author ? ' · ' + c.author : ''}<//>` : null}
           ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? (() => { const busy = S.queue.some((q) => q.status === 'working' && q.production_id === p.id && ((q.payload || {}).comment_ids || []).includes(c.id));
-            return html` <span className="cm-claude" title=${busy ? 'Claude עובד על זה עכשיו' : 'אצל Claude, בתור'}><${Mascot} busy=${busy} size=${22} />${busy ? html`<${Typing} />` : null}</span>`; })() : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
+            const look = lookFor(c.id);
+            return html` <span className=${'cm-claude' + (busy ? '' : ' idle')} title=${(busy ? 'עובד על זה עכשיו' : 'לקח את זה, בתור') + ' · ' + LOOKS[look][0]}><${WorkingMascot} size=${26} look=${look} />${busy ? html`<${Typing} />` : null}</span>`; })() : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
       </div></div>`}
     ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" allowEmpty=${open.length > 0} sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
           for (const c of open) await safe(S.db.doc('productions/' + p.id + '/comments/' + c.id).update({ status: 'sent' }));

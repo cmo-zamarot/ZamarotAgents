@@ -1413,7 +1413,7 @@
         if (c.label) pill(ctx, W, B, c.label, W / 2, H * 0.255, W * 0.038, { alpha: a * ease((t - c.at + 0.6) / 0.4) }); }
       pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.19);
       // stage bar (bottom)
-      if (pr.stages) { const it = pr.stages.items || [], at = pr.stages.at || [], n = it.length, y = H * 0.88, x0 = W * 0.1, x1 = W * 0.9;
+      if (pr.stages) { const it = pr.stages.items || [], at = pr.stages.at || [], n = it.length, y = H * 0.88, x0 = W * 0.17, x1 = W * 0.83;
         const vis = ease((t - (at[0] || 0) + 0.3) / 0.4); if (vis > 0) {
           ctx.save(); ctx.globalAlpha = a * vis; ctx.fillStyle = 'rgba(34,41,68,0.9)'; roundRect(ctx, W * 0.04, y - W * 0.09, W * 0.92, W * 0.2, W * 0.04); ctx.fill();
           let cur = -1; at.forEach((x, i) => { if (t >= x) cur = i; });
@@ -1435,62 +1435,84 @@
         ctx.restore(); }
       ctx.restore();
     },
-    // coastmap: a map of the coast around Hadera: Haifa–Tel Aviv overview, zoom into Hadera, the Rova HaYam zone on the beach next to the neighbourhoods.
-    // props {mode:'day'|'dusk', zoom_at, title, title_at, zone_at, zone_label, coast_at, coast_label, hoods_at, hoods_label, build_at, chips:[{at,text,accent}], top, marks}
+    // coastmap: the coast around Hadera: Haifa–Tel Aviv overview, zoom into Hadera, then (tilt) the camera swings out over the sea and looks at the land in 3D:
+    // the Rova HaYam zone on the beach next to the neighbourhoods. 3D boxes for the neighbourhoods and the new towers (footprints inside the zone).
+    // props {mode:'day'|'dusk', zoom_at, tilt_at (negative = already tilted), tilt_dur, title, title_at, zone_at, zone_label, coast_at, coast_label, hoods_at, hoods_label, build_at, chips:[{at,text,accent}], top, marks}
     coastmap(ctx, g, p, W, H, B) {
       const t = p.inT, a = ease(t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, dusk = pr.mode === 'dusk';
       ctx.save(); ctx.globalAlpha = a;
       // km coordinates: x east, y north; Hadera zone at (0.5, 0). Coast x = 0.07*y (slight tilt)
       const coastX = (y) => 0.07 * y + 0.08 * Math.sin(y * 0.9) + (y > 30 ? -(y - 30) * 0.25 : 0);
       const zk = pr.zoom_at == null ? 1 : ease((t - pr.zoom_at) / 2.0);
-      const ppk = Math.exp(Math.log(H * 0.8 / 95) + (Math.log(W * 0.21) - Math.log(H * 0.8 / 95)) * zk);   // pixels per km
-      const fx = 0.25 * zk, fy = 0, sx0 = W * (0.55 - 0.05 * zk), sy0 = H * (0.5 + 0.07 * zk) + Math.sin(t * 0.3) * W * 0.004;
-      const P = (x, y) => [sx0 + (x - fx) * ppk, sy0 - (y - fy) * ppk];
-      // land
+      const tk = pr.tilt_at == null ? 0 : ease((t - pr.tilt_at) / (pr.tilt_dur || 2.4));
+      const after = pr.tilt_at == null ? 0 : Math.max(0, t - pr.tilt_at - (pr.tilt_dur || 2.4));   // slow drift once in 3D
+      const ppk = Math.exp(Math.log(H * 0.8 / 95) + (Math.log(W * 0.21) - Math.log(H * 0.8 / 95)) * zk) * (1 + 0.55 * tk + 0.012 * after);
+      const fx = 0.25 * zk + 1.05 * tk, fy = 0 - 0.01 * after * tk;
+      const sx0 = W * (0.55 - 0.05 * zk) + W * 0.02 * tk, sy0 = H * (0.5 + 0.07 * zk) + H * 0.05 * tk + Math.sin(t * 0.3) * W * 0.004;
+      const th = tk * Math.PI / 2, T = tk * 1.08, sT = Math.sin(T), cT = Math.cos(T), Dd = W * 1.5, ct = Math.cos(th), st = Math.sin(th);
+      // ground (x, y) at height h (km) -> screen; rotated so east points up the screen, tilted so the far side recedes
+      const PJ = (x, y, h) => { const u = (x - fx) * ppk, v = (y - fy) * ppk, ur = u * ct - v * st, vr = u * st + v * ct, s = Dd / Math.max(Dd * 0.06, Dd + vr * sT);
+        return [sx0 + ur * s, sy0 - vr * cT * s - (h || 0) * ppk * s * sT, s]; };
+      const P = (x, y) => PJ(x, y, 0);
+      const vrOf = (x, y) => (x - fx) * st + (y - fy) * ct;
+      const camD = -Dd / Math.max(0.05, sT) / ppk, camX = fx + camD * st, camY = fy + camD * ct;   // camera ground position, for visible faces
+      const poly = (pts, fill) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } };
+      const box = (x0, y0, x1, y1, h, top, side, front) => { const g0 = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], r = [PJ(x0, y0, h), PJ(x1, y0, h), PJ(x1, y1, h), PJ(x0, y1, h)];
+        if (camY < y0) poly([g0[0], g0[1], r[1], r[0]], side); if (camY > y1) poly([g0[3], g0[2], r[2], r[3]], side);
+        if (camX < x0) poly([g0[0], g0[3], r[3], r[0]], front); if (camX > x1) poly([g0[1], g0[2], r[2], r[1]], front);
+        poly(r, top); };
+      // land, and sky above the horizon once tilted
       ctx.fillStyle = dusk ? '#3a3f55' : '#efe6cf'; ctx.fillRect(0, 0, W, H);
-      // sea: polygon left of the coast
-      const yTop = fy + (sy0) / ppk + 2, yBot = fy - (H - sy0) / ppk - 2, step = Math.max(0.05, (yTop - yBot) / 160);
-      ctx.beginPath(); ctx.moveTo(-10, P(0, yTop)[1]); for (let y = yTop; y >= yBot; y -= step) { const [x, yy] = P(coastX(y), y); ctx.lineTo(x, yy); } ctx.lineTo(-10, P(0, yBot)[1]); ctx.closePath();
-      const sg = ctx.createLinearGradient(0, 0, W * 0.6, 0); sg.addColorStop(0, dusk ? '#1c2742' : '#2f7fa6'); sg.addColorStop(1, dusk ? '#33486e' : '#5fb0d0'); ctx.fillStyle = sg; ctx.fill();
-      ctx.save(); ctx.clip(); ctx.strokeStyle = dusk ? 'rgba(255,190,120,0.25)' : 'rgba(255,255,255,0.3)'; ctx.lineWidth = W * 0.003;
-      for (let i = 0; i < 30; i++) { const yy = (i / 30) * H + ((t * 12) % (H / 30)); ctx.beginPath(); for (let x = 0; x < W * 0.8; x += W * 0.03) { const y2 = yy + Math.sin(x / (W * 0.06) + t * 1.5 + i) * W * 0.006; x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2); } ctx.stroke(); } ctx.restore();
+      const hz = sy0 - Dd * cT / Math.max(0.01, sT);
+      if (tk > 0 && hz > -H) { const sk = ctx.createLinearGradient(0, hz - H * 0.25, 0, hz); sk.addColorStop(0, dusk ? '#262b45' : '#bfe0f0'); sk.addColorStop(1, dusk ? '#d28a5c' : '#f4efe2');
+        ctx.fillStyle = sk; ctx.fillRect(0, 0, W, Math.max(0, hz)); ctx.fillStyle = dusk ? 'rgba(210,138,92,0.35)' : 'rgba(255,255,255,0.5)'; ctx.fillRect(0, hz - W * 0.004, W, W * 0.008); }
+      // sea: west of the coast
+      const span = tk > 0.05 ? 22 : Math.max(4, H / ppk), yTop = fy + span, yBot = fy - span, step = (yTop - yBot) / 260;
+      const coastPts = []; for (let y = yTop; y >= yBot - 1e-6; y -= step) coastPts.push(P(coastX(y), y));
+      const seaPoly = [...coastPts, P(-60, yBot), P(-60, yTop)];
+      poly(seaPoly); const sg = ctx.createLinearGradient(0, H, 0, Math.max(0, hz)); sg.addColorStop(0, dusk ? '#1c2742' : '#2f7fa6'); sg.addColorStop(1, dusk ? '#3d5279' : '#6dbad6');
+      if (tk < 0.5) { const sh = ctx.createLinearGradient(0, 0, W * 0.6, 0); sh.addColorStop(0, dusk ? '#1c2742' : '#2f7fa6'); sh.addColorStop(1, dusk ? '#33486e' : '#5fb0d0'); ctx.fillStyle = sh; } else ctx.fillStyle = sg; ctx.fill();
+      // waves: lines along the coast, they roll toward the beach
+      ctx.save(); poly(seaPoly); ctx.clip(); ctx.strokeStyle = dusk ? 'rgba(255,190,120,0.28)' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = W * 0.003;
+      for (let k = 0; k < 26; k++) { const off = ((k + (t * 0.25) % 1) * (tk > 0.5 ? 0.18 : 0.5)); ctx.beginPath(); let first = true;
+        for (let y = fy + span * 0.6; y >= fy - span * 0.6; y -= step * 2) { const [x, yy] = P(coastX(y) - 0.08 - off + Math.sin(y * 2.2 + k + t) * 0.03, y); first ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); first = false; } ctx.stroke(); }
+      ctx.restore();
       // beach strip
-      ctx.strokeStyle = dusk ? '#b99a6e' : '#f4d98f'; ctx.lineWidth = Math.max(W * 0.006, ppk * 0.12); ctx.beginPath();
-      for (let y = yTop; y >= yBot; y -= step) { const [x, yy] = P(coastX(y) + 0.06, y); y === yTop ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke();
+      { const bp = []; for (let y = yTop; y >= yBot - 1e-6; y -= step) bp.push(P(coastX(y), y)); for (let y = yBot; y <= yTop + 1e-6; y += step) bp.push(P(coastX(y) + Math.max(0.12, W * 0.006 / ppk), y)); poly(bp, dusk ? '#b99a6e' : '#f4d98f'); }
       // overview cities (fade out as we zoom in)
-      const ov = 1 - ease((zk - 0.35) / 0.3);
+      const ov = (1 - ease((zk - 0.35) / 0.3)) * (1 - tk);
       if (ov > 0) [['חיפה', 45], ['חדרה', 0], ['נתניה', -16], ['תל אביב', -45]].forEach(([n, y]) => { const [x, yy] = P(coastX(y) + 2.5, y);
         ctx.fillStyle = n === 'חדרה' ? B.accent : (dusk ? '#c3c8d6' : B.navy); ctx.beginPath(); ctx.arc(x, yy, W * (n === 'חדרה' ? 0.016 : 0.01), 0, Math.PI * 2); ctx.fill();
         pill(ctx, W, B, n, x + W * 0.09, yy, W * 0.04, { accent: n === 'חדרה', alpha: a * ov, align: 'left' }); });
-      // Hadera neighbourhoods: blocks east of the zone
-      const hk = ease((zk - 0.5) / 0.4);
-      if (hk > 0) {
-        ctx.save(); ctx.globalAlpha = a * hk;
-        for (let i = 0; i < 9; i++) for (let j = -8; j < 9; j++) { const x = coastX(j * 0.3) + 1.55 + i * 0.32 + (j % 2) * 0.05, y = j * 0.3; const [px, py] = P(x, y);
-          const lit = pr.build_at != null && dusk; ctx.fillStyle = dusk ? (lit && (i + j) % 3 ? '#d9b26a' : '#565d78') : '#c9cfd8'; ctx.fillRect(px, py, ppk * 0.24, ppk * 0.22); }
-        ctx.restore();
-      }
-      // the zone: between the beach and the neighbourhoods
-      const zz = ease((t - (pr.zone_at || 99)) / 0.6);
-      if (zz > 0) {
-        const pts = []; for (let y = 0.85; y >= -0.85; y -= 0.1) pts.push(P(coastX(y) + 0.12, y)); for (let y = -0.85; y <= 0.85; y += 0.1) pts.push(P(coastX(y) + 1.45, y));
-        ctx.save(); ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
-        ctx.fillStyle = `rgba(227,163,59,${(0.35 + 0.15 * Math.sin(t * 3)) * zz})`; ctx.fill(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.007; ctx.globalAlpha *= zz; ctx.stroke(); ctx.restore();
-        if (pr.build_at != null) { const bk = t - pr.build_at; for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const k = ease((bk - (i + j + 2) * 0.12) / 0.5); if (k <= 0) continue;
-          const [px, py] = P(coastX(j * 0.3) + 0.35 + i * 0.27, j * 0.3 + 0.12); ctx.fillStyle = dusk ? '#ffd38a' : '#fff'; ctx.fillRect(px, py - ppk * 0.18 * k, ppk * 0.18, ppk * 0.18 * k); } }
-        const [lx, ly] = P(coastX(0) + 0.8, 0); pill(ctx, W, B, pr.zone_label || 'רובע הים', lx, ly, W * 0.05, { accent: true, alpha: a * zz });
-      }
+      // the zone on the ground: between the beach and the neighbourhoods
+      const zz = ease((t - (pr.zone_at == null ? 99 : pr.zone_at)) / 0.6), ZX0 = 0.14, ZX1 = 1.45, ZY = 0.85;
+      if (zz > 0) { const pts = []; for (let y = ZY; y >= -ZY; y -= 0.1) pts.push(P(coastX(y) + ZX0, y)); for (let y = -ZY; y <= ZY; y += 0.1) pts.push(P(coastX(y) + ZX1, y));
+        ctx.save(); poly(pts); ctx.fillStyle = `rgba(227,163,59,${(0.35 + 0.15 * Math.sin(t * 3)) * zz})`; ctx.fill(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.007; ctx.globalAlpha *= zz; ctx.stroke(); ctx.restore(); }
+      // 3D boxes: neighbourhood blocks east of the zone, and the new towers inside the zone; far ones first
+      const hk = ease((zk - 0.5) / 0.4), boxes = [];
+      if (hk > 0) { const rows = tk > 0.05 ? 22 : 9; for (let i = 0; i < rows; i++) { const jn = 9 + (tk > 0.05 ? i : 0); for (let j = -jn; j <= jn; j++) { const y = j * 0.3 + (i % 2) * 0.05, x = coastX(y) + 1.6 + i * 0.32, r = Math.abs(Math.sin(i * 12.7 + j * 3.1) * 999) % 1;
+        const tall = i > 3 && r > 0.93 ? 0.2 + r * 0.15 : 0;   // a few taller buildings deeper in town
+        boxes.push({ x0: x, y0: y - 0.1, x1: x + 0.22, y1: y + 0.1, h: (0.05 + r * 0.07 + tall) * hk, lit: dusk && pr.build_at != null && (i + j) % 3 !== 0, kind: 'hood' }); } } }
+      if (zz > 0 && pr.build_at != null) { const bk = t - pr.build_at; for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const k = ease((bk - (i + j + 2) * 0.12) / 0.6); if (k <= 0) continue;
+        const y = j * 0.3, x = coastX(y) + 0.32 + i * 0.27; boxes.push({ x0: x, y0: y - 0.08, x1: x + 0.16, y1: y + 0.08, h: (0.22 + ((i * 3 + j + 5) % 4) * 0.06) * k, kind: 'tower' }); } }
+      boxes.sort((m, n) => vrOf(n.x0, n.y0) - vrOf(m.x0, m.y0));
+      ctx.save(); ctx.globalAlpha = a * Math.max(hk, 0);
+      boxes.forEach((b) => { if (b.kind === 'tower') box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? '#ffe2a8' : '#ffffff', dusk ? '#e2a85a' : '#d9dde6', dusk ? '#f3c372' : '#eceff4');
+        else box(b.x0, b.y0, b.x1, b.y1, b.h, dusk ? (b.lit ? '#6b7192' : '#565d78') : '#d4d9e1', dusk ? '#3f455e' : '#aab2c0', dusk ? (b.lit ? '#d9b26a' : '#4a5069') : '#bcc3cf'); });
+      ctx.restore();
+      if (zz > 0) { const [lx, ly] = PJ(coastX(0) + 0.8, 0, tk * (pr.build_at != null ? 0.75 : 0.55)); pill(ctx, W, B, pr.zone_label || 'רובע הים', lx, ly - W * 0.02, W * 0.05, { accent: true, alpha: a * zz }); }
       // the coastline glows
-      const ck = ease((t - (pr.coast_at || 99)) / 0.5);
+      const ck = ease((t - (pr.coast_at == null ? 99 : pr.coast_at)) / 0.5);
       if (ck > 0) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = W * 0.012; ctx.shadowColor = '#fff'; ctx.shadowBlur = W * 0.03; ctx.globalAlpha = a * ck * (0.6 + 0.4 * Math.sin(t * 5));
         ctx.beginPath(); for (let y = 1.6; y >= -1.6; y -= 0.05) { const [x, yy] = P(coastX(y) + 0.06, y); y === 1.6 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke(); ctx.restore();
-        const [lx, ly] = P(coastX(-1.3) - 0.9, -1.3); pill(ctx, W, B, pr.coast_label || 'על קו החוף', lx, ly, W * 0.045, { alpha: a * ck }); }
+        const [lx, ly] = tk > 0.5 ? [W * 0.5, Math.min(H * 0.8, P(coastX(0), 0)[1] + W * 0.14)] : P(coastX(-1.3) - 0.9, -1.3); pill(ctx, W, B, pr.coast_label || 'על קו החוף', lx, ly, W * 0.045, { alpha: a * ck }); }
       // arrows from the zone to the neighbourhoods
-      const nk = ease((t - (pr.hoods_at || 99)) / 0.5);
+      const nk = ease((t - (pr.hoods_at == null ? 99 : pr.hoods_at)) / 0.5);
       if (nk > 0) { ctx.save(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.01; ctx.lineCap = 'round'; ctx.globalAlpha = a * nk;
-        [-0.5, 0, 0.5].forEach((y) => { const [x0, y0] = P(coastX(y) + 1.3, y), [x1, y1] = P(coastX(y) + 1.3 + 0.55 * nk, y); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - W * 0.02, y1 - W * 0.015); ctx.moveTo(x1, y1); ctx.lineTo(x1 - W * 0.02, y1 + W * 0.015); ctx.stroke(); }); ctx.restore();
-        const [lx, ly] = P(coastX(-1.1) + 2.4, -1.1); pill(ctx, W, B, pr.hoods_label || 'צמוד לשכונות הקיימות', Math.min(lx, W * 0.6), ly, W * 0.045, { alpha: a * nk }); }
+        [-0.5, 0, 0.5].forEach((y) => { const [x0, y0] = PJ(coastX(y) + 1.25, y, 0.03), [x1, y1] = PJ(coastX(y) + 1.25 + 0.5 * nk, y, 0.03), an = Math.atan2(y1 - y0, x1 - x0), hl = W * 0.025;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hl * Math.cos(an - 0.6), y1 - hl * Math.sin(an - 0.6)); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hl * Math.cos(an + 0.6), y1 - hl * Math.sin(an + 0.6)); ctx.stroke(); }); ctx.restore();
+        const [lx, ly] = tk > 0.5 ? PJ(coastX(0) + 2.4, 0, 0.3) : P(coastX(-1.1) + 2.4, -1.1); pill(ctx, W, B, pr.hoods_label || 'צמוד לשכונות הקיימות', tk > 0.5 ? W * 0.5 : Math.min(lx, W * 0.6), tk > 0.5 ? Math.max(H * 0.2, ly - W * 0.06) : ly, W * 0.045, { alpha: a * nk }); }
       if (pr.title && t >= (pr.title_at || 0)) pill(ctx, W, B, pr.title, W * 0.7, H * (pr.top || 0.07), W * 0.058, { alpha: a * ease((t - (pr.title_at || 0)) / 0.4) });
       pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.86);
       ctx.restore();
@@ -1550,7 +1572,7 @@
         if (ek > 0) { const tx = xr(nx) + W * 0.05 - d, ty = top(nx - 1) - d * 0.5, ex = tx + (1 - ek) * W * 0.4, bob = Math.abs(Math.sin(t * 7)) * W * 0.008 * (1 - ek), hs = W * 0.03;
           ctx.fillStyle = B.navy; ctx.beginPath(); ctx.arc(ex, ty - hs * 3.1 - bob, hs * 0.75, 0, Math.PI * 2); ctx.fill();
           roundRect(ctx, ex - hs * 0.8, ty - hs * 2.2 - bob, hs * 1.6, hs * 2.2, hs * 0.6); ctx.fill();
-          pill(ctx, W, B, pr.enter_text || '', ex, ty - hs * 5, W * 0.046, { accent: true, alpha: a * ek, maxW: W * 0.6 }); }
+          pill(ctx, W, B, pr.enter_text || '', ex, ty - hs * 5, W * 0.046, { alpha: a * ek, maxW: W * 0.6 }); }
         // after the deposit the price climbs: tags grow on the later steps, a red arrow runs up them
         const pu = ease((t - (pr.price_at || 99)) / 0.6);
         if (pu > 0) { const pts = []; for (let i = nx; i < n; i++) pts.push([xr(i) - sw / 2 - d / 2, top(i) - d * 1.2]);
@@ -1628,7 +1650,7 @@
         if (s.lights_at != null && t >= s.lights_text_at) pill(ctx, W, B, s.lights_text || '', W / 2, H * 0.58, W * 0.055, { accent: true, alpha: a * ease((t - s.lights_text_at) / 0.4) });
       });
       if (pr.title) pill(ctx, W, B, pr.title, W / 2, H * 0.07, W * 0.056, {});
-      if (pr.years && t < (sites[0] ? sites[0].at + 0.3 : 99)) { const y = pr.years, k = ease((t - y.at) / (y.dur || 3)); pill(ctx, W, B, String(Math.round(y.from + (y.to - y.from) * k)), W * 0.66, H * 0.5, W * 0.1, { accent: true, alpha: a * ease((t - y.at + 0.3) / 0.3) }); }
+      if (pr.years && t < (sites[0] ? sites[0].at + 0.3 : 99)) { const y = pr.years, k = ease((t - y.at) / (y.dur || 3)); pill(ctx, W, B, k >= 1 && y.to_label ? y.to_label : String(Math.round(y.from + (y.to - y.from) * k)), W * 0.66, H * 0.5, W * 0.1, { accent: true, alpha: a * ease((t - y.at + 0.3) / 0.3) }); }
       ctx.restore();
     },
     // logo: the official file (never redrawn). props {src, h (fraction of the height, ≥ 120 px), x, y (fractions, top-left corner)}
