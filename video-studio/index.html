@@ -796,7 +796,7 @@ function Studio({ db, caps, me }) {
         ${nav('stations', 'רינדור ותחנות', rq)}
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
-        <div className="foot"><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><button className="rail-claude" onClick=${() => setDrawerOpen(!drawerOpen)} aria-expanded=${drawerOpen}><${RailClaude} open=${drawerOpen} /></button><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div></div>
+        <div className="foot"><button className="ghost sm" style=${{ marginBottom: 8, width: '100%' }} title="טוען מחדש את הדף ואת כל הנתונים" onClick=${() => location.reload()}>⟳ רענון</button><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><button className="rail-claude" onClick=${() => setDrawerOpen(!drawerOpen)} aria-expanded=${drawerOpen}><${RailClaude} open=${drawerOpen} /></button><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div></div>
       </nav>
       <main><div className="wrap">${view}</div></main>
       <${ClaudeDrawer} open=${drawerOpen} setOpen=${setDrawerOpen} />
@@ -1453,7 +1453,18 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
     await enqueue(S, 'voice_segment', p.id, { reason: 'new_text' }, s.id); setAlts(null);
   };
   const job = S.queue.find((q) => q.segment_id === s.id && (q.status === 'pending' || q.status === 'working'));
-  const statusPill = { voicing: job && job.status === 'working' ? html`<${Pill} tone="claude">Claude מקליט עכשיו${job.progress_label ? ' · ' + job.progress_label : ''}<//>` : html`<${Pill} tone="claude">ממתין ל־Claude · ${etaText(job)}<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
+  const nowT = useNow(15000);
+  const waitedMin = job && job.status === 'pending' && job.created_at ? Math.max(0, Math.round((nowT - new Date(job.created_at).getTime()) / 60000)) : 0;
+  const stuck = s.status === 'voicing' && (!job || (job.status === 'pending' && waitedMin >= 3));
+  // cancel a request that Claude has not started: the segment goes back to listening and editing
+  const cancelReq = async () => {
+    if (job && job.status === 'pending') await safe(S.db.doc('queue/' + job.id).update({ status: 'cancelled', finished_at: now(), result_note: 'בוטל על ידך לפני שהתחיל' }));
+    const nf = flags.map((f) => f.state === 'requested' ? { ...f, state: 'cancelled' } : f);
+    await safe(S.db.doc(ref).update({ status: takes.length ? 'voice_review' : 'text', flags: nf }), 'הבקשה בוטלה. אפשר לערוך שוב');
+  };
+  const [called, setCalled] = useState('');
+  const callNow = async () => { setCalled('…'); const r = await wakeClaude(S, 'מקטע ' + (s.index + 1) + ' מחכה', true); setCalled(r === 'sent' ? 'נשלחה קריאה ל־Claude' : 'לא הצלחתי לקרוא ל־Claude (' + r + ')'); };
+  const statusPill = { voicing: job && job.status === 'working' ? html`<${Pill} tone="claude">Claude מקליט עכשיו${job.progress_label ? ' · ' + job.progress_label : ''}<//>` : !job ? html`<${Pill} tone="claude">ממתין ל־Claude · אין משימה בתור<//>` : html`<${Pill} tone="claude">ממתין ל־Claude · ${JOB_LABEL[job.kind] || job.kind} · ${waitedMin ? 'בתור ' + waitedMin + ' דק׳' : 'נשלח עכשיו'}<//>`, voice_review: html`<${Pill} tone="you">להאזנה<//>`, approved: html`<${Pill} tone="ok">מאושר<//>`, text: html`<${Pill}>ממתין להקלטה<//>` }[s.status] || html`<${Pill}>${s.status}<//>`;
   return html`<div id=${'vs-' + s.id} className=${'seg' + (s.status === 'approved' ? ' approved' : '')} style=${active ? { outline: '3px solid var(--accent)' } : null}>
     <div className="head"><${Pill}>${s.index + 1}<//>${statusPill}${take && take.url ? html`<button className="ghost sm" onClick=${onPlayFrom}>${active ? 'מתנגן…' : 'נגן מכאן והלאה'}</button>` : null}${takes.length ? html`<span className="faint">ניסיון ${takes.length}${take && take.duration ? ' · ' + secs(take.duration) : ''}</span>` : null}</div>
     <${Words} text=${s.text} flags=${flags} S=${S} onWord=${canAct ? (tk, i) => setSel({ token: tk, i }) : null} />
@@ -1474,6 +1485,8 @@ function VoiceSeg({ s, p, active, onPlayFrom }) {
         await decide(S, { production_id: p.id, segment_id: s.id, stage: 'voice', item: 'take', verdict: 'rejected', reasons, note, attempt: takes.length });
         await safe(S.db.doc(ref).update({ status: 'voicing' })); await enqueue(S, 'voice_segment', p.id, { reasons, note }, s.id); setRejecting(false);
       }} />` : null}
+    ${s.status === 'voicing' && !(job && job.status === 'working') && editing == null ? html`<div className="pop"><div>${stuck ? (job ? 'Claude עוד לא התחיל לעבוד על זה. הוא מתחיל רק כשמגיעה אליו קריאה.' : 'המקטע מסומן כממתין, אבל אין משימה בתור. אפשר לבטל ולהמשיך לערוך.') : 'הבקשה נשלחה ל־Claude. עד שהוא מתחיל אפשר לבטל אותה ולערוך את המשפט.'}</div>
+      <div className="row">${job ? html`<button className="primary sm" onClick=${callNow}>קריאה ל־Claude עכשיו</button>` : null}<button className="sm" onClick=${cancelReq}>ביטול הבקשה</button><button className="sm" onClick=${async () => { await cancelReq(); setEditing(s.text); }}>ביטול ועריכת המשפט</button>${called ? html`<span className="faint">${called}</span>` : null}</div></div>` : null}
     ${canAct && !rejecting && !sel && editing == null ? html`<div className="row"><button className="go sm" disabled=${flags.some((f) => f.state === 'tried')} onClick=${approve}>אשר הקלטה</button>
       <button className="sm" onClick=${() => setRejecting(true)}>הקלט מחדש</button>
       <button className="sm" onClick=${() => setEditing(s.text)}>ערוך משפט והקלט</button>
