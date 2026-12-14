@@ -1152,6 +1152,116 @@
       pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.83);
       ctx.restore();
     },
+    // opener3d: the opening hook. Starts as the shore (thumbnail), the camera dives into 3D over the plot,
+    // a new building rises, a family walks in, "your apartment" lights up, a price tag fills to half, then a
+    // chart of two lines (capital market vs land), and a pull back.
+    // props {shore_until, build_at, family_at, home_at, price_at, chart_at, chart_out, back_at, chips, home_text, price_text, half_text, red_text, gold_text}
+    opener3d(ctx, g, p, W, H, B) {
+      const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {};
+      const su = pr.shore_until == null ? 2.1 : pr.shore_until, k3 = ease((t - su) / 0.9);
+      ctx.save(); ctx.globalAlpha = a;
+      if (k3 < 1) TEMPLATES.shore(ctx, { start: g.start, props: { mode: 'day', plot_at: pr.plot_at == null ? 1.2 : pr.plot_at } }, { inT: t, outT: 0 }, W, H, B);
+      if (k3 > 0) {
+        ctx.save(); ctx.globalAlpha = a * k3;
+        const bk = pr.back_at == null ? 99 : pr.back_at, back = ease((t - bk) / 1.8);
+        const T = 0.75 + 0.5 * k3 - 0.12 * back, sT = Math.sin(T), cT = Math.cos(T), Dd = W * 1.6;
+        const th = -0.6 + 0.75 * ease((t - su) / 13) + 0.03 * Math.sin(t * 0.5), ct = Math.cos(th), st = Math.sin(th);
+        const ppk = W * 0.15 * (0.75 + 0.25 * k3) * (1 - 0.38 * back), cx = W * 0.5, cy = H * 0.6 - H * 0.05 * back;
+        const PJ = (x, y, h) => { const ur = x * ct - y * st, vr = x * st + y * ct, s = Dd / Math.max(Dd * 0.08, Dd + vr * ppk * sT);
+          return [cx + ur * ppk * s, cy - vr * ppk * cT * s - (h || 0) * ppk * s * sT, s]; };
+        const vrOf = (x, y) => x * st + y * ct;
+        const camD = -Dd / Math.max(0.05, sT) / ppk, camX = camD * st, camY = camD * ct;
+        const poly = (pts, fill, stroke) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); } };
+        const quad = (x0, y0, x1, y1, h, fill) => poly([PJ(x0, y0, h), PJ(x1, y0, h), PJ(x1, y1, h), PJ(x0, y1, h)], fill);
+        // sky + ground
+        const hz = cy - Dd * cT / Math.max(0.01, sT);
+        const sk = ctx.createLinearGradient(0, Math.min(hz, H * 0.3) - H * 0.3, 0, Math.max(0, hz)); sk.addColorStop(0, '#9cc6e6'); sk.addColorStop(1, '#eef3f2');
+        ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H); 
+        quad(-2.6, -14, 14, 14, 0, '#a8be7c');
+        quad(-3.1, -14, -2.6, 14, 0, '#ead7a8');
+        quad(-16, -14, -3.1, 14, 0, '#3f93b8');
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = W * 0.003;
+        for (let i = 0; i < 18; i++) { const x = -3.25 - ((i * 0.45 + t * 0.35) % 8); ctx.beginPath(); for (let y = -10; y <= 10; y += 0.5) { const [sx, sy] = PJ(x + Math.sin(y * 1.3 + i + t) * 0.05, y, 0); y === -10 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); } ctx.stroke(); }
+        ctx.strokeStyle = 'rgba(80,110,50,0.25)'; for (let y = -10; y <= 10; y += 0.8) { const [x0, y0] = PJ(-2.6, y, 0), [x1, y1] = PJ(14, y, 0); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+        // road along the plot
+        quad(2.2, -10, 2.7, 10, 0, '#c9ccc4');
+        // the plot: gold, blinking until the building rises
+        const ba = pr.build_at == null ? 99 : pr.build_at, bt = t - ba;
+        const blink = 0.35 + 0.25 * Math.sin(t * 6) * (1 - ease(bt / 0.6));
+        ctx.save(); ctx.lineWidth = W * 0.008; ctx.setLineDash([W * 0.02, W * 0.012]); ctx.lineDashOffset = -t * 40;
+        poly([PJ(-1.2, -1.4, 0), PJ(1.6, -1.4, 0), PJ(1.6, 1.4, 0), PJ(-1.2, 1.4, 0)], `rgba(227,163,59,${blink})`, B.accent); ctx.restore();
+        // buildings: the city east of the road, and the new building on the plot (floor by floor); far ones first
+        const items = [];
+        for (let i = 0; i < 5; i++) for (let j = -6; j <= 6; j++) { const r = Math.abs(Math.sin(i * 12.7 + j * 3.1) * 999) % 1, x = 3.2 + i * 1.1, y = j * 1.2;
+          if (PJ(x + 0.4, y, 0)[2] < 1.15) items.push({ x0: x, y0: y - 0.4, x1: x + 0.8, y1: y + 0.4, h: 0.6 + r * 1.4, kind: 'city' }); }
+        const FL = 9, fh = 0.34, X0 = -0.4, X1 = 0.8, Y0 = -0.7, Y1 = 0.7;
+        const floors = bt <= 0 ? 0 : Math.min(FL, bt / 2.2 * FL);
+        if (floors > 0) items.push({ x0: X0, y0: Y0, x1: X1, y1: Y1, h: fh * floors, kind: 'new' });
+        items.sort((m, n) => vrOf((n.x0 + n.x1) / 2, (n.y0 + n.y1) / 2) - vrOf((m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2));
+        const faces = (b, top, side, front, win) => { const { x0, y0, x1, y1, h } = b, F = [];
+          if (camY < y0) F.push([[x0, y0], [x1, y0], side]); if (camY > y1) F.push([[x1, y1], [x0, y1], side]);
+          if (camX < x0) F.push([[x0, y1], [x0, y0], front]); if (camX > x1) F.push([[x1, y0], [x1, y1], front]);
+          F.forEach(([[ax, ay], [bx, by], col]) => { poly([PJ(ax, ay, 0), PJ(bx, by, 0), PJ(bx, by, h), PJ(ax, ay, h)], col);
+            if (win) { const nf = Math.floor(h / fh + 1e-6); for (let f = 0; f < nf; f++) for (let c = 0; c < 4; c++) { const u0 = 0.12 + c * 0.21, u1 = u0 + 0.12, z0 = f * fh + fh * 0.3, z1 = z0 + fh * 0.45;
+              const L = (u, z) => PJ(ax + (bx - ax) * u, ay + (by - ay) * u, z); poly([L(u0, z0), L(u1, z0), L(u1, z1), L(u0, z1)], win); } } });
+          poly([PJ(x0, y0, h), PJ(x1, y0, h), PJ(x1, y1, h), PJ(x0, y1, h)], top); return F; };
+        let homeFace = null;
+        items.forEach((b) => { if (b.kind === 'city') faces(b, '#d4d9e1', '#aab2c0', '#bcc3cf', null);
+          else { const F = faces(b, '#ffffff', '#a9b4c6', '#d3dae6', 'rgba(70,95,130,0.55)'); homeFace = F[0];
+            // the slab being poured: a gold edge on the top floor while it grows
+            if (floors < FL) { ctx.save(); ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.006; poly([PJ(X0, Y0, b.h), PJ(X1, Y0, b.h), PJ(X1, Y1, b.h), PJ(X0, Y1, b.h)], null, B.accent); ctx.restore(); } } });
+        // the family walks from the beach to the door
+        const fa = pr.family_at == null ? 99 : pr.family_at, fk = ease((t - fa) / 2.6);
+        if (t >= fa) { const door = [X0 + (X1 - X0) * 0.5, Y0 - 0.05];
+          [[0, 0.30, '#2e5c8a'], [0.32, 0.28, '#c0392b'], [0.62, 0.19, '#16a085'], [0.86, 0.16, '#e3a33b']].forEach(([off, hh, col], i) => {
+            const k = clamp(fk * 1.25 - off * 0.25, 0, 1), x = -2.4 + (door[0] + 2.4) * k + off * 0.28 * (1 - k), y = -2.6 + (door[1] + 2.6) * k - off * 0.18, [px, py, s] = PJ(x, y, 0);
+            const ph = ppk * s * sT * hh * 2.0, bob = k < 1 ? Math.abs(Math.sin(t * 9 + i)) * ph * 0.05 : 0;
+            ctx.save(); ctx.globalAlpha *= ease((t - fa) / 0.4); ctx.fillStyle = col; roundRect(ctx, px - ph * 0.18, py - ph * 0.78 - bob, ph * 0.36, ph * 0.5, ph * 0.12); ctx.fill();
+            ctx.strokeStyle = col; ctx.lineWidth = ph * 0.1; ctx.lineCap = 'round'; const sw = k < 1 ? Math.sin(t * 9 + i) * ph * 0.1 : 0;
+            ctx.beginPath(); ctx.moveTo(px - ph * 0.08, py - ph * 0.3 - bob); ctx.lineTo(px - ph * 0.08 + sw, py); ctx.moveTo(px + ph * 0.08, py - ph * 0.3 - bob); ctx.lineTo(px + ph * 0.08 - sw, py); ctx.stroke();
+            ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(px, py - ph * 0.92 - bob, ph * 0.13, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }); }
+        // "your apartment": one window lights up with a pin
+        const ha = pr.home_at == null ? 99 : pr.home_at, hk = ease((t - ha) / 0.5);
+        if (hk > 0 && homeFace) { const [[ax, ay], [bx, by]] = homeFace, z0 = fh * 5 + fh * 0.3, z1 = z0 + fh * 0.45, L = (u, z) => PJ(ax + (bx - ax) * u, ay + (by - ay) * u, z);
+          ctx.save(); ctx.globalAlpha *= hk; ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = W * 0.04 * (0.7 + 0.3 * Math.sin(t * 5)); poly([L(0.33, z0), L(0.45, z0), L(0.45, z1), L(0.33, z1)], '#ffd27a'); ctx.restore();
+          const [qx, qy] = L(0.39, z1 + fh * 0.2), drop = (1 - hk) * W * 0.08, pr2 = W * 0.03;
+          ctx.save(); ctx.globalAlpha *= hk; ctx.fillStyle = B.accent; ctx.beginPath(); ctx.arc(qx, qy - pr2 * 2.2 - drop, pr2, Math.PI, 0); ctx.lineTo(qx, qy - drop); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(qx, qy - pr2 * 2.2 - drop, pr2 * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          pill(ctx, W, B, pr.home_text || 'הדירה שלכם', qx, qy - pr2 * 4.3 - drop, W * 0.048, { alpha: a * k3 * hk * (1 - ease((t - (pr.chart_at || 99)) / 0.4)) }); }
+        // price tag swinging next to the building, and a bar that fills only to its half
+        const pa = pr.price_at == null ? 99 : pr.price_at, pk = ease((t - pa) / 0.5) * (1 - ease((t - (pr.chart_at || 99) - 0.2) / 0.4));
+        if (pk > 0) { const tx = W * 0.25, ty = H * 0.47, ang = Math.sin(t * 2.2) * 0.12 * (1 + (1 - pk) * 2);
+          ctx.save(); ctx.globalAlpha *= pk; ctx.translate(tx, ty); ctx.rotate(ang); const tw = W * 0.34, th2 = W * 0.13;
+          ctx.strokeStyle = '#555'; ctx.lineWidth = W * 0.003; ctx.beginPath(); ctx.moveTo(0, -W * 0.06); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = W * 0.02; ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(tw / 2, th2 * 0.3); ctx.lineTo(tw / 2, th2); ctx.lineTo(-tw / 2, th2); ctx.lineTo(-tw / 2, th2 * 0.3); ctx.closePath(); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.fillStyle = '#ccc'; ctx.beginPath(); ctx.arc(0, th2 * 0.22, W * 0.01, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = B.charcoal; ctx.font = font(440, W * 0.042, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillText(pr.price_text || 'דירה חדשה', 0, th2 * 0.78); ctx.restore();
+          const bw = W * 0.76, bx = (W - bw) / 2, by = H * 0.7, bh = W * 0.06, fill = 0.5 * ease((t - pa - 0.5) / 1.0);
+          ctx.save(); ctx.globalAlpha *= pk; ctx.fillStyle = 'rgba(28,32,52,0.85)'; roundRect(ctx, bx - W * 0.012, by - W * 0.012, bw + W * 0.024, bh + W * 0.024, bh * 0.6); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.2)'; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+          ctx.fillStyle = B.accent; roundRect(ctx, bx + bw * (1 - fill), by, Math.max(bh, bw * fill), bh, bh / 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.setLineDash([W * 0.01, W * 0.008]); ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.003; ctx.beginPath(); ctx.moveTo(bx + bw / 2, by - W * 0.02); ctx.lineTo(bx + bw / 2, by + bh + W * 0.02); ctx.stroke(); ctx.restore();
+          if (fill > 0.3) pill(ctx, W, B, pr.half_text || 'כמעט חצי', bx + bw * 0.75, by - W * 0.07, W * 0.045, { accent: true, alpha: a * k3 * pk * ease((fill - 0.3) / 0.2) }); }
+        // chart: capital market (jumpy) vs land (steady), on a panel that slides in
+        const ca = pr.chart_at == null ? 99 : pr.chart_at, ck = ease((t - ca) / 0.7) * (1 - ease((t - (pr.chart_out || 99)) / 0.6));
+        if (ck > 0) { ctx.fillStyle = `rgba(20,24,40,${0.35 * ck})`; ctx.fillRect(0, 0, W, H);
+          const px0 = W * 0.06 + (1 - ck) * W * 0.9, pw = W * 0.88, py0 = H * 0.27, ph = H * 0.44;
+          ctx.save(); ctx.globalAlpha *= ck; ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = W * 0.03; ctx.fillStyle = '#fbf8ef'; roundRect(ctx, px0, py0, pw, ph, W * 0.04); ctx.fill(); ctx.shadowColor = 'transparent';
+          const gx0 = px0 + pw * 0.08, gx1 = px0 + pw * 0.92, gy0 = py0 + ph * 0.18, gy1 = py0 + ph * 0.86;
+          ctx.strokeStyle = 'rgba(28,32,52,0.25)'; ctx.lineWidth = W * 0.003; for (let i = 0; i <= 4; i++) { const y = gy0 + (gy1 - gy0) * i / 4; ctx.beginPath(); ctx.moveTo(gx0, y); ctx.lineTo(gx1, y); ctx.stroke(); }
+          const lk = clamp((t - ca - 0.5) / 2.8, 0, 1), N = 60;
+          const red = (i) => 0.36 + 0.06 * (i / N) + 0.17 * Math.sin(i * 0.5) * Math.cos(i * 0.19) + 0.04 * Math.sin(i * 1.6);
+          const gold = (i) => 0.2 + 0.62 * Math.pow(i / N, 1.1) + 0.008 * Math.sin(i * 1.1);
+          const line = (fn, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.beginPath(); const m = Math.floor(N * lk); let last = null;
+            for (let i = 0; i <= m; i++) { const x = gx0 + (gx1 - gx0) * i / N, y = gy1 - (gy1 - gy0) * fn(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); last = [x, y]; } ctx.stroke(); return last; };
+          const er = line(red, '#c0392b', W * 0.009), eg = line(gold, B.accent, W * 0.014); ctx.restore();
+          if (lk > 0.15 && er) pill(ctx, W, B, pr.red_text || 'שוק ההון', er[0] - W * 0.08, er[1] + W * 0.075, W * 0.042, { red: true, alpha: a * k3 * ck });
+          if (lk > 0.15 && eg) pill(ctx, W, B, pr.gold_text || 'קרקע', eg[0] - W * 0.05, eg[1] - W * 0.065, W * 0.046, { accent: true, alpha: a * k3 * ck }); }
+        ctx.restore();
+      }
+      pillChips(ctx, W, H, B, pr.chips, t, a, H * 0.83);
+      ctx.restore();
+    },
     // scarcity: big investors put money into land; the land stays the same size while people and buildings fill it.
     // props {title, title_at, sub, sub_at, reasons_at, fixed_at, fixed_text, people_at, people_text, build_at, same_at, same_text, marks}
     scarcity(ctx, g, p, W, H, B) {
@@ -1771,7 +1881,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
