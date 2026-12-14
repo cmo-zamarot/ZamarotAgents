@@ -623,6 +623,24 @@ function zBrief(S, e) {
       day: zStr(e.day, 10), url: 'https://zameres.base44.app/call-ideas?idea=' + encodeURIComponent(e.id), requested_by: zStr(e.studio_sent_by || e.by, 80), requested_at: zStr(e.studio_sent_at, 40) || now(), note: zStr(e.studio_note || e.note, 500) },
     stage: 'brief', turn: 'you', cost_usd: 0, created_at: now(), updated_at: now(), created_by: S.me || null, note: 'נכנס מצמרת. לבדוק את הבריף ולשלוח לכתיבת תסריט.' };
 }
+// An approved script from Zameret (ContentItem approved by a manager; Zameret stamps studio_sent_at on approval).
+// It becomes productions/zs-<id> at stage script, the text kept word for word; Claude (job import_script) splits it
+// into segments and starts the voice. managers.content_id is the same item, so the review copy goes back to it.
+const ZTYPE_FMT = { reel: '9:16', video: '9:16', video_wide: '16:9', story: '9:16' };
+function zScript(S, e) {
+  const text = zStr(e.script_text, 6000).trim(), f = e.fields || {}, note = zStr(e.studio_note, 500).trim();
+  const words = text.split(/\s+/).filter(Boolean).length, m = /(\d+)\s*(?:שניות|שנ׳|sec)/.exec(note);
+  const fmt = ZTYPE_FMT[e.type] || '9:16';
+  const ag = S.agendas.find((a) => f.purpose && a.channel === f.purpose) || S.agendas[0] || {};
+  return { title: zStr(e.title || 'תסריט מצמרת', 200), idea: zStr(f.context || e.title, 1500).trim(), agenda: ag.id || '', presenter: (S.presenters[0] || {}).id || '',
+    structure: (S.structures[0] || {}).id || '', format: fmt, length_sec: m ? +m[1] : Math.max(15, Math.round(words / 2.4)), audience: '', facts: '',
+    notes: 'תסריט שאושר בצמרת. נשמר מילה במילה.' + (note ? ' הערה: ' + note : ''),
+    source: { system: 'zameret', kind: 'approved_script', id: String(e.id), label: 'תסריט מאושר בצמרת', script_text: text, purpose: zStr(f.purpose, 20), script_kind: zStr(f.script_kind, 30),
+      url: 'https://zameres.base44.app/content/' + encodeURIComponent(e.id), approved_by: zStr(e.approved_by_name, 80), approved_at: zStr(e.approved_at, 40),
+      requested_by: zStr(e.studio_sent_by, 80), requested_at: zStr(e.studio_sent_at, 40) || now(), note, series: zStr(e.series, 80), series_index: e.series_index || null },
+    managers: { content_id: String(e.id) },
+    rounds: { script: 1 }, stage: 'script', turn: 'claude', cost_usd: 0, created_at: now(), updated_at: now(), created_by: S.me || null, note: 'תסריט מאושר מצמרת: Claude מחלק למקטעים ומקליט.' };
+}
 const zState = { status: 'idle', last: 0, error: '' };
 const zSet = (patch) => { Object.assign(zState, patch); window.dispatchEvent(new Event('zstudio-zameret')); };
 function useZameretInbox(S) {
@@ -647,6 +665,15 @@ function useZameretInbox(S) {
           if (!(snap && snap.exists)) { await S2.db.doc('productions/' + pid).set(zBrief(S2, e)); added.push({ pid, e }); }
           await mcp.callTool('Base44', 'update_entities', { appId: ZAMERET_APP, entityName: 'CallIdea', query: { id: e.id }, data: { $set: { studio_imported_at: now() } } }, { cache: false }).catch(() => {});
         }
+        // approved scripts: Zameret sends every approved reel/video script here on approval
+        const rs = await mcp.callTool('Base44', 'query_entities', { appId: ZAMERET_APP, entityName: 'ContentItem', query: { studio_sent_at: { $ne: null }, studio_imported_at: null, status: 'approved' },
+          fields: ['id', 'title', 'type', 'status', 'script_text', 'fields', 'studio_note', 'studio_sent_by', 'studio_sent_at', 'approved_by_name', 'approved_at', 'series', 'series_index', 'deleted_at'], limit: 50, sort: '-studio_sent_at' }, { cache: false });
+        for (const e of ((rs && rs.payload && rs.payload.entities) || []).filter((e) => e && e.id && !e.deleted_at && String(e.script_text || '').trim())) {
+          const pid = 'zs-' + e.id;
+          const snap = await S2.db.doc('productions/' + pid).get();
+          if (!(snap && snap.exists)) { await S2.db.doc('productions/' + pid).set(zScript(S2, e)); await enqueue(S2, 'import_script', pid, { content_id: String(e.id) }); added.push({ pid, e }); }
+          await mcp.callTool('Base44', 'update_entities', { appId: ZAMERET_APP, entityName: 'ContentItem', query: { id: e.id }, data: { $set: { studio_imported_at: now(), studio_status: 'in_production' } } }, { cache: false }).catch(() => {});
+        }
         // managers' decisions: read the content items waiting for approval in Zameret, no Claude needed for an approval
         const waiting = (S2.productions || []).filter((p) => !p.deleted_at && p.managers && p.managers.content_id && p.managers.status === 'in_review');
         if (waiting.length) {
@@ -665,7 +692,7 @@ function useZameretInbox(S) {
         }
         zSet({ status: 'on', last: Date.now(), error: '' });
         if (added.length) {
-          toast(added.length === 1 ? 'נכנס רעיון מצמרת: ' + zStr(added[0].e.title, 60) : 'נכנסו ' + added.length + ' רעיונות מצמרת');
+          toast(added.length === 1 ? (added[0].pid.startsWith('zs-') ? 'נכנס תסריט מאושר מצמרת: ' : 'נכנס רעיון מצמרת: ') + zStr(added[0].e.title, 60) : 'נכנסו ' + added.length + ' פריטים מצמרת');
           const fresh = added.filter((a) => Date.now() - Date.parse(a.e.studio_sent_at || 0) < 5 * 60000);
           go(fresh.length === 1 ? 'p-' + fresh[0].pid : 'desk');
         }
@@ -1013,7 +1040,7 @@ function RailClaude({ open }) {
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------
 const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 300, convert: 180, transcribe_recording: 300, animate_image: 300 };
-const JOB_LABEL = { write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
+const JOB_LABEL = { import_script: 'קליטת תסריט מצמרת', write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
 const fmtDur = (sec) => sec < 60 ? 'פחות מדקה' : sec < 3600 ? `כ־${Math.round(sec / 60)} דקות` : `כ־${Math.round(sec / 360) / 10} שעות`;
 function etaText(job) { return job ? fmtDur(ETA_SEC[job.kind] || 120) : ''; }
 function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
@@ -1216,6 +1243,8 @@ function SourceBox({ p }) {
   return html`<div className="card flat" style=${{ borderInlineStart: '3px solid rgb(var(--brass, 201 166 107))' }}>
     <div className="row between"><strong>${src.label || 'מקור'}</strong>${src.url ? html`<a href=${src.url} target="_blank" rel="noopener" className="faint">פתיחה בצמרת ↗</a>` : null}</div>
     ${src.quote ? html`<div style=${{ fontSize: 15, lineHeight: 1.6 }}>"${src.quote}"</div>` : null}
+    ${src.kind === 'approved_script' ? html`<div className="faint">${[src.approved_by && 'אושר על ידי ' + src.approved_by, src.note, src.series && src.series + (src.series_index ? ' · פרק ' + src.series_index : '')].filter(Boolean).join(' · ')}</div>
+      <div style=${{ whiteSpace: 'pre-line', fontSize: 15, lineHeight: 1.7 }}>${src.script_text}</div>` : null}
     <div className="faint">${[src.topic, src.format_label, src.day].filter(Boolean).join(' · ')}</div></div>`;
 }
 function Brief({ p }) {
@@ -1279,7 +1308,7 @@ function Script({ p, segs, segsLoaded }) {
   const round = (p.rounds && p.rounds.script) || 1;
   const bannedHits = segs.flatMap((s) => String(s.text || '').split(/\s+/).filter((t) => S.banned.some((b) => matchWord(t, b.word))));
   const total = segs.reduce((a, s) => a + String(s.text || '').split(/\s+/).filter(Boolean).length, 0);
-  return html`<${StageGate} p=${p} stage="script"><div className="card"><div className="row between"><h2>תסריט <span className="faint">סבב ${round}</span></h2>
+  return html`<${StageGate} p=${p} stage="script">${p.source && p.source.kind === 'approved_script' ? html`<${SourceBox} p=${p} />` : null}<div className="card"><div className="row between"><h2>תסריט <span className="faint">סבב ${round}</span></h2>
       <span className="faint">${segs.length} מקטעים · ${total} מילים · כ־${Math.round(total / 2.4)} שניות</span></div>
     ${!segsLoaded ? html`<div className="empty">טוען…</div>` : !segs.length ? html`<div className="empty">${p.turn === 'claude' ? 'Claude כותב את התסריט. הוא יופיע כאן כשיהיה מוכן.' : 'אין עדיין תסריט.'}</div>` :
       segs.map((s) => html`<${ScriptSeg} key=${s.id} s=${s} p=${p} editable=${mine} />`)}
