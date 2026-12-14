@@ -1334,6 +1334,26 @@ function ScriptSeg({ s, p, editable }) {
 }
 
 // ----- Voice -----
+// whose voice reads the script: the presenter's by default (Amir); the team's other cloned voices from settings.voices
+const VOICES = [{ id: 'UexOOZBMbh0fJCFFWMZ7', label: 'אמיר' }, { id: 'PDrFE0mZesfi8CtiOKCD', label: 'אלעד' }];
+function VoicePick({ p, segs }) {
+  const S = useStudio();
+  const list = (S.settings.voices && S.settings.voices.length ? S.settings.voices : VOICES);
+  const pres = S.presenters.find((x) => x.id === p.presenter) || {};
+  const cur = p.voice_id || pres.voice_id || list[0].id;
+  const busy = segs.some((s) => s.status === 'voicing');
+  const pick = async (v) => {
+    if (v.id === cur || busy) return;
+    const n = segs.filter((s) => (s.takes || []).length).length;
+    if (n && !confirm('להקליט מחדש את כל ' + n + ' המקטעים בקול של ' + v.label + '?')) return;
+    await safe(S.db.doc('productions/' + p.id).update({ voice_id: v.id, voice_label: v.label, updated_at: now() }));
+    for (const s of segs) await safe(S.db.doc('productions/' + p.id + '/segments/' + s.id).update({ status: 'voicing' }));
+    if (segs.length) await enqueue(S, 'voice_all', p.id, { reason: 'voice_change', voice_id: v.id, voice_label: v.label });
+    toast('הקול הוחלף ל' + v.label + (segs.length ? '. Claude מקליט מחדש' : ''));
+  };
+  return html`<div className="row"><span className="faint">קול:</span>${list.map((v) => html`<span key=${v.id} role="button" tabIndex="0" className=${'chip' + (v.id === cur ? ' on' : '')} title=${busy ? 'מקליט עכשיו' : ''} onClick=${() => pick(v)}>${v.label}</span>`)}
+    ${cur !== (pres.voice_id || cur) ? html`<span className="faint">שימו לב: הקול לא של ${pres.name || 'המציג'}, אז אין לו ליפסינק. המציג לא יופיע מדבר, רק מושן או בי־רול.</span>` : null}</div>`;
+}
 function Voice({ p, segs }) {
   const S = useStudio();
   const [cur, setCur] = useState(-1);
@@ -1358,6 +1378,7 @@ function Voice({ p, segs }) {
   return html`<${StageGate} p=${p} stage="voice"><div className="card"><div className="row between"><h2>קול</h2>
       <div className="row"><span className="faint">${segs.filter((s) => s.status === 'approved').length} מתוך ${segs.length} מאושרים · ${reviewing} מחכים להאזנה</span>
       ${segs.some(urlOf) ? (cur >= 0 ? html`<button className="primary sm" onClick=${stopAll}>עצור (${cur + 1}/${segs.length})</button>` : html`<button className="primary sm" onClick=${() => playFrom(0)}>נגן הכול ברצף</button>`) : null}</div></div>
+    <${VoicePick} p=${p} segs=${segs} />
     <div className="faint">לחיצה על מילה מסמנת אותה כבעייתית. קודם מנסים ניקוד; אם לא עובד, מנסחים מחדש. כל תוצאה נכנסת לבנק המילים.</div>
     ${segs.map((s, i) => html`<${VoiceSeg} key=${s.id} s=${s} p=${p} active=${cur === i} onPlayFrom=${() => playFrom(i)} />`)}
     ${all && p.stage === 'voice' ? html`<div className="row"><button className="go" onClick=${async () => {
