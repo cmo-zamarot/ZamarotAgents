@@ -1069,8 +1069,8 @@ function RailClaude({ open }) {
 }
 
 // ---------------- Claude status: is anyone working, on what, and for how long ----------------
-const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 300, convert: 180, transcribe_recording: 300, animate_image: 300 };
-const JOB_LABEL = { import_script: 'קליטת תסריט מצמרת', write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'גרסאות', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
+const ETA_SEC = { write_script: 120, revise_script: 90, voice_all: 240, voice_segment: 30, niqqud_word: 40, rephrase_segment: 60, storyboard: 180, revise_storyboard: 120, generate_looks: 300, regenerate_look: 180, generate_clips: 900, regenerate_clip: 300, assemble: 90, fix_comments: 300, variant: 120, variant_revise: 90, variant_voice: 180, convert: 180, transcribe_recording: 300, animate_image: 300 };
+const JOB_LABEL = { import_script: 'קליטת תסריט מצמרת', write_script: 'כתיבת תסריט', revise_script: 'תיקון תסריט', voice_all: 'הקלטת כל המקטעים', voice_segment: 'הקלטה מחדש של מקטע', niqqud_word: 'ניקוד והקלטה', rephrase_segment: 'ניסוח מחדש והקלטה', storyboard: 'סטוריבורד', revise_storyboard: 'תיקון סטוריבורד', generate_looks: 'יצירת מראות', regenerate_look: 'מראה חדש', generate_clips: 'יצירת מקטעים', regenerate_clip: 'מקטע חדש', assemble: 'הרכבת ציר זמן', fix_comments: 'תיקון הערות', variant: 'נוסחים חלופיים', variant_revise: 'תיקון נוסח חלופי', variant_voice: 'הקלטת נוסח חלופי', convert: 'המרה', transcribe_recording: 'תמלול הקלטה', animate_image: 'וידאו מתמונה' };
 const fmtDur = (sec) => sec < 60 ? 'פחות מדקה' : sec < 3600 ? `כ־${Math.round(sec / 60)} דקות` : `כ־${Math.round(sec / 360) / 10} שעות`;
 function etaText(job) { return job ? fmtDur(ETA_SEC[job.kind] || 120) : ''; }
 function useNow(ms) { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
@@ -1953,6 +1953,36 @@ function RenderList({ list }) {
   </tbody></table></div>`;
 }
 
+// An alternative hook/closing goes through the same approvals as any text: the wording first (approve, or a note that
+// sends it back to Claude), and only then a recording; the presenter clip waits for the recording's approval.
+function VariantCard({ p, v }) {
+  const S = useStudio();
+  const [note, setNote] = useState('');
+  const [open, setOpen] = useState(false);
+  const st = v.status || (v.audio_src ? 'voice_review' : 'text');
+  const busy = S.queue.some((q) => q.production_id === p.id && ['pending', 'working'].includes(q.status) && (q.payload || {}).key === v.key);
+  const setV = (patch) => safe(S.db.doc('productions/' + p.id).update({ variants: (p.variants || []).map((x) => x.key === v.key ? { ...x, ...patch } : x), updated_at: now() }));
+  const approve = async () => { await setV({ status: 'voicing', approved_at: now() }); await decideVariant('approved', ''); await enqueue(S, 'variant_voice', p.id, { key: v.key }); };
+  const sendNote = async () => { const n = note.trim(); if (!n) return; await setV({ status: 'revising', last_note: n }); await decideVariant('rejected', n); await enqueue(S, 'variant_revise', p.id, { key: v.key, note: n }); setNote(''); setOpen(false); };
+  const decideVariant = (verdict, n) => safe(S.db.collection('decisions').add({ production_id: p.id, stage: 'variant_text', item: v.key, verdict, note: n, by: S.me || null, at: now() }));
+  const vr = S.renders.filter((r) => r.production_id === p.id && r.variant === v.key).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const last = vr[0];
+  const label = { text: 'מחכה לאישור הנוסח', revising: 'Claude מתקן לפי ההערה', voicing: 'הנוסח אושר. Claude מקליט', voice_review: 'מוקלט. אפשר לשמוע ולרנדר' }[st] || st;
+  return html`<div className="card" style=${{ margin: 0 }}><div className="row" style=${{ justifyContent: 'space-between' }}><b>${v.label}</b><${Pill} tone=${st === 'text' ? 'you' : st === 'voice_review' ? 'ok' : ''}>${label}<//></div>
+    <div style=${{ margin: '6px 0', fontSize: 17 }}>"${v.text}"</div>
+    ${v.last_note && st !== 'text' ? html`<div className="faint">ההערה שלך: ${v.last_note}</div>` : null}
+    ${v.revised_from ? html`<div className="faint">לפני התיקון: "${v.revised_from}"</div>` : null}
+    ${v.note && st === 'voice_review' ? html`<div className="faint">${v.note}</div>` : null}
+    ${st === 'text' && !busy ? html`<div className="row"><button className="go sm" onClick=${approve}>אשר נוסח והקלט</button><button className="sm" onClick=${() => setOpen(!open)}>הערה לתיקון</button></div>
+      ${open ? html`<div className="stack"><textarea rows="2" placeholder="מה לשנות בנוסח?" value=${note} onChange=${(e) => setNote(e.target.value)}></textarea><div className="row"><button className="primary sm" disabled=${!note.trim()} onClick=${sendNote}>שלח ל־Claude</button></div></div>` : null}` : null}
+    ${st === 'voice_review' ? html`<div className="row" style=${{ alignItems: 'center' }}>${v.audio_src ? html`<audio controls preload="none" src=${v.audio_src} style=${{ height: 32 }}></audio>` : null}
+      <button className="sm" onClick=${() => safe(S.db.collection('renders').add({ production_id: p.id, title: p.title + ' · ' + (v.short || v.key), format: p.format || '9:16', variant: v.key, version: v.base_version || null, duration: v.duration || null, priority: 'now', status: 'queued', progress: 0, created_at: now(), requested_by: S.me || null, requested_station: getStationId() || null }), 'נכנס לרינדור')}>רנדר את הגרסה הזו</button>
+      <button className="sm" onClick=${() => setOpen(!open)}>הערה לתיקון</button>
+      ${last ? html`<span className="faint">${{ queued: 'בתור', rendering: 'מרנדר ' + Math.round((last.progress || 0) * 100) + '%', done: 'רונדר', failed: 'נכשל' }[last.status] || last.status}</span>` : null}</div>
+      ${open ? html`<div className="stack"><textarea rows="2" placeholder="מה לשנות בנוסח?" value=${note} onChange=${(e) => setNote(e.target.value)}></textarea><div className="row"><button className="primary sm" disabled=${!note.trim()} onClick=${sendNote}>שלח ל־Claude</button></div></div>` : null}` : null}
+  </div>`;
+}
+
 // ----- Outputs -----
 function Outputs({ p }) {
   const S = useStudio();
@@ -1966,15 +1996,7 @@ function Outputs({ p }) {
     ${done.length && p.stage === 'render' ? html`<button className="go" onClick=${() => advance(S, p, 'outputs', null, null, '')}>הקבצים בסדר. המשך</button>` : null}</div>
     <div className="card"><h2>גרסאות לבדיקה</h2><div className="faint">אותו סרטון עם הוק או סגיר אחר. נוצרים מחדש רק המקטעים שמתחלפים.</div>
       <div className="row"><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'hook', count: 2 })}>2 הוקים חלופיים</button><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'cta', count: 2 })}>2 סגירים חלופיים</button></div>
-      ${(p.variants || []).length ? html`<div className="stack">${(p.variants || []).map((v) => {
-        const vr = S.renders.filter((r) => r.production_id === p.id && r.variant === v.key);
-        const last = vr.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-        return html`<div key=${v.key} className="card" style=${{ margin: 0 }}><b>${v.label}</b>
-          <div style=${{ margin: '6px 0' }}>"${v.text}"</div>
-          ${v.note ? html`<div className="faint">${v.note}</div>` : null}
-          <div className="row" style=${{ alignItems: 'center' }}>${v.audio_src ? html`<audio controls preload="none" src=${v.audio_src} style=${{ height: 32 }}></audio>` : null}
-            <button className="sm" onClick=${() => safe(S.db.collection('renders').add({ production_id: p.id, title: p.title + ' · ' + (v.short || v.key), format: p.format || '9:16', variant: v.key, version: v.base_version || null, duration: v.duration || null, priority: 'now', status: 'queued', progress: 0, created_at: now(), requested_by: S.me || null, requested_station: getStationId() || null }), 'נכנס לרינדור')}>רנדר את הגרסה הזו</button>
-            ${last ? html`<span className="faint">${{ queued: 'בתור', rendering: 'מרנדר ' + Math.round((last.progress || 0) * 100) + '%', done: 'רונדר', failed: 'נכשל' }[last.status] || last.status}</span>` : null}</div></div>`; })}</div>` : null}</div>
+      ${(p.variants || []).length ? html`<div className="stack">${(p.variants || []).map((v) => html`<${VariantCard} key=${v.key} p=${p} v=${v} />`)}</div>` : null}</div>
     <div className="card"><h2>המרה לאג׳נדה אחרת</h2><div className="faint">יוצר הפקה נגזרת: המקטעים המאושרים עוברים, ומתחלפים ההוק, הסגיר ומה שהאג׳נדה החדשה מחייבת.</div>
       <div className="row"><select id="conv-agenda" style=${{ width: 'auto' }} value=${conv} onChange=${(e) => setConv(e.target.value)}><option value="">בחר אג׳נדה</option>${[...S.agendas].sort((a, b) => (a.order || 99) - (b.order || 99)).map((a) => html`<option key=${a.id} value=${a.id}>${a.label}${a.id === p.agenda ? ' (האג׳נדה של הסרטון הזה)' : ''}</option>`)}</select>
       <button className="go" disabled=${!conv || (convAg && convAg.custom_cta && !convCta.trim())} onClick=${async () => {
