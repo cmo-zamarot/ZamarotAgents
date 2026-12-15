@@ -486,28 +486,47 @@ function matchWord(token, bankWord) {
 const Ctx = createContext(null);
 function useStudio() { return useContext(Ctx); }
 
+// Live data. A listener can go quiet (sleep, a dropped connection) or end with a terminal error; then the studio
+// stays stale until a reload. So: a listener that ends with 'unavailable' or 'resource_exhausted' subscribes again
+// after a few seconds, and on every 'zstudio-refresh' event (window back in focus, Claude working, the refresh
+// button) each view also reads its data once (get) and shows it if no newer snapshot came in meanwhile.
+function liveRefresh(hot) { window.dispatchEvent(new CustomEvent('zstudio-refresh', { detail: hot ? 'hot' : 'all' })); }
+const isHot = (path) => /^(productions|queue|renders|stations)(\/|$)/.test(path);   // what Claude's work changes
+const RETRY_CODES = { unavailable: 1, resource_exhausted: 1 };
 function useCol(db, path, order, limit) {
   const [st, setSt] = useState({ docs: [], loaded: false, error: null, slow: false });
+  const [epoch, setEpoch] = useState(0);
   useEffect(() => {
     if (!db || !path) return;
     let q = db.collection(path);
     if (order) q = q.orderBy(order[0], order[1] || 'asc');
     if (limit) q = q.limit(limit);
+    let dead = false, seq = 0, retry = null;
+    const put = (snap) => setSt({ docs: snap.docs.map((d) => ({ id: d.id, ...d.data() })), loaded: true, error: null, slow: false });
     const timer = setTimeout(() => setSt((s) => ({ ...s, slow: true })), 10000);
     const un = q.onSnapshot((snap) => {
-      if (!snap.metadata.fromCache) clearTimeout(timer);
-      setSt({ docs: snap.docs.map((d) => ({ id: d.id, ...d.data() })), loaded: true, error: null, slow: false });
-    }, (e) => { clearTimeout(timer); setSt((s) => ({ ...s, loaded: true, error: e.code })); });
-    return () => { clearTimeout(timer); un(); };
-  }, [db, path, order && order[0], order && order[1], limit]);
+      seq++; if (!snap.metadata.fromCache) clearTimeout(timer);
+      put(snap);
+    }, (e) => { clearTimeout(timer); setSt((s) => ({ ...s, loaded: true, error: e.code }));
+      if (!dead && RETRY_CODES[e.code]) retry = setTimeout(() => setEpoch((x) => x + 1), 3000 + Math.random() * 3000); });
+    const onRefresh = async (ev) => { if (ev && ev.detail === 'hot' && !isHot(path)) return; const my = seq; try { const snap = await q.get(); if (!dead && seq === my && !snap.metadata.fromCache) put(snap); } catch (e) { /* the listener stays in charge */ } };
+    window.addEventListener('zstudio-refresh', onRefresh);
+    return () => { dead = true; clearTimeout(timer); clearTimeout(retry); window.removeEventListener('zstudio-refresh', onRefresh); un(); };
+  }, [db, path, order && order[0], order && order[1], limit, epoch]);
   return st;
 }
 function useDoc(db, path) {
   const [d, setD] = useState(null);
+  const [epoch, setEpoch] = useState(0);
   useEffect(() => {
     if (!db || !path) return;
-    return db.doc(path).onSnapshot((s) => setD(s.exists ? { id: s.id, ...s.data() } : null), () => {});
-  }, [db, path]);
+    const ref = db.doc(path); let dead = false, seq = 0, retry = null;
+    const put = (s) => setD(s.exists ? { id: s.id, ...s.data() } : null);
+    const un = ref.onSnapshot((s) => { seq++; put(s); }, (e) => { if (!dead && RETRY_CODES[e.code]) retry = setTimeout(() => setEpoch((x) => x + 1), 3000 + Math.random() * 3000); });
+    const onRefresh = async (ev) => { if (ev && ev.detail === 'hot' && !isHot(path)) return; const my = seq; try { const s = await ref.get(); if (!dead && seq === my && !s.metadata.fromCache) put(s); } catch (e) { /* keep the listener */ } };
+    window.addEventListener('zstudio-refresh', onRefresh);
+    return () => { dead = true; clearTimeout(retry); window.removeEventListener('zstudio-refresh', onRefresh); un(); };
+  }, [db, path, epoch]);
   return d;
 }
 
@@ -763,6 +782,17 @@ function Studio({ db, caps, me }) {
   const stations = useCol(db, 'stations');
   const transfers = useCol(db, 'transfers', ['at', 'desc'], 100);
   const settings = useDoc(db, 'settings/main') || {};
+  // keep the screen fresh without a reload: everything when the window comes back, and Claude's side every 10 s while it works
+  const claudeBusy = queue.docs.some((j) => j.status === 'pending' || j.status === 'working');
+  useEffect(() => {
+    let last = 0; const onVis = () => { if (document.visibilityState === 'visible' && Date.now() - last > 5000) { last = Date.now(); liveRefresh(); } };
+    document.addEventListener('visibilitychange', onVis); window.addEventListener('focus', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); };
+  }, []);
+  useEffect(() => {
+    const i = setInterval(() => { if (document.visibilityState === 'visible') liveRefresh(true); }, claudeBusy ? 10000 : 30000);
+    return () => clearInterval(i);
+  }, [claudeBusy]);
   const brand = useDoc(db, 'library/brand');
   const S = { db, caps, me, productions: productions.docs.filter((x) => !x.deleted_at), trash: productions.docs.filter((x) => x.deleted_at), queue: queue.docs, agendas: agendas.docs, presenters: presenters.docs, structures: structures.docs, tools: tools.docs, nq: nq.docs, banned: banned.docs, rules: rules.docs, renders: renders.docs, stations: stations.docs, transfers: transfers.docs, settings, brand, loaded: productions.loaded, slow: productions.slow };
   useZameretInbox(S);
@@ -796,7 +826,7 @@ function Studio({ db, caps, me }) {
         ${nav('stations', 'רינדור ותחנות', rq)}
         ${nav('learn', 'למידה')}
         ${nav('costs', 'עלויות')}
-        <div className="foot"><button className="ghost sm" style=${{ marginBottom: 8, width: '100%' }} title="טוען מחדש את הדף ואת כל הנתונים" onClick=${() => location.reload()}>⟳ רענון</button><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><button className="rail-claude" onClick=${() => setDrawerOpen(!drawerOpen)} aria-expanded=${drawerOpen}><${RailClaude} open=${drawerOpen} /></button><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div></div>
+        <div className="foot"><button className="ghost sm" style=${{ marginBottom: 8, width: '100%' }} title="קורא מחדש את כל הנתונים (Shift+לחיצה: טעינה מלאה של הדף)" onClick=${(e) => { if (e.shiftKey) location.reload(); else { liveRefresh(); toast('הנתונים רועננו'); } }}>⟳ רענון</button><div style=${{ marginBottom: 8 }}><${ThemeSwitch} /></div><button className="rail-claude" onClick=${() => setDrawerOpen(!drawerOpen)} aria-expanded=${drawerOpen}><${RailClaude} open=${drawerOpen} /></button><div style=${{ marginTop: 6 }}>${settings.check_note || ''}</div></div>
       </nav>
       <main><div className="wrap">${view}</div></main>
       <${ClaudeDrawer} open=${drawerOpen} setOpen=${setDrawerOpen} />
@@ -1741,6 +1771,12 @@ function Timeline({ p }) {
   }, [version, !!tl]);
   // leaving the page (another tab, another production) always silences and frees the player
   useEffect(() => () => { if (playerRef.current) { playerRef.current.destroy(); playerRef.current = null; } }, []);
+  // only this round on screen: open / sent comments, and those fixed in this version (to check the fix).
+  // Earlier rounds sit under "תיקונים קודמים", grouped by the version they were fixed in.
+  const fixedIn = (c) => c.resolved_in || (c.version || 0) + 1;
+  const curC = comments.docs.filter((c) => c.status !== 'resolved' || !version || fixedIn(c) >= version);
+  const oldC = comments.docs.filter((c) => !curC.includes(c));
+  const [showOld, setShowOld] = useState(false);
   const open = comments.docs.filter((c) => c.status === 'open');
   const mine = p.stage === 'timeline';
   // a new note takes the keyboard at once
@@ -1785,27 +1821,31 @@ function Timeline({ p }) {
     ${!tl ? html`<div className="empty">${p.turn === 'claude' ? 'Claude מרכיב את ציר הזמן.' : 'אין עדיין ציר זמן.'}</div>` : html`
     <div className="player">
       <div className="stage-col"><div className="stage-wrap" ref=${stageRef} onClick=${onStage}><canvas ref=${canvasRef}></canvas>
-        ${comments.docs.filter((c) => Math.abs(c.t - t) < 0.6 && c.x != null).map((c, i) => html`<span key=${c.id} className="pin" style=${{ left: c.x * 100 + '%', top: c.y * 100 + '%' }}>${comments.docs.indexOf(c) + 1}</span>`)}
+        ${curC.filter((c) => Math.abs(c.t - t) < 0.6 && c.x != null).map((c, i) => html`<span key=${c.id} className="pin" style=${{ left: c.x * 100 + '%', top: c.y * 100 + '%' }}>${curC.indexOf(c) + 1}</span>`)}
         ${draft && draft.x != null ? html`<span className="pin" style=${{ left: draft.x * 100 + '%', top: draft.y * 100 + '%' }}>+</span>` : null}
         ${loading ? html`<div style=${{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#fff' }}>טוען מדיה…</div>` : null}
         ${!playing && !loading ? html`<button className="big-play" aria-label="נגן" onClick=${(e) => { e.stopPropagation(); toggle(); }}>▶</button>` : null}</div>
         <${Transport} tl=${tl} t=${t} playing=${playing} toggle=${toggle} player=${playerRef} stageRef=${stageRef}
-          comments=${comments.docs} onComment=${() => { playerRef.current && playerRef.current.pause(); setDraft({ t, x: null, y: null }); }} /></div>
+          comments=${curC} onComment=${() => { playerRef.current && playerRef.current.pause(); setDraft({ t, x: null, y: null }); }} /></div>
       <div className="card flat">
         <div className="tracks">${lanes.map(([label, items, color]) => html`<div key=${label} className="track"><span>${label}</span><div className="lane" onClick=${seekLane}>
           ${items.map((it, k) => html`<i key=${k} style=${{ left: pct(it.start), width: pct(it.end - it.start), background: color }} title=${laneLabel(it)}>${laneLabel(it)}</i>`)}
-          ${label === 'ראשי' ? comments.docs.map((c) => html`<span key=${c.id} className="cm" style=${{ left: pct(c.t) }}></span>`) : null}
+          ${label === 'ראשי' ? curC.map((c) => html`<span key=${c.id} className="cm" style=${{ left: pct(c.t) }}></span>`) : null}
           <span className="ph" style=${{ left: pct(t) }}></span></div></div>`)}</div>
         ${draft ? html`<div className="pop"><div className="faint">הערה בשנייה ${draft.t.toFixed(1)}${segAt(draft.t) ? ' · מקטע ' + ((tl.clips.find((c) => c.segment_id === segAt(draft.t)) || {}).label || '') : ''}</div>
           <textarea id="tl-comment" ref=${noteRef} autoFocus value=${text} onChange=${(e) => setText(e.target.value)} placeholder="מה לשנות כאן? (Ctrl+Enter לשמירה, Esc לביטול)"
             onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addComment(); } else if (e.key === 'Escape') { setDraft(null); setText(''); } }}></textarea>
           <div className="row"><button className="primary sm" onClick=${addComment}>שמור הערה</button><button className="ghost sm" onClick=${() => setDraft(null)}>ביטול</button></div></div>` : null}
-        <div className="log">${comments.docs.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
+        ${version && curC.length === 0 && oldC.length ? html`<div className="faint">אין הערות על גרסה ${version}. לחיצה על הווידאו מוסיפה הערה.</div>` : null}
+        <div className="log">${curC.map((c, i) => html`<div key=${c.id}><span className="num">${i + 1} · ${c.t.toFixed(1)} שנ׳</span>
           <span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>
           ${c.source === 'managers' ? html` <${Pill} tone="info">מנהלים${c.author ? ' · ' + c.author : ''}<//>` : null}
           ${c.status === 'resolved' ? html` <${Pill} tone="ok">טופל${c.resolution ? ': ' + c.resolution : ''}<//>` : c.status === 'sent' ? (() => { const busy = S.queue.some((q) => q.status === 'working' && q.production_id === p.id && ((q.payload || {}).comment_ids || []).includes(c.id));
             const look = lookFor(c.id);
             return html` <span className=${'cm-claude' + (busy ? '' : ' idle')} title=${(busy ? 'עובד על זה עכשיו' : 'לקח את זה, בתור') + ' · ' + LOOKS[look][0]}><${WorkingMascot} size=${26} look=${look} />${busy ? html`<${Typing} />` : null}</span>`; })() : html` <${Pill} tone="you">פתוחה<//>`}</span></div>`)}</div>
+        ${oldC.length ? html`<div className="old-comments"><button className="ghost sm" onClick=${() => setShowOld(!showOld)} aria-expanded=${showOld}>${showOld ? '▾' : '▸'} תיקונים קודמים (${oldC.length})</button>
+          ${showOld ? [...new Set(oldC.map(fixedIn))].sort((x, y) => y - x).map((v) => html`<div key=${v} className="log faint"><div className="faint" style=${{ fontWeight: 600 }}>תוקנו בגרסה ${v}</div>
+            ${oldC.filter((c) => fixedIn(c) === v).map((c) => html`<div key=${c.id}><span className="num">${c.t.toFixed(1)} שנ׳</span><span><a href="#" onClick=${(e) => { e.preventDefault(); playerRef.current && playerRef.current.seek(c.t); }}>${c.text}</a>${c.resolution ? html` <${Pill} tone="ok">טופל: ${c.resolution}<//>` : null}</span></div>`)}</div>`) : null}</div>` : null}
       </div></div>`}
     ${mine && tl ? (rejecting ? html`<${RejectBox} stage="timeline" allowEmpty=${open.length > 0} sendLabel="שלח הערות לתיקון" onCancel=${() => setRejecting(false)} onSend=${async (reasons, note) => {
           for (const c of open) await safe(S.db.doc('productions/' + p.id + '/comments/' + c.id).update({ status: 'sent' }));

@@ -62,7 +62,8 @@ Read `library/brand`, active `rules` (filter by `applies`), `words_banned` (neve
 - `productions/<id>`: title, idea, agenda, presenter, format, length_sec, structure, audience, facts, notes, stage, turn (`you|claude|render|done`), cost_usd, budget_usd, parent_id, rounds{}, note.
 - `productions/<id>/segments/<sid>`: index, role (`hook|body|cta`), text, visual_hint, status (`text|voicing|voice_review|approved`), takes[{id,url,asset_id,duration,words,model,voice_id,text_sent,niqqud_text,at}], current_take, flags[{word,token,token_index,action:'niqqud'|'rephrase',state:'requested'|'tried'|'worked'|'failed'|'rephrased'|'replaced',niqqud,replacement,original_text,niqqud_tried}], visual{tool,description,graphics[{template,props,at,dur}],broll[{url,kind,at,dur}],cost_estimate,rules[],selected_gen,selected_url,selected_kind,zoom}.
 - `productions/<id>/timeline/current`: {version, data: timeline}. Keep earlier versions as `timeline/v<N>`.
-- `productions/<id>/comments/<cid>`: t, x, y, segment_id, version, text, status (`open|sent|resolved`), resolution.
+- `productions/<id>/comments/<cid>`: t, x, y, segment_id, version, text, status (`open|sent|resolved`), resolution, resolved_in (the timeline version that holds the fix — always write it). The timeline page shows only this round (open/sent, and those fixed in the current version); older rounds fold under "תיקונים קודמים".
+- The page refreshes its data by itself (on focus, every 10 s while a job is pending/working, and re-subscribes a listener that died), so the user should not need to reload.
 - `generations/<gid>`: kind (`image|video`), purpose (`look|clip|broll`), url, asset_id, prompt, model, provider, parent_id, production_id, segment_id, attempt, cost_usd, tags[], rating (`great|usable|rejected`), reasons, created_at.
 - `renders/<rid>`: rendered by the stations in the app; you never render.
 - `decisions`: written by the app on every human approve/reject. Read them to learn.
