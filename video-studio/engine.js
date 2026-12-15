@@ -308,7 +308,10 @@
     ctx.strokeStyle = col; ctx.lineWidth = h * 0.09; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x - h * 0.06, y - h * 0.32 - bob); ctx.lineTo(x - h * 0.06 + sw, y); ctx.moveTo(x + h * 0.06, y - h * 0.32 - bob); ctx.lineTo(x + h * 0.06 - sw, y); ctx.stroke();
     ctx.fillStyle = col; roundRect(ctx, x - h * 0.15, y - h * 0.78 - bob, h * 0.3, h * 0.5, h * 0.1); ctx.fill();
-    ctx.fillStyle = skin || '#f2c9a0'; ctx.beginPath(); ctx.arc(x, y - h * 0.9 - bob, h * 0.12, 0, Math.PI * 2); ctx.fill();
+    const hx = x, hy = y - h * 0.9 - bob, hr = h * 0.12;   // the head: outlined skin with dark hair, so it reads on lit windows and pale ground too
+    ctx.fillStyle = skin || '#e2a878'; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a2c25'; ctx.beginPath(); ctx.arc(hx, hy, hr, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#2b2b3a'; ctx.lineWidth = Math.max(1, h * 0.025); ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
   }
   function rhCheck(ctx, x, y, r, k, col) {   // a green round check mark that pops in (k 0..1)
     if (k <= 0) return; ctx.save(); ctx.translate(x, y); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); ctx.globalAlpha *= k;
@@ -1995,12 +1998,6 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = W * 0.003; for (let m = 0; m < 6; m++) { const L = rot + m * Math.PI / 6; ctx.beginPath(); ctx.ellipse(gx, gy, Math.abs(Math.sin(L)) * R, R, 0, 0, Math.PI * 2); ctx.stroke(); }
         const pins = [[40, 20], [95, 35], [160, 50], [215, -15], [280, 30], [330, 10]].map(([lo, la], i) => { const L = lo * Math.PI / 180 + rot, c = Math.cos(la * Math.PI / 180); return { x: gx + Math.sin(L) * c * R, y: gy - Math.sin(la * Math.PI / 180) * R, z: Math.cos(L) * c, i }; });
         pins.forEach((q) => { if (q.z < 0.05) return; const k2 = ease((t - 0.2 - q.i * 0.15) / 0.4); ctx.fillStyle = B.accent; ctx.beginPath(); ctx.arc(q.x, q.y - W * 0.03 * k2, W * 0.018 * k2, Math.PI, 0); ctx.lineTo(q.x, q.y); ctx.closePath(); ctx.fill(); });
-        // coins arc from the globe into the plot
-        const ca = pr.sub_at == null ? 1.6 : pr.sub_at;
-        for (let c = 0; c < 18; c++) { const st0 = ca + c * 0.14, u = clamp((t - st0) / 0.9, 0, 1); if (u <= 0 || u >= 1) continue;
-          const sx = gx + Math.cos(c * 2.1) * R * 0.8, sy = gy + Math.sin(c * 1.3) * R * 0.5, ex = plotC[0] + (rhRand(c) - 0.5) * plotS, ey = plotC[1] - plotS * 0.1;
-          const px = sx + (ex - sx) * u, py = sy + (ey - sy) * u - Math.sin(u * Math.PI) * H * 0.08;
-          ctx.fillStyle = B.accent; ctx.strokeStyle = '#b07a1e'; ctx.lineWidth = W * 0.003; ctx.beginPath(); ctx.ellipse(px, py, W * 0.022, W * 0.022 * (0.4 + 0.6 * Math.abs(Math.cos(t * 8 + c))), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
         ctx.restore();
       }
       // the plot (fenced, fixed size)
@@ -2009,6 +2006,13 @@
       for (let i = -0.75; i <= 0.76; i += 0.5) for (let j = -0.75; j <= 0.76; j += 0.5) { const [x, y] = iso(i, j); ctx.fillStyle = '#7fa35b'; ctx.beginPath(); ctx.ellipse(x, y, plotS * 0.1, plotS * 0.05, 0, 0, Math.PI * 2); ctx.fill(); }
       const coins = clamp(Math.floor((t - (pr.sub_at == null ? 1.6 : pr.sub_at) - 0.9) / 0.14) + 1, 0, 18) * (1 - kB);
       for (let c = 0; c < coins; c++) { const [x, y] = iso(-0.3 + (c % 3) * 0.3, 0.2, 0); ctx.fillStyle = B.accent; ctx.strokeStyle = '#b07a1e'; ctx.lineWidth = W * 0.003; ctx.beginPath(); ctx.ellipse(x, y - Math.floor(c / 3) * plotS * 0.06, plotS * 0.1, plotS * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      if (kB < 1) {   // coins arc from the globe and land ON the stack (drawn after the plot, so they never pass under it)
+        ctx.save(); ctx.globalAlpha *= 1 - kB; const gx = W * 0.5, gy = H * 0.4, R = W * 0.28, ca = pr.sub_at == null ? 1.6 : pr.sub_at;
+        for (let c = 0; c < 18; c++) { const st0 = ca + c * 0.14, u = clamp((t - st0) / 0.9, 0, 1); if (u <= 0 || u >= 1) continue;
+          const sx = gx + Math.cos(c * 2.1) * R * 0.8, sy = gy + Math.sin(c * 1.3) * R * 0.5, [ex, ey0] = iso(-0.3 + (c % 3) * 0.3, 0.2, 0), ey = ey0 - Math.floor(c / 3) * plotS * 0.06;
+          const px = sx + (ex - sx) * u, py = sy + (ey - sy) * u - Math.sin(u * Math.PI) * H * 0.08, flat = u > 0.85 ? 1 : 0.4 + 0.6 * Math.abs(Math.cos(t * 8 + c)), rr = W * 0.022 + (plotS * 0.1 - W * 0.022) * u;
+          ctx.fillStyle = B.accent; ctx.strokeStyle = '#b07a1e'; ctx.lineWidth = W * 0.003; ctx.beginPath(); ctx.ellipse(px, py, rr, rr * (u > 0.85 ? 0.5 : flat), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+        ctx.restore(); }
       ctx.strokeStyle = lockK > 0 ? B.accent : '#6b5a45'; ctx.lineWidth = W * (0.006 + 0.004 * lockK * (0.5 + 0.5 * Math.sin(t * 8)));
       for (let s2 = 0; s2 < 4; s2++) { const c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]], [u0, v0] = c4[s2], [u1, v1] = c4[s2 + 1];
         const A0 = iso(u0, v0, 0), A1 = iso(u1, v1, 0), T0 = iso(u0, v0, 0.18), T1 = iso(u1, v1, 0.18);
@@ -2174,7 +2178,7 @@
     },
     // rhchecks: a scanner over nine plots (most fail), then a clipboard with three checks; above it a stage that shows each check:
     // a plot touching a busy city, a developer's crane next to finished buildings that get medals, people lining up to buy around the plot.
-    // props {intro_text, intro2_at, intro2_text, rows:[{at, ok, text, kind:'city'|'proof'|'buyers'}], marks}
+    // props {intro_text, intro2_at, intro2_text, rows:[{at, ok, text, kind:'city'|'proof'|'buyers'}], buyers_label, buyers_label_at, marks}
     rhchecks(ctx, g, p, W, H, B) {
       const t = p.inT, a = ease(g.start <= 0 ? 1 : t / 0.4) * (1 - ease(p.outT / 0.4)), pr = g.props || {}, rows = pr.rows || [];
       ctx.save(); ctx.globalAlpha = a;
@@ -2207,7 +2211,9 @@
         const bl = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = -2.9 + i * 0.75, v = -2.9 + j * 0.75; if (u > -0.2 && v > -1.0) continue; bl.push([u, v, 0.3 + rhRand(i * 4 + j) * 1.1]); }
         bl.sort((m, n) => (m[0] + m[1]) - (n[0] + n[1])).forEach(([u, v, h]) => { const gr = ease((t - rows[0].at - (u + v + 6) * 0.06) / 0.5); box(u, v, 0.55, 0.55, h * gr, '#e4e6ea', '#b3bac8', '#c9cfd9');
           if (gr > 0.9) { const [wx, wy] = iso(u + 0.55, v + 0.3, h * 0.5); ctx.fillStyle = '#ffd27a'; ctx.fillRect(wx - W * 0.006, wy - W * 0.008, W * 0.012, W * 0.016); } });
-        for (let q = 0; q < 8; q++) { const ph = (t * 0.25 + q / 8) % 1, [px, py] = iso(-1.6 + ph * 2.2, -0.4 + Math.sin(q) * 0.5, 0); rhPerson(ctx, px, py, W * 0.04, ['#2e5c8a', '#c0392b', '#16a085', '#8e44ad'][q % 4], t + q, true); }
+        tile(-3.5, 0.0, 3.6, 0.45, '#ddd6c2');   // a street from the city to the plot; people walk on it (in front of the buildings, never over them) and stop on the plot
+        for (let q = 0; q < 9; q++) { const ph = (t * 0.2 + q / 9) % 1, u = -3.1 + ph * 3.6, v = 0.1 + (q % 3) * 0.12, fa2 = clamp(Math.min(ph / 0.08, (1 - ph) / 0.1), 0, 1), [px, py] = iso(u, v, 0);
+          ctx.save(); ctx.globalAlpha *= fa2; rhPerson(ctx, px, py, W * 0.045, ['#2e5c8a', '#c0392b', '#16a085', '#8e44ad'][q % 4], t + q, true); ctx.restore(); }
         ctx.restore();
       }
       if (mode === 1 || (mode === 2 && mk(2) < 1)) {   // 2: a strong developer: a crane next to finished buildings, each gets a medal
@@ -2235,6 +2241,7 @@
           const [px, py] = iso(u, v, 0); rhPerson(ctx, px, py, W * 0.06, ['#2e5c8a', '#c0392b', '#16a085', '#8e44ad', '#d35400'][i % 5], t + i, k2 < 1);
           if (k2 >= 1 && i % 2 === 0) { const bk = ease((t - ra - i * 0.18 - 0.9) / 0.3), bx = px, by = py - W * 0.095; ctx.save(); ctx.globalAlpha *= bk; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, W * 0.026, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#2e7d4f'; ctx.font = font(440, W * 0.03, B.font); ctx.textAlign = 'center'; ctx.fillText('₪', bx, by + W * 0.011); ctx.restore(); } }
+        if (pr.buyers_label) { const lk = ease((t - (pr.buyers_label_at == null ? ra + 0.6 : pr.buyers_label_at)) / 0.4); if (lk > 0) pill(ctx, W, B, pr.buyers_label, W / 2, sy0 + sh * 0.12, W * 0.05, { accent: true, alpha: a * lk }); }
         ctx.restore();
       }
       ctx.restore();
