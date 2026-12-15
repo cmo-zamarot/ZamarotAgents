@@ -2131,12 +2131,15 @@ function Finals() {
   };
   const cur = sel && all.find((r) => r.id === sel);
   // pulling the file to this computer (when it sits on another one)
-  const txFor = (r) => (S.transfers || []).find((t) => t.render_id === r.id && t.status !== 'expired' && t.status !== 'failed') || (S.transfers || []).find((t) => t.render_id === r.id);
+  // a copy that is already up wins over a newer request still on its way
+  const txFor = (r) => { const mine = (S.transfers || []).filter((t) => t.render_id === r.id);
+    return mine.find((t) => t.status === 'ready') || mine.find((t) => t.status !== 'expired' && t.status !== 'failed') || mine[0]; };
   const stationOf = (r) => S.stations.find((x) => x.id === r.station);
   const online = (r) => { const st = stationOf(r); return st && Date.now() - Date.parse(st.last_seen || 0) < 120000; };
   const [pulling, setPulling] = useState({});
   const asked = useRef({});
   const doPull = async (t) => {
+    lsSet('zs-delivered', [...lsGet('zs-delivered', []), t.id].slice(-200));
     setPulling((x) => ({ ...x, [t.render_id]: 0.001 }));
     try { await pullTransfer(S, t, (f) => setPulling((x) => ({ ...x, [t.render_id]: f }))); toast('הסרטון נשמר במחשב הזה'); }
     catch (e) { toast('ההורדה נכשלה: ' + (e && (e.code || e.message) || e), true); }
@@ -2147,11 +2150,11 @@ function Finals() {
     if (t && t.status === 'ready') return doPull(t);
     if (t && (t.status === 'requested' || t.status === 'sending')) { toast('הבקשה כבר בדרך'); return; }
     asked.current[r.id] = true;
-    await safe(S.db.collection('transfers').add({ render_id: r.id, station: r.station, station_name: r.station_name || '', path: r.output.path, filename: r.output.filename || 'video.mp4', title: r.title, status: 'requested', requested_by: S.me || null, at: now() }),
+    await safe(S.db.collection('transfers').add({ render_id: r.id, station: r.station, station_name: r.station_name || '', path: r.output.path || null, filename: r.output.filename || 'video.mp4', title: r.title, status: 'requested', requested_by: S.me || null, requested_station: getStationId() || null, at: now() }),
       online(r) ? 'ביקשתי את הקובץ מ' + (r.station_name || 'המחשב שמחזיק אותו') + '. ההורדה תתחיל כשהוא יישלח.' : (r.station_name || 'המחשב שמחזיק את הקובץ') + ' לא מחובר עכשיו. הבקשה תחכה, והקובץ יישלח כשהסטודיו ייפתח בו.');
   };
   // start the download by itself when a file this viewer asked for becomes ready
-  useEffect(() => { for (const t of S.transfers || []) if (t.status === 'ready' && asked.current[t.render_id] && pulling[t.render_id] == null) { asked.current[t.render_id] = false; doPull(t); } }, [S.transfers]);
+  // (a requested file that becomes ready is pulled by AutoDeliver, also after leaving this page)
   const pullLabel = (r) => {
     if (pulling[r.id] != null) return 'מוריד… ' + Math.round(pulling[r.id] * 100) + '%';
     const t = txFor(r); if (!t) return '⬇ הורד למחשב הזה';
@@ -2433,8 +2436,9 @@ function AutoDeliver() {
     if (busy.current) return;
     const sid = getStationId();
     const done = lsGet('zs-delivered', []);
-    const t = (S.transfers || []).find((x) => x.status === 'ready' && x.auto && !done.includes(x.id) && x.station !== sid
-      && (x.deliver_to ? x.deliver_to === sid : (x.deliver_user && x.deliver_user === S.me && !x.delivered_at)));
+    const t = (S.transfers || []).find((x) => x.status === 'ready' && !done.includes(x.id) && x.station !== sid
+      && (x.auto ? (x.deliver_to ? x.deliver_to === sid : (x.deliver_user && x.deliver_user === S.me && !x.delivered_at))
+        : (!x.pulled && x.requested_by && x.requested_by === S.me && (x.requested_station ? x.requested_station === sid : true))));
     if (!t) return;
     busy.current = true; lsSet('zs-delivered', [...done, t.id].slice(-200));
     toast('מוריד למחשב הזה את "' + (t.title || 'הסרטון') + '"…');
