@@ -1963,7 +1963,16 @@ function Outputs({ p }) {
     ${done.length ? html`<${RenderList} list=${done} />` : html`<div className="empty">אין עדיין קבצים מוכנים.</div>`}
     ${done.length && p.stage === 'render' ? html`<button className="go" onClick=${() => advance(S, p, 'outputs', null, null, '')}>הקבצים בסדר. המשך</button>` : null}</div>
     <div className="card"><h2>גרסאות לבדיקה</h2><div className="faint">אותו סרטון עם הוק או סגיר אחר. נוצרים מחדש רק המקטעים שמתחלפים.</div>
-      <div className="row"><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'hook', count: 2 })}>2 הוקים חלופיים</button><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'cta', count: 2 })}>2 סגירים חלופיים</button></div></div>
+      <div className="row"><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'hook', count: 2 })}>2 הוקים חלופיים</button><button onClick=${() => enqueue(S, 'variant', p.id, { kind: 'cta', count: 2 })}>2 סגירים חלופיים</button></div>
+      ${(p.variants || []).length ? html`<div className="stack">${(p.variants || []).map((v) => {
+        const vr = S.renders.filter((r) => r.production_id === p.id && r.variant === v.key);
+        const last = vr.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+        return html`<div key=${v.key} className="card" style=${{ margin: 0 }}><b>${v.label}</b>
+          <div style=${{ margin: '6px 0' }}>"${v.text}"</div>
+          ${v.note ? html`<div className="faint">${v.note}</div>` : null}
+          <div className="row" style=${{ alignItems: 'center' }}>${v.audio_src ? html`<audio controls preload="none" src=${v.audio_src} style=${{ height: 32 }}></audio>` : null}
+            <button className="sm" onClick=${() => safe(S.db.collection('renders').add({ production_id: p.id, title: p.title + ' · ' + (v.short || v.key), format: p.format || '9:16', variant: v.key, version: v.base_version || null, duration: v.duration || null, priority: 'now', status: 'queued', progress: 0, created_at: now(), requested_by: S.me || null, requested_station: getStationId() || null }), 'נכנס לרינדור')}>רנדר את הגרסה הזו</button>
+            ${last ? html`<span className="faint">${{ queued: 'בתור', rendering: 'מרנדר ' + Math.round((last.progress || 0) * 100) + '%', done: 'רונדר', failed: 'נכשל' }[last.status] || last.status}</span>` : null}</div></div>`; })}</div>` : null}</div>
     <div className="card"><h2>המרה לאג׳נדה אחרת</h2><div className="faint">יוצר הפקה נגזרת: המקטעים המאושרים עוברים, ומתחלפים ההוק, הסגיר ומה שהאג׳נדה החדשה מחייבת.</div>
       <div className="row"><select id="conv-agenda" style=${{ width: 'auto' }} value=${conv} onChange=${(e) => setConv(e.target.value)}><option value="">בחר אג׳נדה</option>${S.agendas.filter((a) => a.id !== p.agenda).map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select>
       <button className="go" disabled=${!conv} onClick=${async () => {
