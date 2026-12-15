@@ -2348,6 +2348,9 @@
       rhQuad(ctx, P, -5.4, 2.1, -2.1, 4.8, 0, `rgb(${200 - 20 * spk | 0},${206 - 6 * spk | 0},${214 + 20 * spk | 0})`);   // Science Park
       rhQuad(ctx, P, 0.9, -1.5, 3.6, 1.5, 0, `rgba(227,163,59,${0.12 + 0.3 * n1k})`);   // Achuzat HaNasi
       rhQuad(ctx, P, -1.5, 0.9, 1.5, 3.6, 0, `rgba(227,163,59,${0.12 + 0.3 * n2k})`);   // Rehovot HaMada
+      const kdk = ease((t - (pr.kedem_at || 99)) / 0.6), inf = ease((t - (pr.infra_at || 99)) / 2.4), n1p = pr.dev2_at && t > pr.dev2_at ? 0.25 * (0.5 + 0.5 * Math.sin((t - pr.dev2_at) * 5)) : 0;
+      if (pr.kedem) rhQuad(ctx, P, -1.6, -4.4, 1.6, -1.0, 0, `rgba(96,160,120,${0.14 + 0.36 * kdk})`, kdk > 0 ? '#3f8a5a' : null, Math.max(2, k * 0.05));   // Rova Kedem (schematic, beside the plot)
+      if (n1p > 0) rhQuad(ctx, P, 0.9, -1.5, 3.6, 1.5, 0, `rgba(227,163,59,${n1p})`);
       // streets
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, k * 0.08);
       for (let s2 = -12; s2 <= 12; s2 += 2.4) { const A = P(s2 + 0.3, -12, 0), Bq = P(s2 + 0.3, 14, 0), C = P(-14, s2 + 0.3, 0), D = P(12, s2 + 0.3, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.moveTo(C[0], C[1]); ctx.lineTo(D[0], D[1]); ctx.stroke(); }
@@ -2357,7 +2360,7 @@
       // buildings, far first
       const items = [], H3 = (n) => rhRand(n) * 0.5 + 0.3;
       for (let i = -5; i <= 4; i++) for (let j = -4; j <= 5; j++) { const x = i * 2.4 + 0.75, y = j * 2.4 + 0.75, cx = x + 0.6, cy = y + 0.6;
-        if (cx > -5.6 && cx < -1.9 && cy > -2 && cy < 5) continue; if (cx > -1.6 && cx < 3.8 && cy > -1.7 && cy < 3.8) continue;
+        if (cx > -5.6 && cx < -1.9 && cy > -2 && cy < 5) continue; if (cx > -1.6 && cx < 3.8 && cy > -1.7 && cy < 3.8) continue; if (pr.kedem && cx > -1.9 && cx < 1.9 && cy > -4.7 && cy < -0.8) continue;
         for (let q = 0; q < 2; q++) { const xx = x + q * 0.9, h = H3(i * 37 + j * 11 + q) * (0.6 + 0.4 * ti); items.push({ d: P(xx + 0.3, y + 0.5, 0)[3], f: () => rhBox(ctx, P, xx, y, xx + 0.65, y + 1.2, h, { top: '#eceae2', side: '#b9bcc4', front: '#cdd0d6' }) }); } }
       const cr = ease((t - (pr.cranes_at || 99)) / 1.4);
       const grow = (x0, y0, nk, seed) => { for (let q = 0; q < 4; q++) { const xx = x0 + (q % 2) * 1.2, yy = y0 + Math.floor(q / 2) * 1.2, h = (0.9 + rhRand(seed + q) * 1.1) * (0.25 + 0.75 * cr);
@@ -2365,6 +2368,15 @@
         if (cr > 0) { const [bx, by] = P(x0 + 2.1, y0 + 0.2, 0), [tx, ty] = P(x0 + 2.1, y0 + 0.2, 3.2 * cr), sw = Math.sin(t * 0.7 + seed) * 0.8, [jx, jy] = P(x0 + 2.1 - 1.6 * Math.cos(sw), y0 + 0.2 - 1.6 * Math.sin(sw), 3.2 * cr);
           items.push({ d: P(x0 + 2.1, y0 + 0.2, 0)[3], f: () => { ctx.strokeStyle = B.accent; ctx.lineWidth = Math.max(2, k * 0.08); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.lineTo(jx, jy); ctx.stroke(); } }); } };
       grow(1.1, -1.3, n1k, 3); grow(-1.3, 1.1, n2k, 8);
+      if (pr.kedem && inf > 0) {   // Rova Kedem: roads are drawn in, then foundations and buildings rise, two cranes swing
+        items.push({ d: P(0, -2.7, 0)[3] + 0.3, f: () => { ctx.save(); ctx.strokeStyle = '#4b5263'; ctx.lineWidth = Math.max(3, k * 0.12); ctx.lineCap = 'round';
+          [[-1.4, -2.7, 1.4, -2.7], [0, -4.2, 0, -1.2], [-1.4, -3.8, 1.4, -3.8]].forEach((r, ri) => { const q = clamp(inf * 3 - ri, 0, 1); if (q <= 0) return; const A = P(r[0], r[1], 0.01), Bq = P(r[0] + (r[2] - r[0]) * q, r[1] + (r[3] - r[1]) * q, 0.01); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); });
+          ctx.restore(); } });
+        [[-1.2, -2.4], [0.35, -2.4], [-1.2, -3.55], [0.35, -3.55]].forEach((c, q) => { const hk = ease((t - pr.infra_at - 1.2 - q * 0.5) / 1.6); if (hk <= 0) return;
+          items.push({ d: P(c[0] + 0.4, c[1] + 0.4, 0)[3], f: () => rhBox(ctx, P, c[0], c[1], c[0] + 0.8, c[1] + 0.8, 0.2 + hk * (0.45 + rhRand(40 + q) * 0.5), { top: '#ffffff', side: '#9fb59f', front: '#cfe0cf', fh: 0.3, win: 'rgba(70,95,130,0.45)' }) }); });
+        [[1.25, -3.2, 2], [-1.45, -1.6, 5]].forEach(([x0, y0, sd]) => { const ck = ease((t - pr.infra_at - 0.6) / 1.2); const [bx, by] = P(x0, y0, 0), [tx, ty] = P(x0, y0, 2.8 * ck), sw = Math.sin(t * 0.7 + sd) * 0.8, [jx, jy] = P(x0 - 1.3 * Math.cos(sw), y0 - 1.3 * Math.sin(sw), 2.8 * ck);
+          items.push({ d: P(x0, y0, 0)[3], f: () => { ctx.strokeStyle = B.accent; ctx.lineWidth = Math.max(2, k * 0.08); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.lineTo(jx, jy); ctx.stroke(); } }); });
+      }
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = -5.1 + i * 0.8, y = -1.5 + j * 0.85;   // the campus: low buildings among trees
         if ((i + j) % 2) items.push({ d: P(x + 0.3, y + 0.3, 0)[3], f: () => rhBox(ctx, P, x, y, x + 0.55, y + 0.4, 0.35, { top: wzk > 0 ? '#fff4dc' : '#efeee8', side: '#b9a98a', front: '#d6c8a8' }) });
         else items.push({ d: P(x + 0.3, y + 0.3, 0)[3], f: () => rhTree(ctx, P, k, x + 0.3, y + 0.25, 0.45, '#4f8a43', false, Math.sin(t + i)) }); }
@@ -2407,10 +2419,10 @@
       const tag = (txt, x, y, z, kk) => { if (!txt || kk <= 0) return; let [sx, sy] = P(x, y, z); ctx.font = font(440, W * 0.044, B.font); const bw = ctx.measureText(txt).width + W * 0.05;
         sx = clamp(sx, W * 0.03 + bw / 2, W * 0.97 - bw / 2); for (let q = 0; q < 6; q++) { const hit = placed.find((r) => Math.abs(r[0] - sx) < (r[2] + bw) / 2 && Math.abs(r[1] - sy) < bh); if (!hit) break; sy = hit[1] + bh * 1.05; }
         if (sy < H * 0.14 || sy > H * 0.8) return; placed.push([sx, sy, bw]); pill(ctx, W, B, txt, sx, sy, W * 0.044, { alpha: a * kk }); };
-      tag(pr.n1, 2.3, 0, 2.6, n1k); tag(pr.n2, 0, 2.3, 2.6, n2k); tag(pr.wz, -3.7, 0, 1.4, wzk); tag(pr.sp, -3.7, 3.4, 3.4, spk);
+      tag(pr.n1, 2.3, 0, 2.6, n1k); tag(pr.n2, 0, 2.3, 2.6, n2k); tag(pr.wz, -3.7, 0, 1.4, wzk); tag(pr.sp, -3.7, 3.4, 3.4, spk); if (pr.kedem) tag(pr.kedem, 0, -3.3, 0.1, kdk * (1 - dz));
       // texts: the title at the top, one line at a time at the bottom
       const tk = ease((t - (pr.title_at || 0)) / 0.35); if (tk > 0) pill(ctx, W, B, pr.title || '', W / 2, H * 0.075, W * 0.058, { alpha: a * tk });
-      const lows = [{ at: pr.adj_at, text: pr.adj_text }, { at: pr.pan_at, text: pr.near_text }, { at: pr.dev_at, text: pr.dev_text, accent: true }].filter((h2) => h2.text && h2.at != null), lo = rhLast(lows, t);
+      const lows = [{ at: pr.adj_at, text: pr.adj_text }, { at: pr.pan_at, text: pr.near_text }, { at: pr.kedem_at, text: pr.kedem_text }, { at: pr.infra_at, text: pr.infra_text }, { at: pr.dev_at, text: pr.dev_text, accent: true }, { at: pr.dev2_at, text: pr.dev2_text, accent: true }].filter((h2) => h2.text && h2.at != null), lo = rhLast(lows, t);
       if (lo) pill(ctx, W, B, lo.text, W / 2, H * 0.88, W * 0.05, { accent: lo.accent, alpha: a * (pr.t0 && lo.at < pr.t0 ? 1 : ease((t - lo.at) / 0.3)) });
       ctx.restore();
     },
