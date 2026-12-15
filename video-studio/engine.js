@@ -1980,7 +1980,7 @@
       const one = pr.one_at == null ? 99 : pr.one_at, kB = ease((t - one) / 0.6);
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#F3EEE3'; ctx.fillRect(0, 0, W, H);
-      const plotC = [W * 0.5, H * (0.76 - 0.18 * kB)], plotS = W * (0.2 + 0.06 * kB);
+      const crK = ease((t - (pr.crowd_at == null ? 99 : pr.crowd_at) + 0.3) / 0.7), plotC = [W * 0.5, H * (0.76 - 0.16 * kB + 0.0 * crK)], plotS = W * (0.2 + 0.06 * kB);
       const iso = (u, v, z) => [plotC[0] + (u - v) * plotS * 0.87, plotC[1] + (u + v) * plotS * 0.5 - (z || 0) * plotS];
       if (kB < 1) {   // the globe
         ctx.save(); ctx.globalAlpha *= 1 - kB; const gx = W * 0.5, gy = H * 0.4, R = W * 0.28, rot = t * 0.35;
@@ -2022,15 +2022,15 @@
         ctx.save(); ctx.globalAlpha *= k2 * (1 - kB); ctx.fillStyle = i === 0 ? B.accent : B.navy; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = i === 0 ? B.charcoal : '#fff'; ctx.font = font(440, r * 1.1, B.font); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x, y + r * 0.38); ctx.restore(); }
       if (kB > 0) {   // the printer that cannot print land
-        const pa = pr.print_at == null ? 99 : pr.print_at, la = pr.land_at == null ? pa + 1.1 : pr.land_at, pk = ease((t - pa) / 0.4), fail = ease((t - (pr.fail_at || 99)) / 0.3);
+        const pa = pr.print_at == null ? 99 : pr.print_at, la = pr.land_at == null ? pa + 1.1 : pr.land_at, fail = ease((t - (pr.fail_at || 99)) / 0.3), pk = ease((t - pa) / 0.4) * (1 - ease((t - (pr.fail_at || 99) - 0.5) / 0.4));
         if (pk > 0) {   // a desktop 3D printer: frame, spool and filament, gantry with nozzle, bed. It prints a small house layer by layer, then tries a plot of land: nothing comes out.
-          ctx.save(); ctx.globalAlpha *= pk; const x0 = W * 0.17, w = W * 0.6, y0 = H * 0.16, h = H * 0.25, bedY = y0 + h * 0.86, cx = x0 + w / 2;
+          ctx.save(); ctx.globalAlpha *= pk; const x0 = W * 0.17, w = W * 0.6, y0 = H * 0.15, h = H * 0.23, bedY = y0 + h * 0.86, cx = x0 + w / 2;
           rhCard(ctx, x0 - W * 0.02, y0 - W * 0.02, w + W * 0.04, h + W * 0.06, W * 0.02, 'rgba(255,255,255,0.85)');
           ctx.fillStyle = B.navy; ctx.fillRect(x0, y0, w * 0.05, h); ctx.fillRect(x0 + w * 0.95, y0, w * 0.05, h); ctx.fillRect(x0, y0, w, h * 0.11); ctx.fillRect(x0 - w * 0.03, y0 + h * 0.96, w * 1.06, h * 0.05);
           ctx.fillStyle = B.accent; ctx.font = font(700, h * 0.085, B.font); ctx.textAlign = 'center'; ctx.fillText('3D PRINTER', cx, y0 + h * 0.085);
           ctx.fillStyle = '#b9c0cc'; ctx.fillRect(x0 + w * 0.12, bedY, w * 0.76, h * 0.04); ctx.fillStyle = '#8a95a8'; ctx.fillRect(x0 + w * 0.12, bedY + h * 0.04, w * 0.76, h * 0.03);
           // the house: walls then roof, printed in N layers
-          const N = 16, hw = w * 0.34, wallH = h * 0.36, roofH = h * 0.24, lh = (wallH + roofH) / N, hk = clamp((t - pa - 0.15) / 0.65, 0, 1), hFade = 1 - ease((t - la - 0.05) / 0.3);
+          const N = 16, hw = w * 0.34, wallH = h * 0.3, roofH = h * 0.2, lh = (wallH + roofH) / N, hk = clamp((t - pa - 0.15) / 0.65, 0, 1), hFade = 1 - ease((t - la - 0.05) / 0.3);
           const widthAt = (z) => z < wallH ? hw : Math.max(0, (hw * 1.15) * (1 - (z - wallH) / roofH));
           const done = hk * N, nDone = Math.floor(done);
           let nx = cx, nzY = bedY - wallH - roofH - h * 0.03;
@@ -2048,7 +2048,7 @@
             ctx.fillStyle = '#4f7a35'; ctx.font = font(700, h * 0.11, B.font); ctx.fillText('?', cx, bedY - h * 0.065); ctx.restore();
             nzY = bedY - h * 0.22; if (fail < 1) nx = cx + Math.sin((t - la) * 7) * w * 0.28; }
           // gantry + nozzle + filament from the spool
-          const gy = nzY - h * 0.14;
+          const gy = Math.max(nzY - h * 0.14, y0 + h * 0.22);
           ctx.fillStyle = '#5b6478'; ctx.fillRect(x0 + w * 0.05, gy - h * 0.03, w * 0.9, h * 0.035);
           ctx.fillStyle = '#3d4558'; roundRect(ctx, nx - w * 0.06, gy - h * 0.06, w * 0.12, h * 0.1, w * 0.012); ctx.fill();
           ctx.fillStyle = '#c9ced8'; ctx.beginPath(); ctx.moveTo(nx - w * 0.025, gy + h * 0.04); ctx.lineTo(nx + w * 0.025, gy + h * 0.04); ctx.lineTo(nx, gy + h * 0.1); ctx.closePath(); ctx.fill();
@@ -2059,11 +2059,22 @@
           ctx.strokeStyle = '#2d3446'; ctx.lineWidth = W * 0.004; for (let s = 0; s < 3; s++) { const an = t * 3 + s * 2.1; ctx.beginPath(); ctx.moveTo(spx, spy); ctx.lineTo(spx + Math.cos(an) * spr * 0.7, spy + Math.sin(an) * spr * 0.7); ctx.stroke(); }
           ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.004; ctx.beginPath(); ctx.moveTo(spx - spr * 0.6, spy + spr * 0.5); ctx.bezierCurveTo(spx - spr, spy + h * 0.3, nx + w * 0.1, gy - h * 0.25, nx, gy - h * 0.06); ctx.stroke();
           rhCross(ctx, cx, bedY - h * 0.25, w * 0.13, fail); ctx.restore(); }
-        // people arrive around the plot
-        const cra = pr.crowd_at == null ? 99 : pr.crowd_at, n = Math.floor(clamp((t - cra) / 2.2, 0, 1) * 36);
+        // people arrive around the plot, more and more, closer and closer; above it two bars: population grows, land stays the same
+        const cra = pr.crowd_at == null ? 99 : pr.crowd_at, cu = clamp((t - cra) / 2.2, 0, 1), n = Math.floor(cu * 56);
         const cols = ['#2e5c8a', '#c0392b', '#16a085', '#8e44ad', '#d35400', '#34495e'];
-        for (let i = 0; i < n; i++) { const an = i * 2.399, rr = 1.35 + (i % 4) * 0.28, [px, py] = iso(Math.cos(an) * rr, Math.sin(an) * rr, 0);
-          ctx.save(); ctx.globalAlpha *= ease((t - cra - i * 0.06) / 0.3); rhPerson(ctx, px, py, W * 0.075, cols[i % 6], t + i, false); ctx.restore(); }
+        const ppl = []; for (let i = 0; i < n; i++) { const an = i * 2.399, rr = 1.25 + (i % 5) * 0.2, [px, py] = iso(Math.cos(an) * rr, Math.sin(an) * rr, 0); ppl.push([py, px, i]); }
+        ppl.sort((m, q) => m[0] - q[0]).forEach(([py, px, i]) => { ctx.save(); ctx.globalAlpha *= ease((t - cra - i * 0.04) / 0.25); rhPerson(ctx, px, py, W * 0.07, cols[i % 6], t + i, false); ctx.restore(); });
+        const bk = ease((t - cra) / 0.4);
+        if (bk > 0) { ctx.save(); ctx.globalAlpha *= bk; const cx0 = W * 0.18, cw = W * 0.64, cy0 = H * 0.14, ch = H * 0.24; rhCard(ctx, cx0, cy0, cw, ch, W * 0.03);
+          const base = cy0 + ch * 0.74, bw = cw * 0.2, popH = ch * (0.12 + 0.5 * ease(cu)), landH = ch * 0.12, px1 = cx0 + cw * 0.68, px2 = cx0 + cw * 0.32;
+          ctx.fillStyle = '#c0392b'; roundRect(ctx, px1 - bw / 2, base - popH, bw, popH, W * 0.012); ctx.fill();
+          for (let q = 0; q < Math.floor(popH / (ch * 0.09)); q++) rhPerson(ctx, px1, base - q * ch * 0.09 - ch * 0.01, ch * 0.08, '#ffffff', 0, false, '#ffffff');
+          ctx.fillStyle = '#a8c07a'; roundRect(ctx, px2 - bw / 2, base - landH, bw, landH, W * 0.012); ctx.fill();
+          ctx.strokeStyle = '#c0392b'; ctx.lineWidth = W * 0.012; ctx.lineCap = 'round'; const ay = base - popH - ch * 0.05; ctx.beginPath(); ctx.moveTo(px1, ay); ctx.lineTo(px1, ay - ch * 0.08); ctx.moveTo(px1 - W * 0.025, ay - ch * 0.05); ctx.lineTo(px1, ay - ch * 0.09); ctx.lineTo(px1 + W * 0.025, ay - ch * 0.05); ctx.stroke();
+          ctx.strokeStyle = '#4f7a35'; const ey = base - landH - ch * 0.07; ctx.beginPath(); ctx.moveTo(px2 - W * 0.03, ey - W * 0.008); ctx.lineTo(px2 + W * 0.03, ey - W * 0.008); ctx.moveTo(px2 - W * 0.03, ey + W * 0.012); ctx.lineTo(px2 + W * 0.03, ey + W * 0.012); ctx.stroke();
+          ctx.restore();
+          pill(ctx, W, B, pr.pop_label || 'אוכלוסייה', cx0 + cw * 0.68, cy0 + ch * 0.87, W * 0.042, { alpha: a * bk });
+          pill(ctx, W, B, pr.land_label || 'שטח', cx0 + cw * 0.32, cy0 + ch * 0.87, W * 0.042, { alpha: a * bk }); }
       }
       // texts
       const tA = 1 - kB;
@@ -2587,14 +2598,17 @@
         if (cur) { const i = sites.indexOf(cur), nx = sites[i + 1], ck = ease((t - cur.at) / 0.5) * (nx ? 1 - ease((t - nx.at + 0.5) / 0.4) : 1);
           if (ck > 0) { const x = W * 0.05, w = W * 0.9, y = H * 0.66 + (1 - ck) * H * 0.04, h = H * 0.2; ctx.save(); ctx.globalAlpha *= ck; rhCard(ctx, x, y, w, h, W * 0.04);
             pill(ctx, W, B, cur.name, x + w * 0.96, y + h * 0.16, W * 0.05, { align: 'right', alpha: a * ck });
-            const fk = ease((t - (cur.from_at || 99)) / 0.4), tk = ease((t - (cur.to_at || 99)) / 0.4), fx = x + w * 0.76, tx = x + w * 0.28;
+            const fk = ease((t - (cur.from_at || 99)) / 0.4), tk = ease((t - (cur.to_at || 99)) / 0.4), fx = x + w * 0.78, tx = x + w * 0.24;
             ctx.direction = 'rtl'; ctx.textAlign = 'center';
+            const rowY = y + h * 0.68; ctx.font = font(440, W * 0.06, B.font); const fw = Math.min(ctx.measureText(cur.from_label || '').width, w * 0.4);
+            ctx.font = font(440, W * 0.062, B.font); const pw = Math.min(ctx.measureText(cur.to_label || '').width, w * 0.42) + W * 0.062 * 1.1;
             if (fk > 0) { ctx.save(); ctx.globalAlpha *= fk; ctx.fillStyle = '#6b7385'; ctx.font = font(440, W * 0.036, B.font); ctx.fillText(pr.from_head || 'נכנסו עם', fx, y + h * 0.45);
-              ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.06, B.font); ctx.fillText(fitStr(ctx, cur.from_label, w * 0.4), fx, y + h * 0.72); ctx.restore(); }
-            if (tk > 0) { ctx.save(); ctx.globalAlpha *= tk; ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.01; ctx.lineCap = 'round'; const ax0 = x + w * 0.58, ax1 = x + w * 0.47 - (1 - tk) * 0, ay = y + h * 0.62;
-              ctx.beginPath(); ctx.moveTo(ax0, ay); ctx.lineTo(ax1, ay); ctx.moveTo(ax1 + W * 0.025, ay - W * 0.025); ctx.lineTo(ax1, ay); ctx.lineTo(ax1 + W * 0.025, ay + W * 0.025); ctx.stroke();
+              ctx.fillStyle = B.navy; ctx.font = font(440, W * 0.06, B.font); ctx.fillText(fitStr(ctx, cur.from_label, w * 0.4), fx, rowY + W * 0.021); ctx.restore(); }
+            if (tk > 0) { ctx.save(); ctx.globalAlpha *= tk; ctx.strokeStyle = B.accent; ctx.lineWidth = W * 0.01; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+              const ax0 = fx - fw / 2 - W * 0.03, ax1 = tx + pw / 2 + W * 0.03, axe = ax0 + (ax1 - ax0) * tk;
+              ctx.beginPath(); ctx.moveTo(ax0, rowY); ctx.lineTo(axe, rowY); ctx.moveTo(axe + W * 0.025, rowY - W * 0.025); ctx.lineTo(axe, rowY); ctx.lineTo(axe + W * 0.025, rowY + W * 0.025); ctx.stroke();
               ctx.fillStyle = '#6b7385'; ctx.font = font(440, W * 0.036, B.font); ctx.fillText(pr.to_head || 'שווי היום', tx, y + h * 0.45); ctx.restore();
-              pill(ctx, W, B, cur.to_label, tx, y + h * 0.7, W * 0.062, { accent: true, alpha: a * ck * tk, maxW: w * 0.42 }); }
+              pill(ctx, W, B, cur.to_label, tx, rowY, W * 0.062, { accent: true, alpha: a * ck * tk, maxW: w * 0.42 }); }
             ctx.restore(); } }
       }
       if (mapK < 1) {   // the year counter: 2026 flips back to 2021
