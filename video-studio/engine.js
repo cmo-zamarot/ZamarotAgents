@@ -2843,6 +2843,22 @@
   }
 
   // opts.bitrate: video bits/s (default 9 Mb/s); opts.watermark: a small label burned into every frame (review copies)
+  // a macrotask yield that background throttling does not delay (unlike setTimeout)
+  function yieldNow() {
+    return new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); r(); }; ch.port2.postMessage(0); });
+  }
+  // resolve once the encoder queue is at or below `low`, driven by its dequeue event
+  async function drainEncoder(venc, low) {
+    if ('ondequeue' in venc) {
+      await new Promise((r) => {
+        const on = () => { if (venc.encodeQueueSize <= low) { venc.removeEventListener('dequeue', on); r(); } };
+        venc.addEventListener('dequeue', on); on();
+      });
+    } else {
+      while (venc.encodeQueueSize > low) await yieldNow();
+    }
+  }
+
   async function render(tl, { onProgress, signal, bitrate, watermark } = {}) {
     if (typeof VideoEncoder === 'undefined') throw new Error('הדפדפן הזה לא תומך ברינדור. צריך את אפליקציית Claude למחשב או כרום.');
     if (typeof Mp4Muxer === 'undefined') throw new Error('ספריית הקידוד לא נטענה');
@@ -2877,7 +2893,10 @@
       const frame = new VideoFrame(canvas, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
       frame.close();
-      while (venc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
+      // wait for the encoder without timers: a hidden or minimized window throttles setTimeout
+      // to about once a minute, which made background renders crawl at a frame every few seconds
+      if (venc.encodeQueueSize > 8) await drainEncoder(venc, 4);
+      else if (f % 15 === 0) await yieldNow();
       if (onProgress && f % 5 === 0) onProgress(0.9 * f / total, `פריים ${f + 1} מתוך ${total}`);
     }
     await venc.flush(); venc.close();
