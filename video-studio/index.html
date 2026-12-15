@@ -1957,8 +1957,10 @@ function RenderList({ list }) {
 function Outputs({ p }) {
   const S = useStudio();
   const [conv, setConv] = useState('');
+  const [convCta, setConvCta] = useState('');
   const done = S.renders.filter((r) => r.production_id === p.id && r.status === 'done');
   const children = S.productions.filter((x) => x.parent_id === p.id);
+  const convAg = S.agendas.find((a) => a.id === conv);
   return html`<${StageGate} p=${p} stage="outputs"><div className="card"><h2>פלטים</h2>
     ${done.length ? html`<${RenderList} list=${done} />` : html`<div className="empty">אין עדיין קבצים מוכנים.</div>`}
     ${done.length && p.stage === 'render' ? html`<button className="go" onClick=${() => advance(S, p, 'outputs', null, null, '')}>הקבצים בסדר. המשך</button>` : null}</div>
@@ -1974,11 +1976,15 @@ function Outputs({ p }) {
             <button className="sm" onClick=${() => safe(S.db.collection('renders').add({ production_id: p.id, title: p.title + ' · ' + (v.short || v.key), format: p.format || '9:16', variant: v.key, version: v.base_version || null, duration: v.duration || null, priority: 'now', status: 'queued', progress: 0, created_at: now(), requested_by: S.me || null, requested_station: getStationId() || null }), 'נכנס לרינדור')}>רנדר את הגרסה הזו</button>
             ${last ? html`<span className="faint">${{ queued: 'בתור', rendering: 'מרנדר ' + Math.round((last.progress || 0) * 100) + '%', done: 'רונדר', failed: 'נכשל' }[last.status] || last.status}</span>` : null}</div></div>`; })}</div>` : null}</div>
     <div className="card"><h2>המרה לאג׳נדה אחרת</h2><div className="faint">יוצר הפקה נגזרת: המקטעים המאושרים עוברים, ומתחלפים ההוק, הסגיר ומה שהאג׳נדה החדשה מחייבת.</div>
-      <div className="row"><select id="conv-agenda" style=${{ width: 'auto' }} value=${conv} onChange=${(e) => setConv(e.target.value)}><option value="">בחר אג׳נדה</option>${S.agendas.filter((a) => a.id !== p.agenda).map((a) => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select>
-      <button className="go" disabled=${!conv} onClick=${async () => {
+      <div className="row"><select id="conv-agenda" style=${{ width: 'auto' }} value=${conv} onChange=${(e) => setConv(e.target.value)}><option value="">בחר אג׳נדה</option>${[...S.agendas].sort((a, b) => (a.order || 99) - (b.order || 99)).map((a) => html`<option key=${a.id} value=${a.id}>${a.label}${a.id === p.agenda ? ' (האג׳נדה של הסרטון הזה)' : ''}</option>`)}</select>
+      <button className="go" disabled=${!conv || (convAg && convAg.custom_cta && !convCta.trim())} onClick=${async () => {
         const ag = S.agendas.find((a) => a.id === conv);
-        const ref = await safe(S.db.collection('productions').add({ title: p.title + ' · ' + (ag ? ag.label : conv), idea: p.idea, agenda: conv, presenter: p.presenter, format: p.format, length_sec: (ag && ag.length_sec) || p.length_sec, structure: p.structure, audience: p.audience || '', facts: p.facts || '', notes: 'המרה מהפקה קיימת', parent_id: p.id, stage: 'script', turn: 'claude', cost_usd: 0, created_at: now(), updated_at: now() }));
-        await enqueue(S, 'convert', ref.id, { parent_id: p.id, agenda: conv }); go('p-' + ref.id); }}>צור המרה</button></div>
+        const cta_text = ag && ag.custom_cta ? convCta.trim() : '';
+        const ref = await safe(S.db.collection('productions').add({ title: p.title + ' · ' + (ag ? ag.label : conv), idea: p.idea, agenda: conv, presenter: p.presenter, format: p.format, length_sec: (ag && ag.length_sec) || p.length_sec, structure: p.structure, audience: p.audience || '', facts: p.facts || '', notes: 'המרה מהפקה קיימת', parent_id: p.id, stage: 'script', turn: 'claude', cost_usd: 0, created_at: now(), updated_at: now(), ...(cta_text ? { cta_text } : {}) }));
+        await enqueue(S, 'convert', ref.id, { parent_id: p.id, agenda: conv, ...(cta_text ? { cta_text } : {}) }); setConvCta(''); go('p-' + ref.id); }}>צור המרה</button></div>
+      ${convAg ? html`<div className="faint">${convAg.cta_rule || ''}</div>` : null}
+      ${convAg && convAg.custom_cta ? html`<div className="stack"><label className="faint" htmlFor="conv-cta">הטקסט לסגיר (ייאמר מילה במילה)</label>
+        <textarea id="conv-cta" rows="2" placeholder="למשל: רוצים לשמוע על הפרויקט הבא? כתבו לנו כאן." value=${convCta} onChange=${(e) => setConvCta(e.target.value)}></textarea></div>` : null}
       ${children.length ? html`<div className="faint">נגזרות: ${children.map((c) => html`<a key=${c.id} href=${'#p-' + c.id}>${c.title}</a>`)}</div>` : null}</div>
     ${p.stage === 'outputs' ? html`<button className="go" onClick=${() => advance(S, p, 'publish', null, null, '')}>עבור לפרסום</button>` : null}<//>`;
 }
