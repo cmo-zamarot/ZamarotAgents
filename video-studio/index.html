@@ -2122,7 +2122,7 @@ function Finals() {
   const where = (r) => r.station_name ? 'במחשב "' + r.station_name + '"' : 'במחשב שרינדר אותו';
   const reveal = async (r) => {
     const lp = localPath(r);
-    if (!lp && !r.output.path) { toast('הסרטון הזה נשמר דרך הדפדפן, בתיקיית ההורדות ' + where(r) + (pullable(r) ? '. "⬇ הורד למחשב הזה" יביא אותו לכאן.' : '')); return; }
+    if (!lp && !r.output.path) { toast('הסרטון הזה נשמר דרך הדפדפן, בתיקיית ההורדות ' + where(r) + '. "⬇ הורד למחשב הזה" יביא אותו לכאן.'); return; }
     if (!(desk && desk.shell)) { toast('הקובץ שמור ' + where(r) + '. כדי לפתוח את התיקייה, פתח שם את הסטודיו באפליקציית Claude למחשב (לא בדפדפן).'); return; }
     try { await desk.shell.showItemInFolder(lp || r.output.path); }
     catch (e) { const m = String(e && e.message || e);
@@ -2160,7 +2160,7 @@ function Finals() {
     if (t.status === 'ready') return '⬇ הורד למחשב הזה';
     return '⬇ הורד למחשב הזה';
   };
-  const pullable = (r) => r.station && !here(r) && (r.output.path || (txFor(r) && txFor(r).status === 'ready'));
+  const pullable = (r) => r.station && !here(r) && (r.output.path || r.output.filename || (txFor(r) && txFor(r).status === 'ready'));
   const lastFail = (r) => { const t = (S.transfers || []).find((x) => x.render_id === r.id); return t && t.status === 'failed' ? t.error : ''; };
   return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. סרטון שרונדר במחשב אחר מגיע לבד למחשב שממנו לחצת "רנדר", לאותה תיקייה (הסטודיו צריך להיות פתוח בו). ממחשב אחר: "⬇ הורד למחשב הזה" מושך את הקובץ. לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
     <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
@@ -2343,7 +2343,10 @@ async function runTransfer(S, sid, t) {
     if (!assets) throw new Error('למחשב הזה אין הרשאת העלאה בסטודיו (צריך עורך)');
     await tref.update({ status: 'sending', progress: 0, started_at: now() });
     let bytes;
-    try { bytes = await desk.fs.readFile(t.path); }
+    // a file saved through the browser has no path: look for it in this computer's Downloads folder
+    const src = t.path || await findDownloaded(desk, t.filename);
+    if (!src) throw new Error('לא מצאתי את "' + t.filename + '" בתיקיית ההורדות במחשב הזה');
+    try { bytes = await desk.fs.readFile(src); }
     catch (e) { const m = String(e && e.message || e); throw new Error(m.startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה במחשב הזה' : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה' : m.startsWith('EFBIG') ? 'הקובץ גדול מדי לקריאה' : m); }
     const parts = await uploadParts(assets, bytes, async (i, n) => {
       workerState.progress = { id: t.id, title: t.title, p: (i + 1) / n, label: 'שולח חלק ' + (i + 1) + ' מתוך ' + n }; emitWorker();
@@ -2353,6 +2356,21 @@ async function runTransfer(S, sid, t) {
   } catch (e) {
     await tref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});
   } finally { workerState.running = false; workerState.progress = null; emitWorker(); }
+}
+async function findDownloaded(desk, filename) {
+  const home = await desk.os.homedir();
+  const dirs = [home + '/Downloads', home + '/הורדות', home + '/Desktop'];
+  for (const d of dirs) {
+    try { await desk.fs.readFile(d + '/' + filename, { length: 1 }); return d + '/' + filename; } catch (e) { /* not here */ }
+    if (typeof desk.fs.readdir === 'function') {
+      try {
+        const base = filename.replace(/\.mp4$/i, '');
+        const names = (await desk.fs.readdir(d)).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => n && n.startsWith(base) && /\.mp4$/i.test(n)).sort();
+        if (names.length) return d + '/' + names[names.length - 1];
+      } catch (e) { /* no listing */ }
+    }
+  }
+  return null;
 }
 async function uploadParts(assets, bytes, onPart) {
   const parts = []; const n = Math.ceil(bytes.length / TX_PART);
