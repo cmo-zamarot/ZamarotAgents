@@ -1925,13 +1925,29 @@ function RenderStage({ p }) {
     ${mine ? html`<div className="row"><button className="go" disabled=${!fmts.length} onClick=${() => queueRender('night')}>רנדר הלילה</button><button className="primary" disabled=${!fmts.length} onClick=${() => queueRender('now')}>רנדר עכשיו</button></div>` : null}
     <${RenderList} list=${list} /></div><//>`;
 }
+// plain-Hebrew text for station errors (the raw message stays in the tooltip)
+function renderErrorHe(e) {
+  const t = String(e || '');
+  if (/full-access|EPERM/.test(t)) return 'לא הייתה הרשאה לשמור קובץ במחשב הזה. אחרי עדכון של הסטודיו צריך ללחוץ "אפשר" בחלון ההרשאה, בתחנה עצמה.';
+  return t;
+}
+// a render whose heartbeat is old: the station's page is frozen (locked screen, closed lid, hidden window) or gone
+function renderStale(r) {
+  const beat = Date.parse(r.heartbeat || r.started_at || 0) || 0;
+  const age = (Date.now() - beat) / 1000;
+  if (age < 45) return '';
+  const hh = new Date(beat).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  return 'התחנה לא עדכנה מאז ' + hh + ' (מחשב נעול, מכסה סגור או חלון מוסתר?)';
+}
 function RenderList({ list }) {
   const S = useStudio();
   if (!list.length) return html`<div className="empty">אין רינדורים עדיין.</div>`;
   return html`<div className="tbl"><table><thead><tr><th>הפקה</th><th>פורמט</th><th>מתי</th><th>סטטוס</th><th>תחנה</th><th>קובץ</th><th></th></tr></thead><tbody>
     ${list.map((r) => html`<tr key=${r.id}><td>${r.title}</td><td>${r.format}${r.variant && r.variant !== 'main' ? ' · ' + r.variant : ''}${r.kind === 'review' ? ' · עותק לצפייה' : ''}</td><td>${r.priority === 'now' ? 'עכשיו' : 'לילה'}</td>
-      <td>${r.status === 'rendering' ? html`<div className="bar" style=${{ minWidth: 80 }}><i style=${{ width: Math.round((r.progress || 0) * 100) + '%' }}></i></div>` : html`<${Pill} tone=${{ done: 'ok', failed: 'bad', queued: 'you' }[r.status]}>${{ queued: 'בתור', done: 'הסתיים', failed: 'נכשל', rendering: 'מרנדר' }[r.status] || r.status}<//>`}${r.error ? html`<div className="faint">${r.error}</div>` : null}</td>
-      <td>${r.station_name || ''}</td><td className="faint">${r.output ? (r.output.path || r.output.filename || '') + (r.output.size ? ' · ' + (r.output.size / 1e6).toFixed(1) + 'MB' : '') : ''}</td>
+      <td>${r.status === 'rendering' ? html`<div className="bar" style=${{ minWidth: 80 }}><i style=${{ width: Math.round((r.progress || 0) * 100) + '%' }}></i></div><div className="faint">${Math.round((r.progress || 0) * 100)}%${renderStale(r) ? ' · ' + renderStale(r) : ''}</div>` : html`<${Pill} tone=${{ done: 'ok', failed: 'bad', queued: 'you' }[r.status]}>${{ queued: 'בתור', done: 'הסתיים', failed: 'נכשל', rendering: 'מרנדר', cancelled: 'בוטל' }[r.status] || r.status}<//>`}
+        ${r.status === 'cancelled' && r.note ? html`<div className="faint">${r.note}</div>` : r.error ? html`<div className="faint" title=${r.error}>${renderErrorHe(r.error)}</div>` : null}
+        ${r.status === 'done' && r.started_at && r.finished_at ? html`<div className="faint">${'לקח ' + Math.max(1, Math.round((Date.parse(r.finished_at) - Date.parse(r.started_at)) / 60000)) + ' דק׳'}</div>` : null}</td>
+      <td>${r.station_name || ''}</td><td className="faint">${r.output ? (r.output.path || (r.output.filename ? r.output.filename + ' (נשמר דרך הדפדפן, בתיקיית ההורדות של ' + (r.station_name || 'התחנה') + ')' : '')) + (r.output.size ? ' · ' + (r.output.size / 1e6).toFixed(1) + 'MB' : '') : ''}</td>
       <td>${r.status === 'queued' && r.priority !== 'now' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + r.id).update({ priority: 'now' }), 'הועבר לעכשיו')}>עכשיו</button>` : null}
         ${r.status === 'failed' ? html`<button className="sm" onClick=${() => safe(S.db.doc('renders/' + r.id).update({ status: 'queued', error: '', progress: 0 }), 'חזר לתור')}>נסה שוב</button>` : null}</td></tr>`)}
   </tbody></table></div>`;
