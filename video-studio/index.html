@@ -832,7 +832,7 @@ function Studio({ db, caps, me }) {
       <${ClaudeDrawer} open=${drawerOpen} setOpen=${setDrawerOpen} />
       <${Lightbox} />
     </div>
-    <${RenderWorker} />
+    <${RenderWorker} /><${AutoDeliver} />
   <//>`;
 }
 
@@ -1915,7 +1915,7 @@ function RenderStage({ p }) {
   const queueRender = async (priority) => {
     if (!tlDoc) return toast('אין ציר זמן לרנדר', true);
     for (const f of fmts) {
-      await safe(S.db.collection('renders').add({ production_id: p.id, title: p.title, format: f, variant: 'main', version: tlDoc.version, duration: (tlDoc.data || {}).duration || null, priority, status: 'queued', progress: 0, created_at: now() }));
+      await safe(S.db.collection('renders').add({ production_id: p.id, title: p.title, format: f, variant: 'main', version: tlDoc.version, duration: (tlDoc.data || {}).duration || null, priority, status: 'queued', progress: 0, created_at: now(), requested_by: S.me || null, requested_station: getStationId() || null, requested_station_name: ((S.stations.find((x) => x.id === getStationId()) || {}).name) || null }));
     }
     await safe(S.db.doc('productions/' + p.id).update({ turn: 'render', stage: STAGE_IDX[p.stage] < STAGE_IDX.outputs ? 'render' : p.stage, updated_at: now(), note: priority === 'now' ? 'רינדור מיידי' : 'רינדור לילי' }), priority === 'now' ? 'נכנס לרינדור מיידי' : 'נכנס לתור הלילה');
   };
@@ -2114,15 +2114,17 @@ function Finals() {
     .sort((a, b) => String(b.finished_at || '').localeCompare(String(a.finished_at || '')));
   const list = all.filter((r) => !q || String(r.title || '').includes(q));
   const mb = (n) => n ? (n / 1048576).toFixed(0) + ' MB' : '';
-  const here = (r) => desk && desk.shell && r.station && r.station === sid && r.output.path;
-  const act = (f, r) => f(r.output.path).catch((e) => toast(String(e && e.message || e).startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה' : 'לא הצלחתי לפתוח: ' + (e && e.message || e)));
+  const localPath = (r) => (r.station && r.station === sid && r.output.path) || ((r.copies || []).find((c) => c.station === sid) || {}).path || null;
+  const here = (r) => desk && desk.shell && sid && localPath(r);
+  const act = (f, r) => f(localPath(r)).catch((e) => toast(String(e && e.message || e).startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה' : 'לא הצלחתי לפתוח: ' + (e && e.message || e)));
   // "find it on the computer": opens the folder with the file selected, so it can be dragged into WhatsApp / mail.
   // Works in the Claude desktop app on the computer that rendered it; anywhere else it says where the file is.
   const where = (r) => r.station_name ? 'במחשב "' + r.station_name + '"' : 'במחשב שרינדר אותו';
   const reveal = async (r) => {
-    if (!r.output.path) { toast('הסרטון הזה הורד דרך הדפדפן, אז הוא בתיקיית ההורדות ' + where(r)); return; }
+    const lp = localPath(r);
+    if (!lp && !r.output.path) { toast('הסרטון הזה נשמר דרך הדפדפן, בתיקיית ההורדות ' + where(r) + (pullable(r) ? '. "⬇ הורד למחשב הזה" יביא אותו לכאן.' : '')); return; }
     if (!(desk && desk.shell)) { toast('הקובץ שמור ' + where(r) + '. כדי לפתוח את התיקייה, פתח שם את הסטודיו באפליקציית Claude למחשב (לא בדפדפן).'); return; }
-    try { await desk.shell.showItemInFolder(r.output.path); }
+    try { await desk.shell.showItemInFolder(lp || r.output.path); }
     catch (e) { const m = String(e && e.message || e);
       toast(m.startsWith('ENOENT') ? (here(r) ? 'הקובץ כבר לא נמצא בתיקייה. אולי הועבר או נמחק.' : 'הקובץ שמור ' + where(r) + ', לא במחשב הזה. אפשר להעתיק את הנתיב ולפתוח אותו שם.')
         : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה (חלון האישור של Claude), ואז ללחוץ שוב.' : 'לא הצלחתי לפתוח את התיקייה: ' + m); }
@@ -2158,9 +2160,9 @@ function Finals() {
     if (t.status === 'ready') return '⬇ הורד למחשב הזה';
     return '⬇ הורד למחשב הזה';
   };
-  const pullable = (r) => r.output.path && r.station && !here(r);
+  const pullable = (r) => r.station && !here(r) && (r.output.path || (txFor(r) && txFor(r).status === 'ready'));
   const lastFail = (r) => { const t = (S.transfers || []).find((x) => x.render_id === r.id); return t && t.status === 'failed' ? t.error : ''; };
-  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. ממחשב אחר: "⬇ הורד למחשב הזה" מושך את הקובץ מהמחשב שמחזיק אותו (הוא צריך להיות דלוק עם הסטודיו פתוח). לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
+  return html`<div className="page-head"><h1>סרטונים סופיים</h1><div className="muted">כל סרטון שרונדר סופית, החדש למעלה. הקבצים נשמרים במחשב שרינדר אותם, בתיקייה "Zamarot Studio". "📂 בתיקייה" פותח את התיקייה עם הקובץ מסומן, ומשם אפשר לגרור אותו לוואטסאפ או למייל. סרטון שרונדר במחשב אחר מגיע לבד למחשב שממנו לחצת "רנדר", לאותה תיקייה (הסטודיו צריך להיות פתוח בו). ממחשב אחר: "⬇ הורד למחשב הזה" מושך את הקובץ. לחיצה על שורה פותחת תצוגה מקדימה.</div></div>
     <div className="row"><input id="fq" style=${{ maxWidth: 280 }} placeholder="חיפוש לפי שם" value=${q} onChange=${(e) => setQ(e.target.value)} /></div>
     ${!list.length ? html`<div className="empty">${all.length ? 'אין סרטונים בחיפוש הזה.' : 'עוד אין סרטונים סופיים. הם יופיעו כאן אחרי רינדור בשלב "רינדור".'}</div>` : html`
     <div className="stack">
@@ -2343,19 +2345,25 @@ async function runTransfer(S, sid, t) {
     let bytes;
     try { bytes = await desk.fs.readFile(t.path); }
     catch (e) { const m = String(e && e.message || e); throw new Error(m.startsWith('ENOENT') ? 'הקובץ כבר לא נמצא בתיקייה במחשב הזה' : m.startsWith('EPERM') ? 'צריך לאשר לסטודיו גישה לקבצים במחשב הזה' : m.startsWith('EFBIG') ? 'הקובץ גדול מדי לקריאה' : m); }
-    const parts = []; const n = Math.ceil(bytes.length / TX_PART);
-    for (let i = 0; i < n; i++) {
-      const piece = new Blob([TX_HEAD, bytes.subarray(i * TX_PART, Math.min(bytes.length, (i + 1) * TX_PART))], { type: 'video/mp4' });
-      let up = null;
-      for (let a = 0; a < 3 && !up; a++) { try { up = await assets.upload(piece); } catch (e) { if (a === 2 || (e && e.code) === 'quota_or_state') throw new Error(e && e.code === 'quota_or_state' ? 'אין מספיק מקום באחסון של הסטודיו' : 'ההעלאה נכשלה: ' + (e && (e.code || e.message))); await new Promise((r) => setTimeout(r, 3000)); } }
-      parts.push(up.id);
+    const parts = await uploadParts(assets, bytes, async (i, n) => {
       workerState.progress = { id: t.id, title: t.title, p: (i + 1) / n, label: 'שולח חלק ' + (i + 1) + ' מתוך ' + n }; emitWorker();
       await tref.update({ progress: (i + 1) / n }).catch(() => {});
-    }
+    });
     await tref.update({ status: 'ready', parts, size: bytes.length, ready_at: now(), progress: 1 });
   } catch (e) {
     await tref.update({ status: 'failed', error: String(e && e.message || e).slice(0, 300), finished_at: now() }).catch(() => {});
   } finally { workerState.running = false; workerState.progress = null; emitWorker(); }
+}
+async function uploadParts(assets, bytes, onPart) {
+  const parts = []; const n = Math.ceil(bytes.length / TX_PART);
+  for (let i = 0; i < n; i++) {
+    const piece = new Blob([TX_HEAD, bytes.subarray(i * TX_PART, Math.min(bytes.length, (i + 1) * TX_PART))], { type: 'video/mp4' });
+    let up = null;
+    for (let a = 0; a < 3 && !up; a++) { try { up = await assets.upload(piece); } catch (e) { if (a === 2 || (e && e.code) === 'quota_or_state') throw new Error(e && e.code === 'quota_or_state' ? 'אין מספיק מקום באחסון של הסטודיו' : 'ההעלאה נכשלה: ' + (e && (e.code || e.message))); await new Promise((r) => setTimeout(r, 3000)); } }
+    parts.push(up.id);
+    onPart && await onPart(i, n);
+  }
+  return parts;
 }
 async function expireTransfers(S, sid) {
   const old = (S.transfers || []).filter((t) => t.station === sid && t.status === 'ready' && Date.now() - Date.parse(t.ready_at || 0) > TX_TTL_H * 3600000);
@@ -2371,9 +2379,54 @@ async function pullTransfer(S, t, onProgress) {
     chunks.push(new Uint8Array(await res.arrayBuffer()).subarray(TX_HEAD.length)); onProgress && onProgress((i + 1) / t.parts.length);
   }
   const blob = new Blob(chunks, { type: 'video/mp4' });
-  if (S.caps.downloads) await S.caps.downloads.save({ filename: t.filename, data: blob });
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = t.filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  let path = null;
+  const desk = S.caps.desktop;
+  if (desk && desk.fs) {
+    try {
+      const sid = getStationId(); const st = S.stations.find((x) => x.id === sid) || {};
+      const home = await desk.os.homedir();
+      const safeTitle = String(t.title || 'video').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+      const dir = (st.folder || S.settings.local_folder || (home + '/Zamarot Studio')) + '/' + safeTitle;
+      await desk.fs.mkdir(dir, { recursive: true });
+      path = dir + '/' + t.filename;
+      await desk.fs.writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+    } catch (e) { path = null; }
+  }
+  if (!path) {
+    if (S.caps.downloads) await S.caps.downloads.save({ filename: t.filename, data: blob });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = t.filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  }
   await S.db.doc('transfers/' + t.id).update({ pulled: (t.pulled || 0) + 1, last_pulled_at: now(), last_pulled_by: S.me || null }).catch(() => {});
+  // remember the copy on this computer so "📂 בתיקייה" and "נגן" work here too
+  const sid = getStationId();
+  if (path && sid && t.render_id) {
+    const rd = await S.db.doc('renders/' + t.render_id).get().catch(() => null);
+    const copies = ((rd && rd.exists && rd.data().copies) || []).filter((c) => c.station !== sid);
+    await S.db.doc('renders/' + t.render_id).update({ copies: [...copies, { station: sid, path, at: now() }] }).catch(() => {});
+  }
+  return path;
+}
+// A final rendered on another computer arrives by itself on the computer that asked for it (or, when that
+// was not a station, on the first computer the same person opens the studio on).
+function AutoDeliver() {
+  const S = useStudio();
+  const busy = useRef(false);
+  useEffect(() => {
+    if (busy.current) return;
+    const sid = getStationId();
+    const done = lsGet('zs-delivered', []);
+    const t = (S.transfers || []).find((x) => x.status === 'ready' && x.auto && !done.includes(x.id) && x.station !== sid
+      && (x.deliver_to ? x.deliver_to === sid : (x.deliver_user && x.deliver_user === S.me && !x.delivered_at)));
+    if (!t) return;
+    busy.current = true; lsSet('zs-delivered', [...done, t.id].slice(-200));
+    toast('מוריד למחשב הזה את "' + (t.title || 'הסרטון') + '"…');
+    pullTransfer(S, t).then(async (path) => {
+      await S.db.doc('transfers/' + t.id).update({ delivered_at: now(), delivered_station: sid || null }).catch(() => {});
+      toast(path ? 'הסרטון "' + (t.title || '') + '" נשמר במחשב הזה, בתיקייה ' + path.replace(/\/[^\/]*$/, '') : 'הסרטון "' + (t.title || '') + '" נשמר בתיקיית ההורדות במחשב הזה');
+    }).catch((e) => { lsSet('zs-delivered', lsGet('zs-delivered', []).filter((x) => x !== t.id)); toast('ההורדה האוטומטית נכשלה: ' + (e && (e.code || e.message) || e) + '. אפשר להוריד מ"סרטונים סופיים".', true); })
+      .finally(() => { busy.current = false; });
+  }, [S.transfers, S.me]);
+  return null;
 }
 
 async function runRender(S, sid, st, r) {
@@ -2424,7 +2477,17 @@ async function runRender(S, sid, st, r) {
     } else if (S.caps.downloads) {
       await S.caps.downloads.save({ filename, data: new Blob([out.bytes], { type: 'video/mp4' }) }).catch(() => {});
     }
-    await rref.update({ status: 'done', progress: 1, finished_at: now(), seconds: Math.round((Date.now() - started) / 1000), output: { path, filename, size: out.bytes.length, codec: out.codec, audio: out.audio } });
+    // the person asked from another computer (or from a page that is not a station): put the file in the studio's
+    // store now, while it is still in memory, so it reaches them by itself
+    let delivery = null, deliveryErr = '';
+    if ((r.requested_station ? r.requested_station !== sid : true) && S.caps.assets) {
+      try {
+        const parts = await uploadParts(S.caps.assets, out.bytes, async (i, n) => { workerState.progress = { id: r.id, title: r.title, p: 1, label: 'שולח את הקובץ למחשב שביקש (' + (i + 1) + '/' + n + ')' }; emitWorker(); });
+        delivery = { render_id: r.id, station: sid, station_name: st.name, path, filename, title: r.title, status: 'ready', parts, size: out.bytes.length, ready_at: now(), progress: 1, auto: true, deliver_to: r.requested_station || null, deliver_to_name: r.requested_station_name || null, deliver_user: r.requested_by || null, at: now() };
+      } catch (e) { deliveryErr = String(e && e.message || e).slice(0, 200); }
+    }
+    await rref.update({ status: 'done', progress: 1, finished_at: now(), seconds: Math.round((Date.now() - started) / 1000), output: { path, filename, size: out.bytes.length, codec: out.codec, audio: out.audio }, ...(deliveryErr ? { delivery_error: deliveryErr } : {}) });
+    if (delivery) await S.db.collection('transfers').add(delivery).catch(() => {});
     const left = (await S.db.collection('renders').where('production_id', '==', r.production_id).get()).docs.filter((d) => ['queued', 'rendering'].includes(d.data().status) && d.id !== r.id && d.data().kind !== 'review');
     if (!left.length) await S.db.doc('productions/' + r.production_id).update({ turn: 'you', stage: 'outputs', note: 'הרינדור הסתיים', updated_at: now() }).catch(() => {});
   } catch (e) {
