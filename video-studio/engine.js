@@ -3040,10 +3040,13 @@
 
     // vslend: closing screen in the page's style: gold gradient lines on navy plates floating in 3D, 3D chevrons pulsing down, confetti bursting
     // from the sides, a sparkling 'עד 31.12' badge beside the arrow. Holds ~5 s after the last word (the logo is a separate 'logo' overlay).
-    // props {line1, line2, line2_at, badge_text, burst2_at, marks}
+    // props {line1, line2, line2_at, badge_text, burst2_at, marks, side_until, side_dx, side_scale}
     vslend(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, l2 = pr.line2_at ?? 3.8;
       vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 40, 13, { far: true, alpha: 0.55 });
+      // side_until (s): while the presenter square floats top-right, the plates sit smaller on the left, then glide back to the centre
+      const sk = pr.side_until != null ? 1 - ease((t - pr.side_until) / 0.9) : 0;
+      ctx.save(); if (sk > 0) { ctx.translate(W / 2 - W * (pr.side_dx ?? 0.14) * sk, H / 2); ctx.scale(1 - (pr.side_scale ?? 0.2) * sk, 1 - (pr.side_scale ?? 0.2) * sk); ctx.translate(-W / 2, -H / 2); }
       const cm = vKey([[0, { x: 220, y: -160, z: -500 }], [3, { x: 60, y: -60, z: -150 }], [12, { x: -140, y: -20, z: 60 }]], t);
       const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 40, tz: 1300 });
       const k1 = ease((t + 0.3) / 0.7);
@@ -3060,6 +3063,7 @@
         for (let q = 0; q < 3; q++) vSpark(ctx, bx + (q - 1) * 150 * s, by - 80 * s + (q % 2) * 140 * s, H * 0.02, (0.5 + 0.5 * Math.sin(t * 5 + q * 2)) * bk, t + q); }
       const k2 = ease((t - l2) / 0.7);
       if (k2 > 0) vCard(ctx, P, 0, 400, 1300 + 700 * (1 - k2), 1200, 170, 0.04 * Math.sin(t * 0.8), -0.06 * Math.sin(t * 0.7) - 0.4 * (1 - k2), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line2 || 'אמיר מחכה לכם לפגישה', { size: 0.46, gold: false, fill: '#E3A33B', color: '#222944' }), 6, { blur: 42, dy: 10, r: 0.28 });
+      ctx.restore();
       vBurst(ctx, W, H, t - 0.2, 60, 21, -W * 0.02, H * 0.75, -Math.PI / 4, 0.9, 1.7); vBurst(ctx, W, H, t - 0.2, 60, 23, W * 1.02, H * 0.75, -Math.PI * 3 / 4, 0.9, 1.7);
       const b2 = pr.burst2_at ?? l2; vBurst(ctx, W, H, t - b2, 50, 25, -W * 0.02, H * 0.6, -Math.PI / 5, 0.9, 1.5); vBurst(ctx, W, H, t - b2, 50, 27, W * 1.02, H * 0.6, -Math.PI * 4 / 5, 0.9, 1.5);
       vConfetti(ctx, W, H, t, 12, 17, { near: true, alpha: 0.85 });
