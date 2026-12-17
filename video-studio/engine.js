@@ -22,9 +22,11 @@
     const media = { videos: new Map(), images: new Map() };
     const jobs = [];
     for (const g of tl.graphics || []) {
-      const src = g.props && g.props.src; if (!src || graphicImages.has(src)) continue;
-      const img = new Image(); img.crossOrigin = 'anonymous'; graphicImages.set(src, img);
-      jobs.push(new Promise((res) => { img.onload = res; img.onerror = res; img.src = src; }));
+      for (const src of [g.props && g.props.src, g.props && g.props.src2]) {   // src2: a second image (e.g. a later part of the same page)
+        if (!src || graphicImages.has(src)) continue;
+        const img = new Image(); img.crossOrigin = 'anonymous'; graphicImages.set(src, img);
+        jobs.push(new Promise((res) => { img.onload = res; img.onerror = res; img.src = src; }));
+      }
     }
     for (const c of tl.clips || []) {
       if (!c.src) continue;
@@ -323,6 +325,156 @@
   function rhCard(ctx, x, y, w, h, r, fill, shadow) { ctx.save(); ctx.shadowColor = shadow || 'rgba(34,41,68,0.2)'; ctx.shadowBlur = w * 0.06; ctx.shadowOffsetY = w * 0.015; ctx.fillStyle = fill || '#fff'; roundRect(ctx, x, y, w, h, r); ctx.fill(); ctx.restore(); }
   function rhLast(list, t) { let cur = null; for (const c of list || []) if (t >= c.at) cur = c; return cur; }
   function rhRand(i) { return Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; }
+
+  // ---- helpers for the Rova HaYam VSL (2026-12-17, 16:9): a free 3D camera, cards and boxes in perspective, the page's confetti ----
+  const VSL_CONF = ['#E3A33B', '#F28C28', '#2BB3A3', '#ffffff', '#9AA3B5'];
+  // camera at pos looking at target; world y grows downward. P(x, y, z) -> [sx, sy, scale, depth]
+  function vLook(W, H, c) {
+    const dx = c.tx - c.x, dy = c.ty - c.y, dz = c.tz - c.z, yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    const f = c.f || H * 1.25, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), roll = c.roll || 0, cr = Math.cos(roll), sr = Math.sin(roll);
+    return (x, y, z) => { const ax = x - c.x, ay = y - c.y, az = z - c.z;
+      const X = ax * cy - az * sy, Z1 = ax * sy + az * cy, Y = ay * cp - Z1 * sp, Z = ay * sp + Z1 * cp, s = f / Math.max(1, Z);
+      const X2 = X * cr - Y * sr, Y2 = X * sr + Y * cr;
+      return [W / 2 + X2 * s, H / 2 + Y2 * s, s, Z]; };
+  }
+  function vKey(keys, t) {   // smooth keyframes: [[time, {a, b, ...}], ...]
+    if (t <= keys[0][0]) return Object.assign({}, keys[0][1]);
+    for (let i = 0; i < keys.length - 1; i++) { const [t0, a] = keys[i], [t1, b] = keys[i + 1];
+      if (t <= t1) { let u = (t - t0) / Math.max(1e-6, t1 - t0); u = u * u * (3 - 2 * u); const o = {}; for (const k in a) o[k] = a[k] + ((b[k] == null ? a[k] : b[k]) - a[k]) * u; return o; } }
+    return Object.assign({}, keys[keys.length - 1][1]);
+  }
+  function vRot(x, y, z, rx, ry, rz) {
+    let c = Math.cos(rz || 0), s = Math.sin(rz || 0); [x, y] = [x * c - y * s, x * s + y * c];
+    c = Math.cos(rx || 0); s = Math.sin(rx || 0); [y, z] = [y * c - z * s, y * s + z * c];
+    c = Math.cos(ry || 0); s = Math.sin(ry || 0); [x, z] = [x * c + z * s, -x * s + z * c];
+    return [x, y, z];
+  }
+  // a flat card in 3D: centre (cx, cy, cz), w×h world units, rotations; draw(ctx, w, h, back) paints it in local units (0,0 = top-left).
+  // n vertical strips keep the perspective true across the width.
+  function vCard(ctx, P, cx, cy, cz, w, h, rx, ry, rz, draw, n) {
+    const pt = (x, y) => { const r = vRot(x - w / 2, y - h / 2, 0, rx, ry, rz); return P(cx + r[0], cy + r[1], cz + r[2]); };
+    const c0 = pt(0, 0), c1 = pt(w, 0), c2 = pt(0, h), c3 = pt(w, h); if (c0[3] < 20 || c1[3] < 20 || c2[3] < 20 || c3[3] < 20) return;
+    const back = ((c1[0] - c0[0]) * (c2[1] - c0[1]) - (c1[1] - c0[1]) * (c2[0] - c0[0])) < 0;
+    if (!n || n <= 1) { ctx.save(); ctx.transform((c1[0] - c0[0]) / w, (c1[1] - c0[1]) / w, (c2[0] - c0[0]) / h, (c2[1] - c0[1]) / h, c0[0], c0[1]); draw(ctx, w, h, back); ctx.restore(); return; }
+    // true perspective: paint the card flat into a buffer, then map it through a grid of small affine cells
+    const q = 1.5, bw = Math.ceil(w * q), bh = Math.ceil(h * q);
+    let buf = vCard.bufs[bw + 'x' + bh]; if (!buf) { buf = document.createElement('canvas'); buf.width = bw; buf.height = bh; vCard.bufs[bw + 'x' + bh] = buf; }
+    const bc = buf.getContext('2d'); bc.setTransform(1, 0, 0, 1, 0, 0); bc.clearRect(0, 0, bw, bh); bc.globalAlpha = 1; bc.setTransform(q, 0, 0, q, 0, 0); draw(bc, w, h, back);
+    const nx = Math.max(2, n), ny = Math.max(2, Math.round(n * h / w) + 1), cw = w / nx, ch = h / ny;
+    const G = []; for (let j = 0; j <= ny; j++) { const row = []; for (let i = 0; i <= nx; i++) row.push(pt(i * cw, j * ch)); G.push(row); }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const a = G[j][i], b = G[j][i + 1], d = G[j + 1][i], e = G[j + 1][i + 1];
+      for (const tri of [[a, b, d, 0, 0, 1, 0, 0, 1], [e, d, b, 1, 1, 0, 1, 1, 0]]) {   // two triangles per cell, each mapped exactly
+        const [A, Bv, C, u0, v0, u1, v1, u2, v2] = tri, x0 = (i + u0) * cw, y0 = (j + v0) * ch, x1 = (i + u1) * cw, y1 = (j + v1) * ch, x2 = (i + u2) * cw, y2 = (j + v2) * ch;
+        const den = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (!den) continue;
+        const ma = ((Bv[0] - A[0]) * (y2 - y0) - (C[0] - A[0]) * (y1 - y0)) / den, mc = ((C[0] - A[0]) * (x1 - x0) - (Bv[0] - A[0]) * (x2 - x0)) / den;
+        const mb = ((Bv[1] - A[1]) * (y2 - y0) - (C[1] - A[1]) * (y1 - y0)) / den, md = ((C[1] - A[1]) * (x1 - x0) - (Bv[1] - A[1]) * (x2 - x0)) / den;
+        const cxm = (A[0] + Bv[0] + C[0]) / 3, cym = (A[1] + Bv[1] + C[1]) / 3, grow = (p) => [p[0] + (p[0] - cxm) * 0.03 + Math.sign(p[0] - cxm) * 0.6, p[1] + (p[1] - cym) * 0.03 + Math.sign(p[1] - cym) * 0.6];
+        ctx.save(); const g0 = grow(A), g1 = grow(Bv), g2 = grow(C); ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.lineTo(g2[0], g2[1]); ctx.closePath(); ctx.clip();
+        ctx.transform(ma, mb, mc, md, A[0] - ma * x0 - mc * y0, A[1] - mb * x0 - md * y0); const lx = Math.max(0, i * cw - 3), ly = Math.max(0, j * ch - 3), lw = Math.min(w - lx, cw + 6), lh = Math.min(h - ly, ch + 6); ctx.drawImage(buf, lx * q, ly * q, lw * q, lh * q, lx, ly, lw, lh); ctx.restore();
+      }
+    }
+  }
+  vCard.bufs = {};
+  // a box between two corners, faces painted far to near
+  function vBox(ctx, P, x0, y0, z0, x1, y1, z1, col) {
+    const F = [[[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], col.front], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col.back || col.side],
+      [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], col.side], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], col.side],
+      [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col.top], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], col.bottom || col.side]];
+    F.map((f) => ({ f, d: P((f[0][0] + f[2][0]) / 2, (f[0][1] + f[2][1]) / 2, (f[0][2] + f[2][2]) / 2)[3] })).sort((a, b) => b.d - a.d)
+      .forEach(({ f }) => rhPoly(ctx, f.slice(0, 4).map((q) => P(q[0], q[1], q[2])), f[4]));
+  }
+  function vGold(ctx, x0, y0, x1, y1) { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, '#fbe3a4'); g.addColorStop(0.45, '#E3A33B'); g.addColorStop(1, '#b8731a'); return g; }
+  function vslBg(ctx, W, H, t) {
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.38, H * 0.05, W * 0.5, H * 0.55, W * 0.72); g.addColorStop(0, '#323c68'); g.addColorStop(0.55, '#222944'); g.addColorStop(1, '#121729');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  // one confetti piece (square, round or strip), size s, colour i
+  function vConfPiece(ctx, x, y, s, col, kind, rot, flip, alpha) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1, 0.2 + 0.8 * Math.abs(flip)); ctx.globalAlpha *= alpha; ctx.fillStyle = col;
+    if (kind === 0) ctx.fillRect(-s / 2, -s / 2, s, s); else if (kind === 1) { ctx.beginPath(); ctx.arc(0, 0, s * 0.55, 0, Math.PI * 2); ctx.fill(); } else ctx.fillRect(-s * 1.2, -s * 0.22, s * 2.4, s * 0.44);
+    ctx.restore();
+  }
+  // falling confetti with depth (near pieces bigger, faster: parallax). o {alpha, near (only the near layer), far, drift}
+  function vConfetti(ctx, W, H, t, n, seed, o) {
+    o = o || {};
+    for (let i = 0; i < n; i++) {
+      const r = (k) => rhRand(seed + i * 7.31 + k * 1.7), z = o.near ? 0.35 + r(1) * 0.35 : o.far ? 0.9 + r(1) * 1.4 : 0.35 + r(1) * 1.6;
+      const s = H * 0.013 / z * (0.7 + r(4) * 0.7), sp = H * (0.04 + r(7) * 0.06) / z, x = ((r(8) * W * 1.2 + Math.sin(t * (0.5 + r(9)) + i) * H * 0.025 / z + (o.drift || 0) * t * H * 0.08 / z) % (W * 1.2) + W * 1.2) % (W * 1.2) - W * 0.1;
+      const y = ((r(10) * H * 1.3 + t * sp) % (H * 1.3)) - H * 0.15;
+      vConfPiece(ctx, x, y, s, VSL_CONF[(r(2) * 5) | 0], (r(3) * 3) | 0, t * (1 + r(11) * 3) + i, Math.cos(t * (2 + r(12) * 3) + i), (o.alpha == null ? 1 : o.alpha) * (z > 1 ? 0.55 : 0.9));
+    }
+  }
+  // a burst of confetti from (cx, cy) at time bt (seconds since the burst), thrown along dir ± spread/2; gravity pulls it down
+  function vBurst(ctx, W, H, bt, n, seed, cx, cy, dir, spread, power) {
+    if (bt < 0 || bt > 4.5) return;
+    for (let i = 0; i < n; i++) {
+      const r = (k) => rhRand(seed + i * 5.17 + k * 2.3), z = 0.4 + r(1) * 1.2, ang = dir + (r(5) - 0.5) * spread, v = H * (power || 1.3) * (0.5 + r(6) * 0.8) / Math.sqrt(z);
+      const dr = 1 - Math.exp(-bt * 2.2), x = cx + Math.cos(ang) * v * dr / 2.2, y = cy + Math.sin(ang) * v * dr / 2.2 + H * 0.22 * bt * bt / z;
+      vConfPiece(ctx, x, y, H * 0.016 / z * (0.7 + r(4) * 0.6), VSL_CONF[(r(2) * 5) | 0], (r(3) * 3) | 0, bt * (3 + r(11) * 6) + i, Math.cos(bt * (4 + r(12) * 5) + i), clamp((4.5 - bt) / 1.2, 0, 1));
+    }
+  }
+  // gold sparkle star (4 points), k 0..1
+  function vSpark(ctx, x, y, r, k, rot) {
+    if (k <= 0) return; ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.globalAlpha *= k; ctx.fillStyle = '#fff3c8';
+    ctx.beginPath(); for (let q = 0; q < 8; q++) { const a = q * Math.PI / 4, rr = q % 2 ? r * 0.22 : r; ctx.lineTo(Math.cos(a) * rr * k, Math.sin(a) * rr * k); } ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  // a solid text plate in local (card) units: navy fill, gold border, text centred
+  function vPlate(c, B, w, h, txt, o) {
+    o = o || {}; c.save(); c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = h * 0.25; c.shadowOffsetY = h * 0.06;
+    c.fillStyle = o.fill || '#1c2240'; roundRect(c, 0, 0, w, h, h * (o.r || 0.28)); c.fill(); c.shadowColor = 'transparent';
+    c.lineWidth = Math.max(2, h * 0.04); c.strokeStyle = vGold(c, 0, 0, w, h); c.stroke();
+    c.font = font(o.weight || 700, h * (o.size || 0.5), B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.88);
+    c.fillStyle = o.gold === false ? (o.color || '#ffffff') : vGold(c, 0, h * 0.15, 0, h * 0.85); c.fillText(txt, w / 2, h * (o.base || 0.66)); c.restore();
+  }
+  function vSlerp(a, b, u) { return a + (b - a) * u; }
+  function vslDaysLeft(pr) {   // days left until props.end (ISO), or props.days when given
+    if (pr.days != null) return pr.days; if (!pr.end) return null;
+    const ms = Date.parse(pr.end) - Date.now(); return isFinite(ms) ? Math.max(0, Math.floor(ms / 86400000)) : null;
+  }
+  // the real landing page in a 3D browser window (shared by vslrealpage / vslrealpage2). Page px: the first screenshot (props.src) is 1440 wide,
+  // its height is props.h1 (default 3300); props.src2 continues below it (a later section of the same page).
+  function vslPage(ctx, g, p, W, H, B) {
+    const pr = g.props || {}, t = p.inT, CW = 1600, CH = 1000, BAR = 70, sc = CW / 1440, h1 = pr.h1 || 3300, VH = (CH - BAR) / sc;
+    const i1 = graphicImages.get(pr.src), i2 = pr.src2 ? graphicImages.get(pr.src2) : null;
+    vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 24, 51, { far: true, alpha: 0.5 });
+    const sk = pr.scroll || [[0, { s: 0 }]], S = (tt) => vKey(sk, tt).s, s = S(t), speed = Math.abs(S(t + 0.03) - S(t - 0.03)) / 0.06;
+    const cm = vKey(pr.cam || [[0, { d: 1600, yaw: -0.3, el: 0.12, lx: 800, ly: 500 }]], t), ry = pr.ry ?? 0.1, CZ = 1400;
+    const tw = vRot(cm.lx - CW / 2, cm.ly - CH / 2, 0, 0, ry, 0), tx = tw[0], ty = tw[1], tz = CZ + tw[2];
+    const P = vLook(W, H, { x: tx - Math.sin(cm.yaw) * Math.cos(cm.el) * cm.d, y: ty - Math.sin(cm.el) * cm.d, z: tz - Math.cos(cm.yaw) * Math.cos(cm.el) * cm.d, tx, ty, tz, roll: 0.015 * Math.sin(t * 0.7) });
+    // soft shadow under the window
+    { const q = [P(-CW * 0.48, CH * 0.56, CZ), P(CW * 0.48, CH * 0.56, CZ), P(CW * 0.48, CH * 0.62, CZ + 120), P(-CW * 0.48, CH * 0.62, CZ + 120)]; ctx.save(); ctx.filter = 'blur(18px)'; rhPoly(ctx, q, 'rgba(0,0,0,0.35)'); ctx.restore(); }
+    const lp = (px, py) => [px * sc, BAR + (py - s) * sc];   // page px -> card local
+    vCard(ctx, P, 0, 0, CZ, CW, CH, 0, ry, 0, (c, w, h) => {
+      c.fillStyle = '#11152a'; roundRect(c, -6, -6, w + 12, h + 12, 26); c.fill();
+      c.fillStyle = '#2a2f3d'; roundRect(c, 0, 0, w, BAR + 20, 20); c.fill();
+      ['#ff5f57', '#febc2e', '#28c840'].forEach((col, q) => { c.fillStyle = col; c.beginPath(); c.arc(34 + q * 30, BAR / 2, 9, 0, Math.PI * 2); c.fill(); });
+      c.fillStyle = '#3b4152'; roundRect(c, w * 0.22, 15, w * 0.56, BAR - 30, (BAR - 30) / 2); c.fill();
+      c.fillStyle = '#d7dbe4'; c.font = font(500, 22, B.font); c.direction = 'ltr'; c.textAlign = 'center'; c.fillText((pr.url_text || 'zamarotnadlan.co.il/final-sale/hadera'), w / 2, BAR / 2 + 8);
+      c.save(); c.beginPath(); c.rect(0, BAR, w, h - BAR); c.clip(); c.fillStyle = '#f4f5f8'; c.fillRect(0, BAR, w, h - BAR);
+      const blit = (off, al) => { c.globalAlpha = al;
+        if (i1 && i1.naturalWidth) { const y0 = clamp(s + off - 20, 0, h1), y1 = clamp(s + off + VH + 20, 0, h1); if (y1 > y0) c.drawImage(i1, 0, y0 * i1.naturalHeight / h1, i1.naturalWidth, (y1 - y0) * i1.naturalHeight / h1, 0, BAR + (y0 - s - off) * sc, w, (y1 - y0) * sc); }
+        if (i2 && i2.naturalWidth) { const h2 = i2.naturalHeight * 1440 / i2.naturalWidth, y0 = clamp(s + off - 20 - h1, 0, h2), y1 = clamp(s + off + VH + 20 - h1, 0, h2); if (y1 > y0) c.drawImage(i2, 0, y0 * i2.naturalWidth / 1440, i2.naturalWidth, (y1 - y0) * i2.naturalWidth / 1440, 0, BAR + (h1 + y0 - s - off) * sc, w, (y1 - y0) * sc); } };
+      blit(0, 1); if (speed > 900) { const o = Math.min(120, speed * 0.02); blit(o, 0.3); blit(-o, 0.3); } c.globalAlpha = 1;
+      for (const hl of pr.highlights || []) { const k = ease((t - hl.at) / 0.4) * (1 - ease((t - (hl.until ?? 99)) / 0.3)); if (k <= 0) continue;
+        const [x0, y0] = lp(hl.rect[0], hl.rect[1]), pw = hl.rect[2] * sc, ph = hl.rect[3] * sc, gl = 0.5 + 0.5 * Math.sin(t * 5);
+        c.save(); c.globalAlpha = k; c.fillStyle = `rgba(0,0,0,${0.28 * k})`; c.beginPath(); c.rect(0, BAR, w, h - BAR); c.roundRect(x0, y0, pw, ph, 24); c.fill('evenodd');
+        c.shadowColor = 'rgba(255,200,90,0.95)'; c.shadowBlur = 30 + 20 * gl; c.strokeStyle = vGold(c, x0, y0, x0 + pw, y0 + ph); c.lineWidth = 10; roundRect(c, x0 - 8, y0 - 8, pw + 16, ph + 16, 28); c.stroke(); c.restore(); }
+      const ar = pr.arrow; if (ar) { const k = ease((t - ar.at) / 0.35) * (1 - ease((t - (ar.until ?? 99)) / 0.3)); if (k > 0) { const [x, y] = lp(ar.x, ar.y), b = Math.abs(Math.sin(t * 6)) * 26;
+        c.save(); c.globalAlpha = k; c.shadowColor = 'rgba(0,0,0,0.4)'; c.shadowBlur = 16; c.fillStyle = vGold(c, x - 50, y - 160, x + 50, y); c.beginPath();
+        c.moveTo(x, y - b); c.lineTo(x + 56, y - 64 - b); c.lineTo(x + 22, y - 64 - b); c.lineTo(x + 22, y - 170 - b); c.lineTo(x - 22, y - 170 - b); c.lineTo(x - 22, y - 64 - b); c.lineTo(x - 56, y - 64 - b); c.closePath(); c.fill(); c.restore(); } }
+      c.restore();
+    }, 12);
+    vConfetti(ctx, W, H, t, 9, 57, { near: true, alpha: 0.8 });
+    const chip = rhLast(pr.chips, t); if (chip && chip.text) pill(ctx, W, B, chip.text, W / 2, H * 0.9, H * 0.054, { accent: chip.accent, alpha: ease((t - chip.at) / 0.3), maxW: W * 0.6 });
+    const L = pr.list; if (L && t >= L.at) { const k = ease((t - L.at) / 0.4), n = L.items.length, rh = H * 0.075, pw = W * 0.34, ph = rh * n + H * 0.05, x = W * 0.97 - pw, y = H * 0.93 - ph + (1 - k) * H * 0.05;
+      ctx.save(); ctx.globalAlpha = k; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(28,32,52,0.96)'; roundRect(ctx, x, y, pw, ph, H * 0.03); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = vGold(ctx, x, y, x + pw, y + ph); ctx.lineWidth = 3; ctx.stroke();
+      L.items.forEach((it, q) => { const ik = ease((t - it.at) / 0.35); if (ik <= 0) return; const cy = y + H * 0.025 + rh * (q + 0.5);
+        ctx.globalAlpha = k * ik; ctx.fillStyle = '#ffffff'; ctx.font = font(600, H * 0.042, B.font); ctx.direction = 'rtl'; ctx.textAlign = 'right'; fitStr(ctx, it.text, pw - H * 0.14); ctx.fillText(it.text, x + pw - H * 0.1, cy + H * 0.015);
+        ctx.globalAlpha = k; rhCheck(ctx, x + pw - H * 0.05, cy, H * 0.024, ik); });
+      ctx.restore(); }
+  }
 
   const TEMPLATES = {
     title(ctx, g, p, W, H, B) {
@@ -2648,6 +2800,261 @@
       pill(ctx, W, B, lk > 0 ? pr.lived_text : pr.title, W / 2, H * 0.075, W * 0.056, { accent: lk > 0, alpha: a * (lk > 0 ? lk : 1) });
       ctx.restore();
     },
+    // ===== Rova HaYam VSL (2026-12-17, 16:9; do not reuse in other videos). 3D camera in every scene. =====
+    // vslcliche: tired grey ad cards float in 3D, the camera dollies through them; a 'קלישאה?' stamp lands; on 'אבל' they tumble away and one clean card flies in.
+    // props {cards[], stamp_at, stamp_text, fall_at, clean_at, clean_text}
+    vslcliche(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, sa = pr.stamp_at ?? 1.5, fa = pr.fall_at ?? 2.75, ca = pr.clean_at ?? 3.1;
+      vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 26, 11, { far: true, alpha: 0.5 });
+      const push = ease((t - fa) / 1.8), cam = vKey([[0, { x: -260, y: -60, z: -200 }], [fa, { x: 60, y: -20, z: 120 }], [fa + 2.2, { x: 0, y: 0, z: 420 }], [9, { x: 20, y: 0, z: 520 }]], t);
+      const P = vLook(W, H, { x: cam.x, y: cam.y, z: cam.z, tx: 0 + 120 * (1 - push), ty: 0, tz: 1600, roll: 0.03 * Math.sin(t * 0.8) });
+      const words = pr.cards || ['הזדמנות!', 'מחיר מיוחד!', 'רק עכשיו!', 'אל תפספסו!', 'הזדמנות של פעם בחיים!', 'מחיר מיוחד!', 'רק השבוע!', 'הזדמנות!'];
+      const pos = [[0, 20, 1400], [-560, -230, 1750], [560, -170, 1900], [-620, 260, 2100], [640, 300, 2300], [-120, -420, 2500], [180, 430, 2700], [-900, 20, 2900]];
+      const cards = pos.map(([x, y, z], i) => {
+        const dt = t - fa - i * 0.06, fall = dt > 0 ? dt : 0, wob = Math.sin(t * 1.3 + i * 1.7) * 0.12;
+        return { i, x: x + fall * (i % 2 ? 120 : -120), y: y + 900 * fall * fall, z, rx: wob * 0.5 + fall * 2.2, ry: wob + (i % 2 ? 1 : -1) * fall * 1.4, rz: Math.sin(t * 0.9 + i) * 0.05 + fall * (i % 2 ? 0.9 : -0.9), d: P(x, y, z)[3] };
+      }).sort((a, b) => b.d - a.d);
+      for (const c of cards) {
+        if (c.y > 2600) continue;
+        const fl = 0.55 + 0.45 * (Math.sin(t * 11 + c.i * 2.3) > 0.75 ? 0.25 : 1), stamp = c.i === 0 ? ease((t - sa) / 0.35) : 0;
+        vCard(ctx, P, c.x, c.y, c.z, 640, 220, c.rx, c.ry, c.rz, (cx, w, h, back) => {
+          cx.fillStyle = back ? '#3a4052' : '#4b5266'; roundRect(cx, 0, 0, w, h, h * 0.14); cx.fill(); cx.strokeStyle = 'rgba(255,255,255,0.22)'; cx.lineWidth = 5; cx.stroke(); if (back) return;
+          cx.globalAlpha *= fl; cx.fillStyle = '#d5d9e2'; cx.font = font(700, h * 0.36, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; fitStr(cx, words[c.i % words.length], w * 0.86); cx.fillText(words[c.i % words.length], w / 2, h * 0.63); cx.globalAlpha /= fl;
+          if (stamp > 0) { cx.save(); cx.translate(w * 0.62, h * 0.5); cx.rotate(-0.16); const sc = 1 + 1.6 * (1 - stamp); cx.scale(sc, sc); cx.globalAlpha *= stamp;
+            const sw = w * 0.62, sh = h * 0.62; cx.fillStyle = '#fff4f1'; roundRect(cx, -sw / 2, -sh / 2, sw, sh, sh * 0.18); cx.fill(); cx.strokeStyle = '#d0392b'; cx.lineWidth = h * 0.05; cx.stroke();
+            cx.fillStyle = '#d0392b'; cx.font = font(800, sh * 0.5, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; fitStr(cx, pr.stamp_text || 'קלישאה?', sw * 0.86); cx.fillText(pr.stamp_text || 'קלישאה?', 0, sh * 0.18); cx.restore(); }
+        }, 4);
+      }
+      // the clean card: flies in from deep space and settles in front of the camera
+      const ck = ease((t - ca) / 0.9);
+      if (ck > 0) {
+        const d = vSlerp(5200, 1250, ck), wob = (1 - ck) * 0.6 + Math.sin(t * 1.2) * 0.04;
+        const Pc = vLook(W, H, { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1000 });
+        ctx.save(); ctx.globalAlpha = ease((t - ca) / 0.3);
+        vCard(ctx, Pc, 0, -10 + 30 * (1 - ck), d, 1300, 250, 0.08 * (1 - ck), wob, -0.04 * (1 - ck), (cx, w, h) => vPlate(cx, B, w, h, pr.clean_text || 'אנחנו אומרים את זה רק כי זה נכון', { size: 0.4, base: 0.63 }), 6);
+        ctx.restore();
+        vSpark(ctx, W * 0.5 + 640 * 1250 / d * 1.0, H * 0.5 - 120, H * 0.03, ease((t - ca - 0.7) / 0.3) * (0.6 + 0.4 * Math.sin(t * 7)), t);
+      }
+      vConfetti(ctx, W, H, t, 10, 77, { near: true, alpha: 0.85 });
+    },
+
+    // vslcoast: a 3D model of the Hadera coast (sea, beach, the power-station chimneys to the north, neighbourhoods); the camera flies in from the sea
+    // and orbits; Rova HaYam marked; chips 1/2; towers rise and a counter runs 10,000 -> 15,000; a plan folder with a 'לקראת הפקדה' stamp drops in.
+    // props {label_text, two_at, two_text, grow_at, count_from_at, count_at, count_end, count_from, count_to, count_label, dep_at, dep_text, marks}
+    vslcoast(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, two = pr.two_at ?? 2.6, gr = pr.grow_at ?? 4.4, dep = pr.dep_at ?? 8.7, cAt = pr.count_at ?? 6.5, cEnd = pr.count_end ?? 7.9;
+      const cm = vKey([[0, { k: 0.018, tilt: 0.5, yaw: -0.95, ox: -7.5, oy: -5 }], [2.4, { k: 0.032, tilt: 0.86, yaw: -0.45, ox: -1.6, oy: 1.0 }], [gr, { k: 0.036, tilt: 0.9, yaw: -0.22, ox: -0.8, oy: 1.4 }],
+        [cEnd, { k: 0.058, tilt: 0.98, yaw: 0.08, ox: -0.5, oy: 1.6 }], [dep + 0.2, { k: 0.05, tilt: 0.9, yaw: 0.2, ox: 0.2, oy: 1.4 }], [dep + 3, { k: 0.044, tilt: 0.82, yaw: 0.32, ox: 0.3, oy: 1.3 }]], t);
+      const k = W * cm.k, P = rhCam(W, { cx: W * 0.5, cy: H * 0.56, k, tilt: cm.tilt, yaw: cm.yaw + 0.01 * t, ox: cm.ox, oy: cm.oy, D: W * 1.3 });
+      const sk = ctx.createLinearGradient(0, 0, 0, H * 0.6); sk.addColorStop(0, '#222944'); sk.addColorStop(0.6, '#4a4f76'); sk.addColorStop(1, '#e7b46a'); ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
+      rhQuad(ctx, P, -40, -20, -3.5, 30, 0, '#1f5d86'); rhQuad(ctx, P, -3.6, -20, -2.7, 30, 0, '#ecdcb0'); rhQuad(ctx, P, -2.7, -20, 20, 30, 0, '#d7d4c4');
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1.5, k * 0.04);   // waves running to the shore
+      for (let q = 0; q < 14; q++) { const x = -3.7 - ((q * 1.3 + t * 0.9) % 16), A = P(x, -20, 0), Bq = P(x, 30, 0); ctx.globalAlpha = clamp((x + 19.7) / 6, 0, 1) * 0.6; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); } ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, k * 0.09);   // roads
+      [[2.2, -20, 2.2, 30], [6.4, -20, 6.4, 30], [-2.4, 5.6, 14, 5.6], [-2.4, -2.2, 14, -2.2], [-2.4, 12, 14, 12]].forEach(([a, b2, c, d]) => { const A = P(a, b2, 0), Bq = P(c, d, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); });
+      // the zone
+      const zx0 = -2.4, zx1 = 1.6, zy0 = -1.6, zy1 = 4.6, zk = ease((t - 0.4) / 0.8);
+      ctx.save(); ctx.setLineDash([k * 0.3, k * 0.18]); ctx.lineDashOffset = -t * 40;
+      rhQuad(ctx, P, zx0, zy0, zx1, zy1, 0.01, `rgba(227,163,59,${(0.16 + 0.12 * Math.sin(t * 3)) * zk})`, zk > 0 ? B.accent : null, Math.max(3, k * 0.08)); ctx.restore();
+      const items = [];
+      for (let i = 0; i < 8; i++) for (let j = -4; j < 9; j++) {   // existing neighbourhoods (low, grey)
+        const x = 2.6 + i * 1.45 + (j % 2) * 0.3, y = j * 1.9 - 0.4; if (x > 5.8 && x < 6.9) continue;
+        const h = 0.3 + rhRand(i * 13 + j * 7) * 0.9; items.push({ d: P(x + 0.4, y + 0.4, 0)[3], f: () => rhBox(ctx, P, x, y, x + 0.85, y + 1.1, h, { top: '#efede6', side: '#b4b8c2', front: '#cbced6' }) });
+      }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const x = -2.2 + i * 1.6, y = 6.4 + j * 1.6, h = 0.4 + rhRand(50 + i + j * 3) * 0.6;   // houses north of the station
+        items.push({ d: P(x + 0.4, y + 0.4, 0)[3], f: () => rhBox(ctx, P, x, y, x + 1.1, y + 1.0, h, { top: '#efede6', side: '#b4b8c2', front: '#cbced6' }) }); }
+      for (let q = 0; q < 4; q++) { const x = -1.2 + q * 0.75, y = 13.2;   // the power-station chimneys (Hadera's landmark), striped red and white
+        items.push({ d: P(x, y, 0)[3], f: () => { const seg = 7; for (let s = 0; s < seg; s++) rhBox(ctx, P, x - 0.16, y - 0.16, x + 0.16, y + 0.16, 0.001 + 5.6 * (s + 1) / seg, { top: s % 2 ? '#c94a3b' : '#f1f1ef', side: s % 2 ? '#a83a2e' : '#d9d9d4', front: s % 2 ? '#b8443a' : '#e6e6e1' }); } }); }
+      items.push({ d: P(0, 14.6, 0)[3], f: () => rhBox(ctx, P, -1.8, 14.2, 2.0, 15.4, 0.9, { top: '#d8dbe0', side: '#9aa1ad', front: '#b5bbc6' }) });
+      // towers in the zone: 10 rise on 'גדלה', 5 more while the counter runs (+50%)
+      const cells = []; for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) cells.push([zx0 + 0.35 + i * 1.3, zy0 + 0.3 + j * 1.2]);
+      cells.forEach(([x, y], q) => { const at = q < 10 ? gr + q * 0.12 : cAt + (q - 10) * 0.22, hk = ease((t - at) / 0.7); if (hk <= 0) return; const h = (1.2 + rhRand(q + 3) * 1.4) * hk, extra = q >= 10;
+        items.push({ d: P(x + 0.4, y + 0.4, 0)[3], f: () => rhBox(ctx, P, x, y, x + 0.8, y + 0.8, h, { top: '#ffffff', side: extra ? '#d9a650' : '#a9b4c6', front: extra ? '#f2d49a' : '#d3dae6', fh: 0.28, win: extra ? 'rgba(120,80,20,0.35)' : 'rgba(70,95,130,0.45)' }) }); });
+      items.sort((a, b) => b.d - a.d).forEach((it) => it.f());
+      // pin and numbered chips above the zone
+      const pinK = ease((t - 0.5) / 0.5), [px, py] = P((zx0 + zx1) / 2, (zy0 + zy1) / 2, 3.4 + 0.15 * Math.sin(t * 2.2));
+      if (pinK > 0) { ctx.save(); ctx.globalAlpha = pinK; const r = H * 0.03; ctx.fillStyle = vGold(ctx, px - r, py - r, px + r, py + r); ctx.beginPath(); ctx.arc(px, py - r, r, Math.PI, 0); ctx.lineTo(px, py + r * 0.9); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#222944'; ctx.beginPath(); ctx.arc(px, py - r, r * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      [[two, 1, gr, cEnd + 0.6], [two + 0.35, 2, dep, dep + 9]].forEach(([at, n, hiA, hiB], q) => { const kk = ease((t - at) / 0.45); if (kk <= 0) return;
+        const hi = t >= hiA && t < hiB ? 1 : 0, [cx, cy] = P(q ? zx1 + 1.0 : zx0 - 0.3, zy0 - 0.4, 2.6 + 0.12 * Math.sin(t * 2 + q)), r = H * (0.042 + 0.012 * hi) * (0.4 + 0.6 * kk);
+        ctx.save(); ctx.globalAlpha = kk; ctx.shadowColor = hi ? 'rgba(255,214,120,0.9)' : 'rgba(0,0,0,0.3)'; ctx.shadowBlur = r * (hi ? 1.2 : 0.4);
+        ctx.fillStyle = hi ? vGold(ctx, cx - r, cy - r, cx + r, cy + r) : '#1c2240'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.lineWidth = r * 0.12; ctx.strokeStyle = B.accent; ctx.stroke(); ctx.fillStyle = hi ? '#222944' : '#ffffff'; ctx.font = font(800, r * 1.15, B.font); ctx.textAlign = 'center'; ctx.fillText(String(n), cx, cy + r * 0.4); ctx.restore(); });
+      // the plan folder with the stamp
+      const fk = ease((t - dep) / 0.55);
+      if (fk > 0) { const [fx, fy, fs] = P(zx1 + 2.4, zy0 + 1.2, 0.3), drop = (1 - fk) * H * 0.5, sc = clamp(fs * k / (W * 0.05), 0.75, 1.3), fw = H * 0.42 * sc, fh = H * 0.3 * sc;
+        ctx.save(); ctx.translate(Math.min(fx, W * 0.97 - fw / 2), Math.min(fy - fh * 0.55 - drop, H * 0.86 - fh / 2)); ctx.transform(1, -0.05, 0.18 * (1 - fk) + 0.06, 1, 0, 0); ctx.rotate(-0.04 + 0.1 * (1 - fk));
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = fw * 0.06; ctx.shadowOffsetY = fw * 0.03;
+        ctx.fillStyle = '#e1b860'; roundRect(ctx, -fw / 2, -fh / 2 - fh * 0.08, fw * 0.4, fh * 0.2, fh * 0.05); ctx.fill(); roundRect(ctx, -fw / 2, -fh / 2, fw, fh, fh * 0.06); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = '#f6efe0'; ctx.fillRect(-fw * 0.42, -fh * 0.38, fw * 0.84, fh * 0.5); ctx.strokeStyle = '#7aa0c8'; ctx.lineWidth = 2;
+        for (let q = 0; q < 5; q++) { ctx.beginPath(); ctx.moveTo(-fw * 0.38, -fh * 0.3 + q * fh * 0.085); ctx.lineTo(fw * (0.1 + 0.25 * rhRand(q + 9)), -fh * 0.3 + q * fh * 0.085); ctx.stroke(); }
+        const sk2 = ease((t - dep - 0.4) / 0.3); if (sk2 > 0) { ctx.save(); ctx.translate(0, fh * 0.2); ctx.rotate(-0.12); const ss = 1 + 1.4 * (1 - sk2); ctx.scale(ss, ss); ctx.globalAlpha *= sk2;
+          const sw = fw * 0.86, sh = fh * 0.32; ctx.fillStyle = '#fff6f2'; roundRect(ctx, -sw / 2, -sh / 2, sw, sh, sh * 0.2); ctx.fill(); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = sh * 0.08; ctx.stroke();
+          ctx.fillStyle = '#c0392b'; ctx.font = font(800, sh * 0.52, B.font); ctx.textAlign = 'center'; ctx.direction = 'rtl'; fitStr(ctx, pr.dep_text || 'לקראת הפקדה', sw * 0.88); ctx.fillText(pr.dep_text || 'לקראת הפקדה', 0, sh * 0.19); ctx.restore(); }
+        ctx.restore(); }
+      // one headline at a time, top centre
+      const cnt = t >= (pr.count_from_at ?? 5.3);
+      if (cnt) { const u = ease((t - cAt) / Math.max(0.3, cEnd - cAt)), n = Math.round(((pr.count_from || 10000) + ((pr.count_to || 15000) - (pr.count_from || 10000)) * u) / 50) * 50;
+        pill(ctx, W, B, `${n.toLocaleString('en-US')} ${pr.count_label || 'דירות'}`, W / 2, H * 0.1, H * 0.068, { accent: u >= 1, alpha: ease((t - (pr.count_from_at ?? 5.3)) / 0.3), maxW: W * 0.5 }); }
+      else if (t >= two) pill(ctx, W, B, pr.two_text || 'שני דברים משמעותיים', W / 2, H * 0.1, H * 0.056, { alpha: ease((t - two) / 0.3), maxW: W * 0.56 });
+      else pill(ctx, W, B, pr.label_text || 'רובע הים · חדרה', W / 2, H * 0.1, H * 0.056, { alpha: ease((t - 0.2) / 0.3), maxW: W * 0.56 });
+    },
+
+    // vslgap: a 3D chart standing in space; the camera tracks along it. The land's value climbs as a gold wall, the price stays a low ribbon;
+    // the gap lights up, a padlock locks the price, then the camera pans to a desk calendar whose pages tear off to 31.12 with gold sparks.
+    // props {title_text, title_at, gap_at, gap_text, lock_at, lock_text, cal_at, cal_text, value_label, price_label, end (ISO date), marks}
+    vslgap(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, ga = pr.gap_at ?? 3.3, la = pr.lock_at ?? 5.6, ca = pr.cal_at ?? 7.5;
+      vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 18, 31, { far: true, alpha: 0.4 });
+      const cm = vKey([[0, { x: -1500, y: -520, z: -300, tx: -300, ty: 60, tz: 700 }], [ga, { x: -200, y: -360, z: -900, tx: 250, ty: 20, tz: 450 }], [la, { x: 500, y: -240, z: -350, tx: 760, ty: 80, tz: 500 }],
+        [ca, { x: 700, y: -250, z: -420, tx: 980, ty: 80, tz: 480 }], [ca + 0.9, { x: 1500, y: -200, z: -330, tx: 1760, ty: 40, tz: 520 }], [ca + 4, { x: 1640, y: -160, z: -120, tx: 1760, ty: 40, tz: 520 }]], t);
+      const P = vLook(W, H, Object.assign(cm, { roll: -0.02 }));
+      const X0 = -900, X1 = 900, FL = 340, Z0 = 500, Z1 = 600, prog = ease(t / 2.6), xe = X0 + (X1 - X0) * prog;
+      const val = (x) => FL - 70 - 520 * Math.pow((x - X0) / (X1 - X0), 1.6), PR = FL - 90;
+      rhPoly(ctx, [P(X0 - 200, FL, Z0 - 300), P(X1 + 1300, FL, Z0 - 300), P(X1 + 1300, FL, Z1 + 500), P(X0 - 200, FL, Z1 + 500)], 'rgba(255,255,255,0.04)');
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = 1.5;
+      for (let x = X0 - 200; x <= X1 + 1300; x += 150) { const A = P(x, FL, Z0 - 300), Bq = P(x, FL, Z1 + 500); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); }
+      for (let y = FL - 600; y < FL; y += 120) { const A = P(X0, y, Z1), Bq = P(X1, y, Z1); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); }
+      // value: a gold wall (area under the curve) with a thick top ribbon
+      const N = 40; for (let i = 0; i < N; i++) { const xa = X0 + (X1 - X0) * i / N, xb = X0 + (X1 - X0) * (i + 1) / N; if (xa >= xe) break; const xb2 = Math.min(xb, xe);
+        rhPoly(ctx, [P(xa, val(xa), Z1), P(xb2, val(xb2), Z1), P(xb2, FL, Z1), P(xa, FL, Z1)], 'rgba(227,163,59,0.22)');
+        rhPoly(ctx, [P(xa, val(xa), Z0 + 40), P(xb2, val(xb2), Z0 + 40), P(xb2, val(xb2), Z1), P(xa, val(xa), Z1)], vGold(ctx, 0, 0, W, 0)); }
+      const gk = ease((t - ga) / 0.6);
+      if (gk > 0) { const xg = X1; rhPoly(ctx, [P(xg - 120, val(xg - 120), Z0 + 30), P(xg, val(xg), Z0 + 30), P(xg, PR, Z0 + 30), P(xg - 120, PR, Z0 + 30)], `rgba(255,214,120,${0.35 * gk + 0.15 * gk * Math.sin(t * 6)})`);
+        const A = P(xg + 30, val(xg) + 20, Z0 + 30), Bq = P(xg + 30, PR - 20, Z0 + 30); ctx.strokeStyle = '#fff3c8'; ctx.lineWidth = H * 0.006; ctx.globalAlpha = gk; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke();
+        [[A, 1], [Bq, -1]].forEach(([q, s]) => { ctx.beginPath(); ctx.moveTo(q[0] - H * 0.015, q[1] + s * H * 0.02); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[0] + H * 0.015, q[1] + s * H * 0.02); ctx.stroke(); }); ctx.globalAlpha = 1; }
+      // price: a low teal ribbon that barely moves
+      const xp = Math.min(xe, X1); rhPoly(ctx, [P(X0, PR, Z0 - 40), P(xp, PR, Z0 - 40), P(xp, PR, Z0 + 40), P(X0, PR, Z0 + 40)], '#2BB3A3');
+      rhPoly(ctx, [P(X0, PR, Z0 - 40), P(xp, PR, Z0 - 40), P(xp, PR + 22, Z0 - 40), P(X0, PR + 22, Z0 - 40)], '#1d8478');
+      // milestones on the value line (gold beacons)
+      [0.35, 0.62, 0.86].forEach((f, q) => { const x = X0 + (X1 - X0) * f; if (x > xe) return; const [bx, by] = P(x, val(x) - 40, Z0 + 40); vSpark(ctx, bx, by, H * 0.022, 0.7 + 0.3 * Math.sin(t * 5 + q), t * 0.7 + q); });
+      // labels at the line ends (small pills, attached to the 3D points)
+      if (prog > 0.4) { const [vx, vy] = P(xe, val(xe) - 70, Z0 + 40), [qx, qy] = P(xp, PR + 80, Z0 - 40);
+        if (vx < W * 0.97 && vx > W * 0.03 && t < ca + 0.3) pill(ctx, W, B, pr.value_label || 'שווי הקרקע', vx, vy, H * 0.036, { accent: true, alpha: ease((prog - 0.4) / 0.3) * (1 - ease((t - ca) / 0.3)) });
+        if (qx < W * 0.97 && qx > W * 0.03 && t < ca + 0.3) pill(ctx, W, B, pr.price_label || 'המחיר שלנו', qx, qy, H * 0.036, { alpha: ease((prog - 0.4) / 0.3) * (1 - ease((t - ca) / 0.3)) }); }
+      // padlock on the price end
+      const lk = ease((t - la) / 0.45);
+      if (lk > 0) { const [lx, ly, ls] = P(X1 + 90, PR - 70, Z0), s = H * 0.11 * clamp(ls, 0.6, 1.6), drop = (1 - lk) * H * 0.3, sh = ease((t - la - 0.45) / 0.25);
+        ctx.save(); ctx.translate(lx, ly - drop); ctx.rotate(Math.sin(t * 3) * 0.04 * (1 - sh)); ctx.lineWidth = s * 0.16; ctx.strokeStyle = '#cfd5df';
+        ctx.beginPath(); ctx.arc(0, -s * 0.38 - (1 - sh) * s * 0.22, s * 0.3, Math.PI, 0); ctx.lineTo(s * 0.3, -s * 0.2 - (1 - sh) * s * 0.22); ctx.stroke();
+        ctx.fillStyle = vGold(ctx, -s / 2, -s / 2, s / 2, s / 2); roundRect(ctx, -s * 0.48, -s * 0.28, s * 0.96, s * 0.72, s * 0.1); ctx.fill();
+        ctx.fillStyle = '#222944'; ctx.beginPath(); ctx.arc(0, s * 0.02, s * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-s * 0.035, s * 0.02, s * 0.07, s * 0.2); ctx.restore();
+        if (sh > 0 && sh < 1) vSpark(ctx, lx + s * 0.5, ly - s * 0.5, s * 0.4, Math.sin(sh * Math.PI), t); }
+      // the desk calendar: pages tear off from today to 31
+      const CX = 1760, CY = 40, CZ = 520, cal = ease((t - ca + 0.6) / 0.6);
+      if (cal > 0) {
+        vBox(ctx, P, CX - 260, CY + 220, CZ - 10, CX + 260, CY + 300, CZ + 260, { front: '#1b2038', side: '#141a30', top: '#2a3150' });
+        const today = pr.today_day || 17, endDay = 31, tk = clamp((t - ca - 0.15) / 1.3, 0, 1), cur = Math.min(endDay, today + Math.floor(tk * (endDay - today + 1)));
+        const page = (day) => (cx, w, h, back) => { cx.fillStyle = back ? '#d9dce3' : '#fbfaf6'; roundRect(cx, 0, 0, w, h, w * 0.05); cx.fill(); if (back) return;
+          cx.fillStyle = '#c0392b'; roundRect(cx, 0, 0, w, h * 0.24, w * 0.05); cx.fill(); cx.fillRect(0, h * 0.12, w, h * 0.12);
+          cx.fillStyle = '#ffffff'; cx.font = font(700, h * 0.13, B.font); cx.textAlign = 'center'; cx.direction = 'rtl'; cx.fillText('דצמבר 2026', w / 2, h * 0.17);
+          cx.fillStyle = day === endDay ? '#b8731a' : '#222944'; cx.font = font(800, h * 0.56, B.font); cx.direction = 'ltr'; cx.fillText(String(day), w / 2, h * 0.84); };
+        vCard(ctx, P, CX, CY - 30, CZ - 12, 460, 480, 0.06, 0, 0, page(cur), 3);
+        for (let q = 0; q < 3; q++) { const pt = ((t - ca - 0.15) * (endDay - today + 1) / 1.3) - (cur - today) - q * 0.33; if (tk >= 1 || pt < 0 || pt > 1.2) continue;   // pages in flight
+          const fly = ease(pt / 1.2); vCard(ctx, P, CX + 300 * fly * (q % 2 ? -1 : 1), CY - 30 - 500 * fly, CZ - 12 - 500 * fly, 460, 480, 0.06 - 2.2 * fly, 0.8 * fly * (q % 2 ? 1 : -1), 0.6 * fly, page(Math.max(today, cur - 1)), 2); }
+        if (tk >= 1) { const bt = t - ca - 1.45, [sx, sy] = P(CX, CY - 260, CZ); vBurst(ctx, W, H, bt, 50, 5, sx, sy, -Math.PI / 2, 2.6, 1.1); for (let q = 0; q < 6; q++) vSpark(ctx, sx + Math.cos(q * 1.05 + t) * H * 0.24, sy + H * 0.2 + Math.sin(q * 1.05 + t) * H * 0.2, H * 0.025, 0.5 + 0.5 * Math.sin(t * 6 + q), t + q); }
+      }
+      vConfetti(ctx, W, H, t, 8, 41, { near: true, alpha: 0.8 });
+      const d = vslDaysLeft(pr), heads = [[pr.title_at ?? 0.6, pr.title_text || 'הזדמנות נדירה'], [ga, pr.gap_text || 'המחיר עוד לא משקף את ההתפתחויות'], [la, pr.lock_text || 'מחיר שלא יחזור'], [ca, (pr.cal_text || 'תקף רק עד 31.12') + (d != null ? ` · נשארו ${d} ימים` : '')]];
+      const cur = rhLast(heads.map(([at, text]) => ({ at, text })), t); if (cur) pill(ctx, W, B, cur.text, W / 2, H * 0.1, H * 0.056, { accent: cur.at === ca, alpha: ease((t - cur.at) / 0.3), maxW: W * 0.6 });
+    },
+
+    // vslrealpage + vslrealpage2: the REAL landing page (screenshots in props.src / props.src2) inside a browser window standing in 3D.
+    // The camera dollies and orbits around it while the page scrolls; zooms only on what is said (the webinar, then the meeting booking).
+    // props {src (page top), src2 (meeting section), url_text, shots (camera keys), scroll (keys), highlights[{at, until, rect:[x,y,w,h] in page px, label}], arrow{at, until, x, y}, chips[{at, text}], list{at, items[{at, text}]}}
+    vslrealpage(ctx, g, p, W, H, B) { vslPage(ctx, g, p, W, H, B); },
+    vslrealpage2(ctx, g, p, W, H, B) { vslPage(ctx, g, p, W, H, B); },
+
+    // vslprice: a 3D desk calendar; the camera orbits; on 'בראשון בינואר' the page flips 31.12 -> 1.1 with fireworks and confetti;
+    // the 'במחיר של 2026' tag rolls to 2027 and the land price bar jumps up with an arrow.
+    // props {title_text, flip_at, rise_at, rise_text, tag_before, tag_after}
+    vslprice(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, fa = pr.flip_at ?? 1.7, ra = pr.rise_at ?? 2.8;
+      vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 20, 91, { far: true, alpha: 0.45 });
+      const cm = vKey([[0, { x: -700, y: -380, z: -200, tx: 40, ty: 40, tz: 1300 }], [fa, { x: -260, y: -260, z: 160, tx: 0, ty: 20, tz: 1300 }], [fa + 1.4, { x: 120, y: -220, z: 260, tx: 60, ty: 10, tz: 1300 }], [6, { x: 360, y: -200, z: 300, tx: 80, ty: 10, tz: 1300 }]], t);
+      const P = vLook(W, H, cm), CX = -260, CY = 60, CZ = 1300, fk = clamp((t - fa) / 0.7, 0, 1), fe = fk * fk * (3 - 2 * fk);
+      vBox(ctx, P, CX - 280, CY + 250, CZ, CX + 280, CY + 330, CZ + 300, { front: '#1b2038', side: '#141a30', top: '#2c3354' });
+      const page = (day, mon, year, gold) => (cx, w, h, back) => { cx.fillStyle = back ? '#d4d8e0' : '#fbfaf6'; roundRect(cx, 0, 0, w, h, w * 0.05); cx.fill(); if (back) return;
+        cx.fillStyle = gold ? '#E3A33B' : '#c0392b'; roundRect(cx, 0, 0, w, h * 0.24, w * 0.05); cx.fill(); cx.fillRect(0, h * 0.12, w, h * 0.12);
+        cx.fillStyle = gold ? '#222944' : '#ffffff'; cx.font = font(700, h * 0.13, B.font); cx.textAlign = 'center'; cx.direction = 'rtl'; cx.fillText(`${mon} ${year}`, w / 2, h * 0.17);
+        cx.fillStyle = '#222944'; cx.font = font(800, h * 0.56, B.font); cx.direction = 'ltr'; cx.fillText(String(day), w / 2, h * 0.84); };
+      const PW = 500, PH = 520, top = CY + 250 - PH;
+      vCard(ctx, P, CX, top + PH / 2, CZ - 4, PW, PH, 0, 0, 0, page(1, 'ינואר', 2027, true), 3);
+      const rx = -Math.PI * fe, off = vRot(0, PH / 2, 0, rx, 0, 0);
+      if (fk < 1) vCard(ctx, P, CX + off[0], top + off[1], CZ - 6 + off[2], PW, PH, rx, 0, 0, page(31, 'דצמבר', 2026, false), 3);
+      // the price tag (hanging) and the land price bar
+      const rk = ease((t - ra) / 0.6), roll = ease((t - fa - 0.2) / 0.5), sw = Math.sin(t * 2.1) * 0.06 + (t > fa ? Math.sin((t - fa) * 9) * 0.12 * Math.exp(-(t - fa) * 2) : 0);
+      const TX = 300, TY = -20 - 130 * rk, TZ = 1250;
+      { const [ax, ay] = P(TX, TY - 200, TZ), [bx, by] = P(TX, TY - 60, TZ); ctx.strokeStyle = '#c9ced8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); }
+      vCard(ctx, P, TX, TY, TZ, 520, 150, 0, sw * 2, sw, (cx, w, h) => { cx.save(); cx.shadowColor = 'rgba(0,0,0,0.35)'; cx.shadowBlur = 18; cx.fillStyle = vGold(cx, 0, 0, 0, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill(); cx.restore();
+        cx.fillStyle = '#222944'; cx.beginPath(); cx.arc(w * 0.08, h / 2, h * 0.1, 0, Math.PI * 2); cx.fill();
+        cx.save(); cx.beginPath(); cx.rect(w * 0.15, 0, w * 0.82, h); cx.clip(); cx.font = font(800, h * 0.42, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillStyle = '#222944';
+        cx.fillText(pr.tag_before || 'במחיר של 2026', w * 0.56, h * 0.65 - roll * h); cx.fillText(pr.tag_after || 'במחיר של 2027', w * 0.56, h * 1.65 - roll * h); cx.restore(); }, 4);
+      if (rk > 0) { const [ax, ay, as] = P(TX + 330, TY + 10, TZ); const s = H * 0.075 * clamp(as, 0.7, 1.4), bob = Math.sin(t * 6) * H * 0.01; ctx.save(); ctx.globalAlpha = rk; ctx.fillStyle = '#2BB3A3';
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = s * 0.3; ctx.beginPath(); ctx.moveTo(ax, ay - s + bob); ctx.lineTo(ax + s * 0.7, ay + bob); ctx.lineTo(ax + s * 0.25, ay + bob); ctx.lineTo(ax + s * 0.25, ay + s * 0.8 + bob); ctx.lineTo(ax - s * 0.25, ay + s * 0.8 + bob); ctx.lineTo(ax - s * 0.25, ay + bob); ctx.lineTo(ax - s * 0.7, ay + bob); ctx.closePath(); ctx.fill(); ctx.restore();
+        for (let q = 0; q < 3; q++) vSpark(ctx, ax - s * (1.2 + q * 0.8), ay - s * (0.2 + (q % 2) * 0.6), s * 0.3, (0.5 + 0.5 * Math.sin(t * 6 + q)) * rk, t + q); }
+      // midnight: fireworks + confetti burst
+      const bt = t - fa - 0.35;
+      if (bt > 0) { [[0.25, 0.3, 0], [0.72, 0.24, 0.25], [0.5, 0.18, 0.5]].forEach(([fx, fy, d], q) => { const ft = bt - d; if (ft < 0 || ft > 1.6) return; const R = H * 0.16 * ease(ft / 0.8), a = clamp((1.6 - ft) / 0.8, 0, 1);
+          for (let s = 0; s < 18; s++) { const an = s / 18 * Math.PI * 2 + q, col = VSL_CONF[(s + q) % 4]; ctx.strokeStyle = col; ctx.globalAlpha = a; ctx.lineWidth = H * 0.004; ctx.beginPath();
+            ctx.moveTo(W * fx + Math.cos(an) * R * 0.55, H * fy + Math.sin(an) * R * 0.55 + ft * ft * H * 0.05); ctx.lineTo(W * fx + Math.cos(an) * R, H * fy + Math.sin(an) * R + ft * ft * H * 0.05); ctx.stroke(); } ctx.globalAlpha = 1; });
+        vBurst(ctx, W, H, bt, 70, 3, W * 0.02, H * 0.9, -Math.PI / 3, 0.9, 1.6); vBurst(ctx, W, H, bt, 70, 9, W * 0.98, H * 0.9, -Math.PI * 2 / 3, 0.9, 1.6); }
+      vConfetti(ctx, W, H, t, 8, 61, { near: true, alpha: 0.8 });
+      pill(ctx, W, B, pr.title_text || 'זה הזמן לפעול', W / 2, H * 0.1, H * 0.06, { alpha: ease((t - 0.05) / 0.3), maxW: W * 0.56 });
+      if (t >= ra - 0.05) pill(ctx, W, B, pr.rise_text || 'ב־1.1 מחיר הקרקע עולה', W / 2, H * 0.89, H * 0.052, { accent: true, alpha: ease((t - ra) / 0.3), maxW: W * 0.7 });
+    },
+
+    // vslend: closing screen in the page's style: gold gradient lines on navy plates floating in 3D, 3D chevrons pulsing down, confetti bursting
+    // from the sides, a sparkling 'עד 31.12' badge beside the arrow. Holds ~5 s after the last word (the logo is a separate 'logo' overlay).
+    // props {line1, line2, line2_at, badge_text, burst2_at, marks}
+    vslend(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, l2 = pr.line2_at ?? 3.8;
+      vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 40, 13, { far: true, alpha: 0.55 });
+      const cm = vKey([[0, { x: 220, y: -160, z: -500 }], [3, { x: 60, y: -60, z: -150 }], [12, { x: -140, y: -20, z: 60 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 40, tz: 1300 });
+      const k1 = ease((t + 0.3) / 0.7);
+      if (k1 > 0) vCard(ctx, P, 0, -250, 1300 + 900 * (1 - k1), 1350, 210, 0.05 * Math.sin(t * 0.9), 0.08 * Math.sin(t * 0.6) + 0.5 * (1 - k1), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line1 || 'כל המידע נמצא כאן למטה', { size: 0.5 }), 6);
+      // chevrons: three gold Vs travelling down and toward the camera, looping
+      for (let q = 0; q < 3; q++) { const ph = ((t * 0.9 + q / 3) % 1), y = -40 + ph * 240, z = 1300 - ph * 250, a = Math.sin(ph * Math.PI) * ease((t - 0.5) / 0.4), [ax, ay, s] = P(0, y, z), hw = 110 * s, hh = 55 * s;
+        ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = vGold(ctx, ax - hw, ay - hh, ax + hw, ay + hh); ctx.lineWidth = 26 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(ax - hw, ay - hh); ctx.lineTo(ax, ay + hh); ctx.lineTo(ax + hw, ay - hh); ctx.stroke(); ctx.restore(); }
+      // the badge beside the arrow
+      const bk = ease((t - 0.8) / 0.5);
+      if (bk > 0) { const [bx, by, s] = P(-420, 90, 1300); vCard(ctx, P, -430, 90, 1300, 330, 120, 0, 0.12 * Math.sin(t * 1.3), -0.08 + 0.04 * Math.sin(t * 2), (cx, w, h) => {
+          cx.save(); cx.globalAlpha *= bk; cx.shadowColor = 'rgba(255,214,120,0.6)'; cx.shadowBlur = h * 0.4; cx.fillStyle = vGold(cx, 0, 0, w, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill(); cx.shadowColor = 'transparent';
+          cx.fillStyle = '#222944'; cx.font = font(800, h * 0.5, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillText(pr.badge_text || 'עד 31.12', w / 2, h * 0.67); cx.restore(); }, 2);
+        for (let q = 0; q < 3; q++) vSpark(ctx, bx + (q - 1) * 150 * s, by - 80 * s + (q % 2) * 140 * s, H * 0.02, (0.5 + 0.5 * Math.sin(t * 5 + q * 2)) * bk, t + q); }
+      const k2 = ease((t - l2) / 0.7);
+      if (k2 > 0) vCard(ctx, P, 0, 400, 1300 + 700 * (1 - k2), 1200, 170, 0.04 * Math.sin(t * 0.8), -0.06 * Math.sin(t * 0.7) - 0.4 * (1 - k2), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line2 || 'אמיר מחכה לכם לפגישה', { size: 0.46, gold: false, fill: '#E3A33B', color: '#222944' }), 6);
+      vBurst(ctx, W, H, t - 0.2, 60, 21, -W * 0.02, H * 0.75, -Math.PI / 4, 0.9, 1.7); vBurst(ctx, W, H, t - 0.2, 60, 23, W * 1.02, H * 0.75, -Math.PI * 3 / 4, 0.9, 1.7);
+      const b2 = pr.burst2_at ?? l2; vBurst(ctx, W, H, t - b2, 50, 25, -W * 0.02, H * 0.6, -Math.PI / 5, 0.9, 1.5); vBurst(ctx, W, H, t - b2, 50, 27, W * 1.02, H * 0.6, -Math.PI * 4 / 5, 0.9, 1.5);
+      vConfetti(ctx, W, H, t, 12, 17, { near: true, alpha: 0.85 });
+    },
+
+    // vslbadge (overlay, whole video): a gold 'עד 31.12' tag with a sparkle and the days left. props {text, end (ISO), days, hide[[a,b]] (seconds from start), x, y}
+    vslbadge(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, T = g.start + t; let a = ease(t / 0.5) * (1 - ease(p.outT / 0.3));
+      for (const [h0, h1] of pr.hide || []) a *= 1 - Math.min(ease((T - h0) / 0.3), 1 - ease((T - h1) / 0.3));
+      if (a <= 0.01) return;
+      const d = vslDaysLeft(pr), px = H * 0.042, x = W * (pr.x ?? 0.03), y = H * (pr.y ?? 0.045);
+      ctx.save(); ctx.globalAlpha = a; ctx.font = font(800, px, B.font); ctx.direction = 'rtl';
+      const txt = pr.text || 'עד 31.12', tw = ctx.measureText(txt).width, bw = tw + px * 1.6, bh = px * 1.55, gl = 0.5 + 0.5 * Math.sin(t * 2.4);
+      ctx.shadowColor = `rgba(255,210,110,${0.35 + 0.35 * gl})`; ctx.shadowBlur = px * (0.6 + 0.6 * gl); ctx.fillStyle = vGold(ctx, x, y, x + bw, y + bh); roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.save(); ctx.beginPath(); roundRect(ctx, x, y, bw, bh, bh / 2); ctx.clip(); const sx = x - bw + ((t * 0.45) % 1.6) * bw * 2; const sh = ctx.createLinearGradient(sx, 0, sx + bw * 0.35, 0);
+      sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sh; ctx.fillRect(x, y, bw, bh); ctx.restore();
+      ctx.fillStyle = '#222944'; ctx.textAlign = 'center'; ctx.fillText(txt, x + bw / 2, y + bh * 0.68);
+      vSpark(ctx, x + bw - px * 0.1, y + px * 0.1, px * 0.55, 0.6 + 0.4 * Math.sin(t * 5), t);
+      if (d != null) { const s2 = `נשארו ${d} ימים`, p2 = px * 0.72; ctx.font = font(600, p2, B.font); const w2 = ctx.measureText(s2).width + p2 * 1.2, h2 = p2 * 1.5;
+        ctx.fillStyle = 'rgba(28,32,52,0.94)'; roundRect(ctx, x + (bw - w2) / 2, y + bh + px * 0.25, w2, h2, h2 / 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.fillText(s2, x + bw / 2, y + bh + px * 0.25 + h2 * 0.68); }
+      ctx.restore();
+    },
+    // vslchip (overlay): a small pill; '{n}' in the text is replaced by props.units_left (e.g. '{n} יחידות אחרונות' — update units_left to 10 later)
+    // props {text, units_left, x, y (fractions), align (right|left|center), size (fraction of H), accent}
+    vslchip(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, a = ease(p.inT / 0.4) * (1 - ease(p.outT / 0.3)); if (a <= 0) return;
+      const txt = String(pr.text || '{n} יחידות אחרונות').replace('{n}', pr.units_left != null ? pr.units_left : 12);
+      pill(ctx, W, B, txt, W * (pr.x ?? 0.03), H * (pr.y ?? 0.2), H * (pr.size || 0.034), { align: pr.align || 'left', accent: pr.accent, alpha: a, maxW: W * 0.4 });
+    },
     // logo: the official file (never redrawn). props {src, h (fraction of the height, ≥ 120 px), x, y (fractions, top-left corner)}
     logo(ctx, g, p, W, H, B) {
       const img = graphicImages.get(g.props.src); if (!img || !img.naturalWidth) return;
@@ -2691,7 +3098,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1, vslcliche: 1, vslcoast: 1, vslgap: 1, vslrealpage: 1, vslrealpage2: 1, vslprice: 1, vslend: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
