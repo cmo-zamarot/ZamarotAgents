@@ -22,7 +22,7 @@
     const media = { videos: new Map(), images: new Map() };
     const jobs = [];
     for (const g of tl.graphics || []) {
-      for (const src of [g.props && g.props.src, g.props && g.props.src2]) {   // src2: a second image (e.g. a later part of the same page)
+      for (const src of [g.props && g.props.src, g.props && g.props.src2, g.props && g.props.thumb]) {   // src2: a second image (e.g. a later part of the same page); thumb: a picture placed inside it
         if (!src || graphicImages.has(src)) continue;
         const img = new Image(); img.crossOrigin = 'anonymous'; graphicImages.set(src, img);
         jobs.push(new Promise((res) => { img.onload = res; img.onerror = res; img.src = src; }));
@@ -351,10 +351,15 @@
   }
   // a flat card in 3D: centre (cx, cy, cz), w×h world units, rotations; draw(ctx, w, h, back) paints it in local units (0,0 = top-left).
   // n vertical strips keep the perspective true across the width.
-  function vCard(ctx, P, cx, cy, cz, w, h, rx, ry, rz, draw, n) {
+  function vCard(ctx, P, cx, cy, cz, w, h, rx, ry, rz, draw, n, sh) {
+    // sh {color, blur, dy} (card units): a soft shadow/glow drawn on the screen behind the card. Shadows painted inside the card itself were cut at the
+    // card's rectangle and showed in its corners (and the semi-transparent pixels doubled on the grid seams), so card contents draw no shadow of their own.
     const pt = (x, y) => { const r = vRot(x - w / 2, y - h / 2, 0, rx, ry, rz); return P(cx + r[0], cy + r[1], cz + r[2]); };
     const c0 = pt(0, 0), c1 = pt(w, 0), c2 = pt(0, h), c3 = pt(w, h); if (c0[3] < 20 || c1[3] < 20 || c2[3] < 20 || c3[3] < 20) return;
     const back = ((c1[0] - c0[0]) * (c2[1] - c0[1]) - (c1[1] - c0[1]) * (c2[0] - c0[0])) < 0;
+    if (sh) { const sc = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / w, oy = (sh.dy || 0) * sc, r = Math.min(w, h) * (sh.r ?? 0.3), q = [];
+      for (const [x, y] of [[r, 0], [w - r, 0], [w, r], [w, h - r], [w - r, h], [r, h], [0, h - r], [0, r]]) { const v = pt(x, y); q.push([v[0], v[1] + oy]); }
+      ctx.save(); ctx.filter = `blur(${Math.max(1, sh.blur * sc).toFixed(1)}px)`; rhPoly(ctx, q, sh.color || 'rgba(0,0,0,0.35)'); ctx.restore(); }
     if (!n || n <= 1) { ctx.save(); ctx.transform((c1[0] - c0[0]) / w, (c1[1] - c0[1]) / w, (c2[0] - c0[0]) / h, (c2[1] - c0[1]) / h, c0[0], c0[1]); draw(ctx, w, h, back); ctx.restore(); return; }
     // true perspective: paint the card flat into a buffer, then map it through a grid of small affine cells
     const q = 1.5, bw = Math.ceil(w * q), bh = Math.ceil(h * q);
@@ -421,8 +426,8 @@
   }
   // a solid text plate in local (card) units: navy fill, gold border, text centred
   function vPlate(c, B, w, h, txt, o) {
-    o = o || {}; c.save(); c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = h * 0.25; c.shadowOffsetY = h * 0.06;
-    c.fillStyle = o.fill || '#1c2240'; roundRect(c, 0, 0, w, h, h * (o.r || 0.28)); c.fill(); c.shadowColor = 'transparent';
+    o = o || {}; c.save();   // its shadow is drawn by vCard (sh), outside the card
+    c.fillStyle = o.fill || '#1c2240'; roundRect(c, 0, 0, w, h, h * (o.r || 0.28)); c.fill();
     c.lineWidth = Math.max(2, h * 0.04); c.strokeStyle = vGold(c, 0, 0, w, h); c.stroke();
     c.font = font(o.weight || 700, h * (o.size || 0.5), B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.88);
     c.fillStyle = o.gold === false ? (o.color || '#ffffff') : vGold(c, 0, h * 0.15, 0, h * 0.85); c.fillText(txt, w / 2, h * (o.base || 0.66)); c.restore();
@@ -456,6 +461,10 @@
         if (i1 && i1.naturalWidth) { const y0 = clamp(s + off - 20, 0, h1), y1 = clamp(s + off + VH + 20, 0, h1); if (y1 > y0) c.drawImage(i1, 0, y0 * i1.naturalHeight / h1, i1.naturalWidth, (y1 - y0) * i1.naturalHeight / h1, 0, BAR + (y0 - s - off) * sc, w, (y1 - y0) * sc); }
         if (i2 && i2.naturalWidth) { const h2 = i2.naturalHeight * 1440 / i2.naturalWidth, y0 = clamp(s + off - 20 - h1, 0, h2), y1 = clamp(s + off + VH + 20 - h1, 0, h2); if (y1 > y0) c.drawImage(i2, 0, y0 * i2.naturalWidth / 1440, i2.naturalWidth, (y1 - y0) * i2.naturalWidth / 1440, 0, BAR + (h1 + y0 - s - off) * sc, w, (y1 - y0) * sc); } };
       blit(0, 1); if (speed > 900) { const o = Math.min(120, speed * 0.02); blit(o, 0.3); blit(-o, 0.3); } c.globalAlpha = 1;
+      // props.thumb: the cover frame of this very video, inside the page's (still empty) video player; thumb_rect [x, y, w, h] in page px
+      const it = pr.thumb ? graphicImages.get(pr.thumb) : null, tr = pr.thumb_rect || [288, 586, 860, 484];
+      if (it && it.naturalWidth) { const [x0, y0] = lp(tr[0], tr[1]), tw2 = tr[2] * sc, th2 = tr[3] * sc; if (y0 < h && y0 + th2 > BAR) {
+        c.save(); c.beginPath(); c.roundRect(x0, y0, tw2, th2, 24 * sc); c.clip(); c.drawImage(it, x0, y0, tw2, th2); c.restore(); } }
       for (const hl of pr.highlights || []) { const k = ease((t - hl.at) / 0.4) * (1 - ease((t - (hl.until ?? 99)) / 0.3)); if (k <= 0) continue;
         const [x0, y0] = lp(hl.rect[0], hl.rect[1]), pw = hl.rect[2] * sc, ph = hl.rect[3] * sc, gl = 0.5 + 0.5 * Math.sin(t * 5);
         c.save(); c.globalAlpha = k; c.fillStyle = `rgba(0,0,0,${0.28 * k})`; c.beginPath(); c.rect(0, BAR, w, h - BAR); c.roundRect(x0, y0, pw, ph, 24); c.fill('evenodd');
@@ -2831,7 +2840,7 @@
         const d = vSlerp(5200, 1250, ck), wob = (1 - ck) * 0.6 + Math.sin(t * 1.2) * 0.04;
         const Pc = vLook(W, H, { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1000 });
         ctx.save(); ctx.globalAlpha = ease((t - ca) / 0.3);
-        vCard(ctx, Pc, 0, -10 + 30 * (1 - ck), d, 1300, 250, 0.08 * (1 - ck), wob, -0.04 * (1 - ck), (cx, w, h) => vPlate(cx, B, w, h, pr.clean_text || 'אנחנו אומרים את זה רק כי זה נכון', { size: 0.4, base: 0.63 }), 6);
+        vCard(ctx, Pc, 0, -10 + 30 * (1 - ck), d, 1300, 250, 0.08 * (1 - ck), wob, -0.04 * (1 - ck), (cx, w, h) => vPlate(cx, B, w, h, pr.clean_text || 'אנחנו אומרים את זה רק כי זה נכון', { size: 0.4, base: 0.63 }), 6, { blur: 62, dy: 15, r: 0.28 });
         ctx.restore();
         vSpark(ctx, W * 0.5 + 640 * 1250 / d * 1.0, H * 0.5 - 120, H * 0.03, ease((t - ca - 0.7) / 0.3) * (0.6 + 0.4 * Math.sin(t * 7)), t);
       }
@@ -2847,9 +2856,27 @@
         [cEnd, { k: 0.058, tilt: 0.98, yaw: 0.08, ox: -0.5, oy: 1.6 }], [dep + 0.2, { k: 0.05, tilt: 0.9, yaw: 0.2, ox: 0.2, oy: 1.4 }], [dep + 3, { k: 0.044, tilt: 0.82, yaw: 0.32, ox: 0.3, oy: 1.3 }]], t);
       const k = W * cm.k, P = rhCam(W, { cx: W * 0.5, cy: H * 0.56, k, tilt: cm.tilt, yaw: cm.yaw + 0.01 * t, ox: cm.ox, oy: cm.oy, D: W * 1.3 });
       const sk = ctx.createLinearGradient(0, 0, 0, H * 0.6); sk.addColorStop(0, '#222944'); sk.addColorStop(0.6, '#4a4f76'); sk.addColorStop(1, '#e7b46a'); ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
-      rhQuad(ctx, P, -40, -20, -3.5, 30, 0, '#1f5d86'); rhQuad(ctx, P, -3.6, -20, -2.7, 30, 0, '#ecdcb0'); rhQuad(ctx, P, -2.7, -20, 20, 30, 0, '#d7d4c4');
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1.5, k * 0.04);   // waves running to the shore
-      for (let q = 0; q < 14; q++) { const x = -3.7 - ((q * 1.3 + t * 0.9) % 16), A = P(x, -20, 0), Bq = P(x, 30, 0); ctx.globalAlpha = clamp((x + 19.7) / 6, 0, 1) * 0.6; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); } ctx.globalAlpha = 1;
+      // the sea: depth bands (deep blue far out -> turquoise in the shallows), swell lines rolling in with whitecaps, glints of the low sun
+      const SH = -3.6, seaCol = (u) => { const A = [22, 62, 104], Bc = [32, 104, 146], C = [52, 160, 172]; const m = u < 0.6 ? [A, Bc, u / 0.6] : [Bc, C, (u - 0.6) / 0.4];
+        return `rgb(${m[0].map((v, i) => Math.round(v + (m[1][i] - v) * m[2])).join(',')})`; };
+      for (let q = 0; q < 14; q++) { const u0 = q / 14, u1 = (q + 1) / 14, x0 = -40 + (SH + 0.05 + 40) * Math.pow(u0, 0.55), x1 = -40 + (SH + 0.05 + 40) * Math.pow(u1, 0.55); rhQuad(ctx, P, x0, -45, x1, 55, 0, seaCol(u1)); }
+      rhQuad(ctx, P, SH, -45, -2.7, 55, 0, '#ecdcb0'); rhQuad(ctx, P, -2.7, -45, 30, 55, 0, '#d7d4c4');
+      const wx = (y, ph, q) => 0.28 * Math.sin(y * 0.55 + q * 1.7 + t * 0.8) + 0.12 * Math.sin(y * 1.7 + q * 0.9 - t * 1.3);
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 16; q++) { const ph = ((q / 16) + t * 0.07) % 1, xb = SH - 0.25 - 22 * Math.pow(1 - ph, 1.6), fade = clamp(ph * 4, 0, 1) * clamp((1 - ph) * 12, 0, 1);
+        if (fade <= 0.02) continue;
+        for (let j = -20; j < 30; j += 0.8) { const y2 = j + 0.8, a0 = P(xb + wx(j, ph, q), j, 0), a1 = P(xb + wx(y2, ph, q), y2, 0), cap = 0.5 + 0.5 * Math.sin(j * 0.9 + q * 2.3 + t * 1.1);
+          ctx.strokeStyle = `rgba(8,34,62,${0.22 * fade})`; ctx.lineWidth = Math.max(1, k * 0.07 * a0[2]); const b0 = P(xb - 0.3 + wx(j, ph, q), j, 0), b1 = P(xb - 0.3 + wx(y2, ph, q), y2, 0);   // the trough in front of each swell
+          ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${(0.25 + 0.6 * cap * cap * ph) * fade})`; ctx.lineWidth = Math.max(1.2, k * (0.04 + 0.08 * cap * ph) * a0[2]);   // crest, whiter where it breaks
+          ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke(); } }
+      // the shoreline: water washing up the sand and back, with a foam edge and a second foam line just behind it
+      const wash = 0.22 + 0.22 * Math.sin(t * 1.1), edge = (y, o) => SH + wash + o + 0.1 * Math.sin(y * 1.3 + t * 2) + 0.05 * Math.sin(y * 3.1 - t);
+      { const pts = []; for (let j = -20; j <= 30; j += 0.5) pts.push(P(edge(j, 0), j, 0)); for (let j = 30; j >= -20; j -= 0.5) pts.push(P(SH - 0.6, j, 0)); rhPoly(ctx, pts, 'rgba(120,200,205,0.75)'); }
+      [[0, 0.95, 0.11], [-0.55 - 0.2 * Math.sin(t * 1.1 + 1), 0.6, 0.07]].forEach(([o, al, lw]) => { ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = Math.max(1.5, k * lw); ctx.beginPath();
+        for (let j = -20; j <= 30; j += 0.5) { const q2 = P(edge(j, o), j, 0); j === -20 ? ctx.moveTo(q2[0], q2[1]) : ctx.lineTo(q2[0], q2[1]); } ctx.stroke(); });
+      for (let q = 0; q < 60; q++) { const gx = -4.5 - rhRand(q * 3 + 1) * 24, gy = -20 + rhRand(q * 3 + 2) * 50, fl = Math.pow(Math.max(0, Math.sin(t * (2 + rhRand(q) * 2) + q * 7.1)), 6); if (fl < 0.05) continue;
+        const [sx, sy, ss] = P(gx, gy, 0), r = k * 0.16 * ss * fl; ctx.fillStyle = `rgba(255,240,205,${0.9 * fl})`; ctx.beginPath(); ctx.moveTo(sx - r * 2, sy); ctx.lineTo(sx, sy - r * 0.5); ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx, sy + r * 0.5); ctx.closePath(); ctx.fill(); }
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, k * 0.09);   // roads
       [[2.2, -20, 2.2, 30], [6.4, -20, 6.4, 30], [-2.4, 5.6, 14, 5.6], [-2.4, -2.2, 14, -2.2], [-2.4, 12, 14, 12]].forEach(([a, b2, c, d]) => { const A = P(a, b2, 0), Bq = P(c, d, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.stroke(); });
       // the zone
@@ -2907,7 +2934,7 @@
       const pr = g.props || {}, t = p.inT, ga = pr.gap_at ?? 3.3, la = pr.lock_at ?? 5.6, ca = pr.cal_at ?? 7.5;
       vslBg(ctx, W, H, t); vConfetti(ctx, W, H, t, 18, 31, { far: true, alpha: 0.4 });
       const cm = vKey([[0, { x: -1500, y: -520, z: -300, tx: -300, ty: 60, tz: 700 }], [ga, { x: -200, y: -360, z: -900, tx: 250, ty: 20, tz: 450 }], [la, { x: 500, y: -240, z: -350, tx: 760, ty: 80, tz: 500 }],
-        [ca, { x: 700, y: -250, z: -420, tx: 980, ty: 80, tz: 480 }], [ca + 0.9, { x: 1500, y: -200, z: -330, tx: 1760, ty: 40, tz: 520 }], [ca + 4, { x: 1640, y: -160, z: -120, tx: 1760, ty: 40, tz: 520 }]], t);
+        [ca - 1.3, { x: 700, y: -250, z: -420, tx: 980, ty: 80, tz: 480 }], [ca - 0.3, { x: 1500, y: -200, z: -360, tx: 1760, ty: -40, tz: 520 }], [ca + 3, { x: 1620, y: -170, z: -280, tx: 1760, ty: -50, tz: 520 }]], t);
       const P = vLook(W, H, Object.assign(cm, { roll: -0.02 }));
       const X0 = -900, X1 = 900, FL = 340, Z0 = 500, Z1 = 600, prog = ease(t / 2.6), xe = X0 + (X1 - X0) * prog;
       const val = (x) => FL - 70 - 520 * Math.pow((x - X0) / (X1 - X0), 1.6), PR = FL - 90;
@@ -2929,9 +2956,13 @@
       // milestones on the value line (gold beacons)
       [0.35, 0.62, 0.86].forEach((f, q) => { const x = X0 + (X1 - X0) * f; if (x > xe) return; const [bx, by] = P(x, val(x) - 40, Z0 + 40); vSpark(ctx, bx, by, H * 0.022, 0.7 + 0.3 * Math.sin(t * 5 + q), t * 0.7 + q); });
       // labels at the line ends (small pills, attached to the 3D points)
-      if (prog > 0.4) { const [vx, vy] = P(xe, val(xe) - 70, Z0 + 40), [qx, qy] = P(xp, PR + 80, Z0 - 40);
-        if (vx < W * 0.97 && vx > W * 0.03 && t < ca + 0.3) pill(ctx, W, B, pr.value_label || 'שווי הקרקע', vx, vy, H * 0.036, { accent: true, alpha: ease((prog - 0.4) / 0.3) * (1 - ease((t - ca) / 0.3)) });
-        if (qx < W * 0.97 && qx > W * 0.03 && t < ca + 0.3) pill(ctx, W, B, pr.price_label || 'המחיר שלנו', qx, qy, H * 0.036, { alpha: ease((prog - 0.4) / 0.3) * (1 - ease((t - ca) / 0.3)) }); }
+      if (prog > 0.4) { const [qx, qy] = P(xp, PR + 80, Z0 - 40), xa = X0 + (X1 - X0) * 0.55, va = ease((prog - 0.55) / 0.3) * (1 - ease((t - ca + 1.3) / 0.3));
+        // the value tag stands beside the wall (above its lower, left part) with a short leader line to the ribbon, so the peak stays clean
+        if (va > 0 && xe > xa) { const [ax, ay] = P(xa, val(xa) - 10, Z0 + 40), [vx, vy] = P(xa - 330, val(xa) - 210, Z0 + 40);
+          if (vx < W * 0.95 && vx > W * 0.05) { ctx.save(); ctx.globalAlpha = va; ctx.strokeStyle = '#fff3c8'; ctx.lineWidth = H * 0.003; ctx.beginPath(); ctx.moveTo(vx, vy); ctx.lineTo(ax, ay); ctx.stroke();
+            ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(ax, ay, H * 0.007, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            pill(ctx, W, B, pr.value_label || 'שווי הקרקע', vx, vy, H * 0.036, { accent: true, alpha: va }); } }
+        if (qx < W * 0.97 && qx > W * 0.03 && t < ca - 1) pill(ctx, W, B, pr.price_label || 'המחיר שלנו', qx, qy, H * 0.036, { alpha: ease((prog - 0.4) / 0.3) * (1 - ease((t - ca + 1.3) / 0.3)) }); }
       // padlock on the price end
       const lk = ease((t - la) / 0.45);
       if (lk > 0) { const [lx, ly, ls] = P(X1 + 90, PR - 70, Z0), s = H * 0.11 * clamp(ls, 0.6, 1.6), drop = (1 - lk) * H * 0.3, sh = ease((t - la - 0.45) / 0.25);
@@ -2941,18 +2972,20 @@
         ctx.fillStyle = '#222944'; ctx.beginPath(); ctx.arc(0, s * 0.02, s * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-s * 0.035, s * 0.02, s * 0.07, s * 0.2); ctx.restore();
         if (sh > 0 && sh < 1) vSpark(ctx, lx + s * 0.5, ly - s * 0.5, s * 0.4, Math.sin(sh * Math.PI), t); }
       // the desk calendar: pages tear off from today to 31
-      const CX = 1760, CY = 40, CZ = 520, cal = ease((t - ca + 0.6) / 0.6);
+      const CX = 1760, CY = 40, CZ = 520, cal = ease((t - ca + 1.6) / 0.6);
       if (cal > 0) {
         vBox(ctx, P, CX - 260, CY + 220, CZ - 10, CX + 260, CY + 300, CZ + 260, { front: '#1b2038', side: '#141a30', top: '#2a3150' });
-        const today = pr.today_day || 17, endDay = 31, tk = clamp((t - ca - 0.15) / 1.3, 0, 1), cur = Math.min(endDay, today + Math.floor(tk * (endDay - today + 1)));
+        // few pages and slow: today -> a week later -> 31, each readable; the page lifts and flies off over 1.1 s, then 31 holds to the end
+        const today = pr.today_day || 17, endDay = 31, days = [today, Math.min(endDay - 1, today + 7), endDay].filter((v, q, a) => a.indexOf(v) === q), tears = days.slice(1).map((_, q) => ca - 0.1 + q * 0.85);
+        const turned = tears.filter((x) => t >= x).length, cur = days[turned];
         const page = (day) => (cx, w, h, back) => { cx.fillStyle = back ? '#d9dce3' : '#fbfaf6'; roundRect(cx, 0, 0, w, h, w * 0.05); cx.fill(); if (back) return;
           cx.fillStyle = '#c0392b'; roundRect(cx, 0, 0, w, h * 0.24, w * 0.05); cx.fill(); cx.fillRect(0, h * 0.12, w, h * 0.12);
           cx.fillStyle = '#ffffff'; cx.font = font(700, h * 0.13, B.font); cx.textAlign = 'center'; cx.direction = 'rtl'; cx.fillText('דצמבר 2026', w / 2, h * 0.17);
-          cx.fillStyle = day === endDay ? '#b8731a' : '#222944'; cx.font = font(800, h * 0.56, B.font); cx.direction = 'ltr'; cx.fillText(String(day), w / 2, h * 0.84); };
+          cx.fillStyle = day === endDay ? '#b8731a' : '#222944'; cx.font = font(800, h * 0.6, B.font); cx.direction = 'ltr'; cx.fillText(String(day), w / 2, h * 0.86); };
         vCard(ctx, P, CX, CY - 30, CZ - 12, 460, 480, 0.06, 0, 0, page(cur), 3);
-        for (let q = 0; q < 3; q++) { const pt = ((t - ca - 0.15) * (endDay - today + 1) / 1.3) - (cur - today) - q * 0.33; if (tk >= 1 || pt < 0 || pt > 1.2) continue;   // pages in flight
-          const fly = ease(pt / 1.2); vCard(ctx, P, CX + 300 * fly * (q % 2 ? -1 : 1), CY - 30 - 500 * fly, CZ - 12 - 500 * fly, 460, 480, 0.06 - 2.2 * fly, 0.8 * fly * (q % 2 ? 1 : -1), 0.6 * fly, page(Math.max(today, cur - 1)), 2); }
-        if (tk >= 1) { const bt = t - ca - 1.45, [sx, sy] = P(CX, CY - 260, CZ); vBurst(ctx, W, H, bt, 50, 5, sx, sy, -Math.PI / 2, 2.6, 1.1); for (let q = 0; q < 6; q++) vSpark(ctx, sx + Math.cos(q * 1.05 + t) * H * 0.24, sy + H * 0.2 + Math.sin(q * 1.05 + t) * H * 0.2, H * 0.025, 0.5 + 0.5 * Math.sin(t * 6 + q), t + q); }
+        tears.forEach((at, q) => { const pt = (t - at) / 1.1; if (pt < 0 || pt > 1) return;   // the page that was just torn, in flight
+          const fly = ease(pt), sd = q % 2 ? -1 : 1; vCard(ctx, P, CX + 260 * fly * sd, CY - 30 - 420 * fly, CZ - 12 - 380 * fly, 460, 480, 0.06 - 1.6 * fly, 0.6 * fly * sd, 0.35 * fly * sd, page(days[q]), 3); });
+        if (turned === days.length - 1) { const bt = t - tears[tears.length - 1], [sx, sy] = P(CX, CY - 260, CZ); vBurst(ctx, W, H, bt - 0.15, 50, 5, sx, sy, -Math.PI / 2, 2.6, 1.1); for (let q = 0; q < 6; q++) vSpark(ctx, sx + Math.cos(q * 1.05 + t) * H * 0.24, sy + H * 0.2 + Math.sin(q * 1.05 + t) * H * 0.2, H * 0.025, (0.5 + 0.5 * Math.sin(t * 6 + q)) * ease(bt / 0.3), t + q); }
       }
       vConfetti(ctx, W, H, t, 8, 41, { near: true, alpha: 0.8 });
       const d = vslDaysLeft(pr), heads = [[pr.title_at ?? 0.6, pr.title_text || 'הזדמנות נדירה'], [ga, pr.gap_text || 'המחיר עוד לא משקף את ההתפתחויות'], [la, pr.lock_text || 'מחיר שלא יחזור'], [ca, (pr.cal_text || 'תקף רק עד 31.12') + (d != null ? ` · נשארו ${d} ימים` : '')]];
@@ -2961,7 +2994,7 @@
 
     // vslrealpage + vslrealpage2: the REAL landing page (screenshots in props.src / props.src2) inside a browser window standing in 3D.
     // The camera dollies and orbits around it while the page scrolls; zooms only on what is said (the webinar, then the meeting booking).
-    // props {src (page top), src2 (meeting section), url_text, shots (camera keys), scroll (keys), highlights[{at, until, rect:[x,y,w,h] in page px, label}], arrow{at, until, x, y}, chips[{at, text}], list{at, items[{at, text}]}}
+    // props {src (page top), src2 (meeting section), url_text, shots (camera keys), scroll (keys), highlights[{at, until, rect:[x,y,w,h] in page px, label}], arrow{at, until, x, y}, chips[{at, text}], list{at, items[{at, text}]}, thumb (cover image drawn in the page's video player), thumb_rect [x,y,w,h] page px}
     vslrealpage(ctx, g, p, W, H, B) { vslPage(ctx, g, p, W, H, B); },
     vslrealpage2(ctx, g, p, W, H, B) { vslPage(ctx, g, p, W, H, B); },
 
@@ -2986,10 +3019,11 @@
       const rk = ease((t - ra) / 0.6), roll = ease((t - fa - 0.2) / 0.5), sw = Math.sin(t * 2.1) * 0.06 + (t > fa ? Math.sin((t - fa) * 9) * 0.12 * Math.exp(-(t - fa) * 2) : 0);
       const TX = 300, TY = -20 - 130 * rk, TZ = 1250;
       { const [ax, ay] = P(TX, TY - 200, TZ), [bx, by] = P(TX, TY - 60, TZ); ctx.strokeStyle = '#c9ced8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); }
-      vCard(ctx, P, TX, TY, TZ, 520, 150, 0, sw * 2, sw, (cx, w, h) => { cx.save(); cx.shadowColor = 'rgba(0,0,0,0.35)'; cx.shadowBlur = 18; cx.fillStyle = vGold(cx, 0, 0, 0, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill(); cx.restore();
+      vCard(ctx, P, TX, TY, TZ, 520, 150, 0, sw * 2, sw, (cx, w, h) => { cx.fillStyle = vGold(cx, 0, 0, 0, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill();
         cx.fillStyle = '#222944'; cx.beginPath(); cx.arc(w * 0.08, h / 2, h * 0.1, 0, Math.PI * 2); cx.fill();
-        cx.save(); cx.beginPath(); cx.rect(w * 0.15, 0, w * 0.82, h); cx.clip(); cx.font = font(800, h * 0.42, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillStyle = '#222944';
-        cx.fillText(pr.tag_before || 'במחיר של 2026', w * 0.56, h * 0.65 - roll * h); cx.fillText(pr.tag_after || 'במחיר של 2027', w * 0.56, h * 1.65 - roll * h); cx.restore(); }, 4);
+        const tb = pr.tag_before || 'במחיר של 2026', ta = pr.tag_after || 'במחיר של 2027'; cx.save(); cx.beginPath(); cx.rect(w * 0.15, 0, w * 0.83, h); cx.clip(); cx.font = font(800, h * 0.42, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillStyle = '#222944';
+        fitStr(cx, cx.measureText(tb).width > cx.measureText(ta).width ? tb : ta, w * 0.74);   // both lines in one size that fits inside the tag (the text was cut at the edge)
+        cx.fillText(tb, w * 0.565, h * 0.64 - roll * h); cx.fillText(ta, w * 0.565, h * 1.64 - roll * h); cx.restore(); }, 4, { blur: 18, dy: 6, r: 0.3 });
       if (rk > 0) { const [ax, ay, as] = P(TX + 330, TY + 10, TZ); const s = H * 0.075 * clamp(as, 0.7, 1.4), bob = Math.sin(t * 6) * H * 0.01; ctx.save(); ctx.globalAlpha = rk; ctx.fillStyle = '#2BB3A3';
         ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = s * 0.3; ctx.beginPath(); ctx.moveTo(ax, ay - s + bob); ctx.lineTo(ax + s * 0.7, ay + bob); ctx.lineTo(ax + s * 0.25, ay + bob); ctx.lineTo(ax + s * 0.25, ay + s * 0.8 + bob); ctx.lineTo(ax - s * 0.25, ay + s * 0.8 + bob); ctx.lineTo(ax - s * 0.25, ay + bob); ctx.lineTo(ax - s * 0.7, ay + bob); ctx.closePath(); ctx.fill(); ctx.restore();
         for (let q = 0; q < 3; q++) vSpark(ctx, ax - s * (1.2 + q * 0.8), ay - s * (0.2 + (q % 2) * 0.6), s * 0.3, (0.5 + 0.5 * Math.sin(t * 6 + q)) * rk, t + q); }
@@ -3013,7 +3047,7 @@
       const cm = vKey([[0, { x: 220, y: -160, z: -500 }], [3, { x: 60, y: -60, z: -150 }], [12, { x: -140, y: -20, z: 60 }]], t);
       const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 40, tz: 1300 });
       const k1 = ease((t + 0.3) / 0.7);
-      if (k1 > 0) vCard(ctx, P, 0, -250, 1300 + 900 * (1 - k1), 1350, 210, 0.05 * Math.sin(t * 0.9), 0.08 * Math.sin(t * 0.6) + 0.5 * (1 - k1), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line1 || 'כל המידע נמצא כאן למטה', { size: 0.5 }), 6);
+      if (k1 > 0) vCard(ctx, P, 0, -250, 1300 + 900 * (1 - k1), 1350, 210, 0.05 * Math.sin(t * 0.9), 0.08 * Math.sin(t * 0.6) + 0.5 * (1 - k1), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line1 || 'כל המידע נמצא כאן למטה', { size: 0.5 }), 6, { blur: 52, dy: 13, r: 0.28 });
       // chevrons: three gold Vs travelling down and toward the camera, looping
       for (let q = 0; q < 3; q++) { const ph = ((t * 0.9 + q / 3) % 1), y = -40 + ph * 240, z = 1300 - ph * 250, a = Math.sin(ph * Math.PI) * ease((t - 0.5) / 0.4), [ax, ay, s] = P(0, y, z), hw = 110 * s, hh = 55 * s;
         ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = vGold(ctx, ax - hw, ay - hh, ax + hw, ay + hh); ctx.lineWidth = 26 * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -3021,11 +3055,11 @@
       // the badge beside the arrow
       const bk = ease((t - 0.8) / 0.5);
       if (bk > 0) { const [bx, by, s] = P(-420, 90, 1300); vCard(ctx, P, -430, 90, 1300, 330, 120, 0, 0.12 * Math.sin(t * 1.3), -0.08 + 0.04 * Math.sin(t * 2), (cx, w, h) => {
-          cx.save(); cx.globalAlpha *= bk; cx.shadowColor = 'rgba(255,214,120,0.6)'; cx.shadowBlur = h * 0.4; cx.fillStyle = vGold(cx, 0, 0, w, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill(); cx.shadowColor = 'transparent';
-          cx.fillStyle = '#222944'; cx.font = font(800, h * 0.5, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillText(pr.badge_text || 'עד 31.12', w / 2, h * 0.67); cx.restore(); }, 2);
+          cx.save(); cx.globalAlpha *= bk; cx.fillStyle = vGold(cx, 0, 0, w, h); roundRect(cx, 0, 0, w, h, h * 0.3); cx.fill();
+          cx.fillStyle = '#222944'; cx.font = font(800, h * 0.5, B.font); cx.direction = 'rtl'; cx.textAlign = 'center'; cx.fillText(pr.badge_text || 'עד 31.12', w / 2, h * 0.67); cx.restore(); }, 3, { color: `rgba(255,214,120,${(0.55 * bk).toFixed(3)})`, blur: 40, r: 0.3 });
         for (let q = 0; q < 3; q++) vSpark(ctx, bx + (q - 1) * 150 * s, by - 80 * s + (q % 2) * 140 * s, H * 0.02, (0.5 + 0.5 * Math.sin(t * 5 + q * 2)) * bk, t + q); }
       const k2 = ease((t - l2) / 0.7);
-      if (k2 > 0) vCard(ctx, P, 0, 400, 1300 + 700 * (1 - k2), 1200, 170, 0.04 * Math.sin(t * 0.8), -0.06 * Math.sin(t * 0.7) - 0.4 * (1 - k2), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line2 || 'אמיר מחכה לכם לפגישה', { size: 0.46, gold: false, fill: '#E3A33B', color: '#222944' }), 6);
+      if (k2 > 0) vCard(ctx, P, 0, 400, 1300 + 700 * (1 - k2), 1200, 170, 0.04 * Math.sin(t * 0.8), -0.06 * Math.sin(t * 0.7) - 0.4 * (1 - k2), 0, (cx, w, h) => vPlate(cx, B, w, h, pr.line2 || 'אמיר מחכה לכם לפגישה', { size: 0.46, gold: false, fill: '#E3A33B', color: '#222944' }), 6, { blur: 42, dy: 10, r: 0.28 });
       vBurst(ctx, W, H, t - 0.2, 60, 21, -W * 0.02, H * 0.75, -Math.PI / 4, 0.9, 1.7); vBurst(ctx, W, H, t - 0.2, 60, 23, W * 1.02, H * 0.75, -Math.PI * 3 / 4, 0.9, 1.7);
       const b2 = pr.burst2_at ?? l2; vBurst(ctx, W, H, t - b2, 50, 25, -W * 0.02, H * 0.6, -Math.PI / 5, 0.9, 1.5); vBurst(ctx, W, H, t - b2, 50, 27, W * 1.02, H * 0.6, -Math.PI * 4 / 5, 0.9, 1.5);
       vConfetti(ctx, W, H, t, 12, 17, { near: true, alpha: 0.85 });
