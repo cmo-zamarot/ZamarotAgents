@@ -362,7 +362,7 @@
       ctx.save(); ctx.filter = `blur(${Math.max(1, sh.blur * sc).toFixed(1)}px)`; rhPoly(ctx, q, sh.color || 'rgba(0,0,0,0.35)'); ctx.restore(); }
     if (!n || n <= 1) { ctx.save(); ctx.transform((c1[0] - c0[0]) / w, (c1[1] - c0[1]) / w, (c2[0] - c0[0]) / h, (c2[1] - c0[1]) / h, c0[0], c0[1]); draw(ctx, w, h, back); ctx.restore(); return; }
     // true perspective: paint the card flat into a buffer, then map it through a grid of small affine cells
-    const q = 1.5, bw = Math.ceil(w * q), bh = Math.ceil(h * q);
+    const q = vCard.q || 1.5, bw = Math.ceil(w * q), bh = Math.ceil(h * q);   // vCard.q: a lower buffer scale for very large cards
     let buf = vCard.bufs[bw + 'x' + bh]; if (!buf) { buf = document.createElement('canvas'); buf.width = bw; buf.height = bh; vCard.bufs[bw + 'x' + bh] = buf; }
     const bc = buf.getContext('2d'); bc.setTransform(1, 0, 0, 1, 0, 0); bc.clearRect(0, 0, bw, bh); bc.globalAlpha = 1; bc.setTransform(q, 0, 0, q, 0, 0); draw(bc, w, h, back);
     const nx = Math.max(2, n), ny = Math.max(2, Math.round(n * h / w) + 1), cw = w / nx, ch = h / ny;
@@ -506,14 +506,14 @@
     c.font = font(800, h * 0.46, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.76); c.fillStyle = '#1C1C1A'; c.fillText(txt, w / 2, h * 0.58); c.restore();
   }
   // a blueprint sheet unrolled to uk (from the right), with a stamp at sk
-  function flBlueprint(c, B, w, h, uk, t, sk) {
+  function flBlueprint(c, B, w, h, uk, t, sk, flat) {
     const vw = w * uk; c.save(); c.beginPath(); c.rect(w - vw, 0, vw, h); c.clip();
     c.fillStyle = '#1d4f8f'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2;
     for (let x = 0; x < w; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y < h; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
     c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 5; c.strokeRect(w * 0.08, h * 0.12, w * 0.84, h * 0.76);
     for (let i = 0; i < 6; i++) { const x = w * (0.14 + (i % 3) * 0.26), y = h * (0.2 + Math.floor(i / 3) * 0.34); c.strokeRect(x, y, w * 0.2, h * 0.26); c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.2, y + h * 0.26); c.stroke(); }
     c.setLineDash([16, 10]); c.strokeStyle = '#E3A33B'; c.lineWidth = 6; c.strokeRect(w * 0.11, h * 0.16, w * 0.78, h * 0.68); c.setLineDash([]);
-    if (sk > 0) { const s = 1 + (1 - sk) * 1.5; c.save(); c.translate(w * 0.72, h * 0.72); c.rotate(-0.25); c.scale(s, s); c.globalAlpha = sk;
+    if (sk > 0) { const s = 1 + (1 - sk) * 1.5; c.save(); c.translate(w * 0.72, h * 0.72); c.rotate(-0.25); c.scale(s, flat ? -s : s); c.globalAlpha = sk;
       c.strokeStyle = '#E3A33B'; c.lineWidth = 10; c.beginPath(); c.arc(0, 0, h * 0.17, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(0, 0, h * 0.13, 0, Math.PI * 2); c.stroke();
       c.font = font(800, h * 0.08, B.font); c.direction = 'rtl'; c.textAlign = 'center'; c.fillStyle = '#E3A33B'; c.fillText('הופקדה', 0, h * 0.03); c.restore(); }
     c.restore();
@@ -523,6 +523,70 @@
   function flArrow(ctx, s, off) {
     ctx.beginPath(); ctx.moveTo(-s * 0.28 + off, -s * 0.9 + off); ctx.lineTo(s * 0.28 + off, -s * 0.9 + off); ctx.lineTo(s * 0.28 + off, -s * 0.1 + off); ctx.lineTo(s * 0.62 + off, -s * 0.1 + off);
     ctx.lineTo(off, s * 0.6 + off); ctx.lineTo(-s * 0.62 + off, -s * 0.1 + off); ctx.lineTo(-s * 0.28 + off, -s * 0.1 + off); ctx.closePath(); ctx.fill();
+  }
+  // a card with thickness d (world units) behind its face: back and rim in `side`, then the face (vCard). inset keeps the rim inside rounded corners.
+  function vSlab(ctx, P, cx, cy, cz, w, h, rx, ry, rz, d, side, draw, n, sh, inset) {
+    const k = inset || 0, pt = (x, y, z) => { const r = vRot(x - w / 2, y - h / 2, z, rx, ry, rz); return P(cx + r[0], cy + r[1], cz + r[2]); };
+    const C = [[k, k], [w - k, k], [w - k, h - k], [k, h - k]], F = C.map(([x, y]) => pt(x, y, 0)), Bk = C.map(([x, y]) => pt(x, y, d));
+    if (F.some((q) => q[3] < 20) || Bk.some((q) => q[3] < 20)) return;
+    rhPoly(ctx, Bk, side);
+    [0, 1, 2, 3].map((i) => { const j = (i + 1) % 4, q = [F[i], F[j], Bk[j], Bk[i]]; return { q, z: (q[0][3] + q[1][3] + q[2][3] + q[3][3]) / 4 }; })
+      .sort((a, b) => b.z - a.z).forEach(({ q }) => rhPoly(ctx, q, side));
+    vCard(ctx, P, cx, cy, cz, w, h, rx, ry, rz, draw, n, sh);
+  }
+  // the coast as a large map on the ground (world y), laid out in world units: sea west of a curved shoreline, beach, a street grid with blocks and parks,
+  // the gold Rova HaYam zone (x 51..357, z 1832..2072) and ground labels. 3×3 tiles of 1700×1200 around (0, 2000); static paint is cached per tile.
+  const FL_ZONE = [51, 1832, 306, 240];
+  function flShore(z) { return -330 + 46 * Math.sin(z * 0.0016) + 20 * Math.sin(z * 0.004 + 1); }
+  function flMapPaint(c, w, h, x0, z0, B) {
+    c.fillStyle = '#dcd8c9'; c.fillRect(0, 0, w, h);
+    const X = (x) => x - x0, Z = (z) => z - z0;
+    c.fillStyle = '#c9c4b2'; for (let gx = Math.floor((x0 + 238) / 200) * 200 - 238; gx < x0 + w; gx += 200) c.fillRect(X(gx), 0, 18, h);
+    for (let gz = Math.floor(z0 / 240) * 240; gz < z0 + h; gz += 240) c.fillRect(0, Z(gz), w, 18);
+    for (let gx = Math.floor((x0 + 238) / 200) * 200 - 238; gx < x0 + w; gx += 200) for (let gz = Math.floor(z0 / 240) * 240; gz < z0 + h; gz += 240) {
+      const id = Math.round(gx * 0.37 + gz * 1.91), r = rhRand(id);
+      if (gx + 30 < flShore(gz) + 110) continue;
+      if (gx + 200 > FL_ZONE[0] - 10 && gx < FL_ZONE[0] + FL_ZONE[2] + 10 && gz + 240 > FL_ZONE[1] - 10 && gz < FL_ZONE[1] + FL_ZONE[3] + 10) continue;
+      if (r > 0.9) { c.fillStyle = '#8fbf78'; c.fillRect(X(gx + 28), Z(gz + 28), 162, 200); continue; }
+      for (let q = 0; q < 4; q++) { const rr = rhRand(id + q * 3.3); c.fillStyle = rr > 0.75 ? '#a9b0c0' : rr > 0.35 ? '#f4f0e4' : '#e9e2cf';
+        c.fillRect(X(gx + 34 + (q % 2) * 84), Z(gz + 34 + Math.floor(q / 2) * 100), 70, 84); } }
+    // sea and beach along the shoreline
+    const sea = c.createLinearGradient(X(-1600), 0, X(-330), 0); sea.addColorStop(0, '#0e5a85'); sea.addColorStop(1, '#2fa3bd');
+    c.beginPath(); c.moveTo(X(-4000), 0); for (let z = z0; z <= z0 + h + 40; z += 40) c.lineTo(X(flShore(z)), Z(z)); c.lineTo(X(-4000), h); c.closePath(); c.fillStyle = sea; c.fill();
+    c.beginPath(); for (let z = z0; z <= z0 + h + 40; z += 40) c.lineTo(X(flShore(z)), Z(z)); for (let z = z0 + h + 40; z >= z0; z -= 40) c.lineTo(X(flShore(z) + 100), Z(z)); c.closePath(); c.fillStyle = '#ecd9a6'; c.fill();
+    // ground labels (drawn mirrored on y so they read from the camera)
+    const label = (txt, x, z, px, col) => { c.save(); c.translate(X(x), Z(z)); c.scale(1, -1); c.font = font(800, px, B.font); c.direction = 'rtl'; c.textAlign = 'center'; c.fillStyle = col; c.fillText(txt, 0, 0); c.restore(); };
+    label('הים התיכון', -1500, 2250, 120, 'rgba(255,255,255,0.55)'); label('חדרה', 1350, 2700, 150, 'rgba(34,41,68,0.35)'); label('רחוב הנשיא', 900, 1580, 56, 'rgba(34,41,68,0.35)'); label('צמרות רובע הים', FL_ZONE[0] + FL_ZONE[2] / 2, FL_ZONE[1] - 40, 46, '#9b6416');
+  }
+  function flMapCanvas(x0, z0, B) {
+    const C = flMapCanvas.cache || (flMapCanvas.cache = {}), key = x0 + ':' + z0; let cv = C[key];
+    if (!cv) { cv = document.createElement('canvas'); cv.width = 1700; cv.height = 1200; flMapPaint(cv.getContext('2d'), 1700, 1200, x0, z0, B); C[key] = cv; }
+    return cv;
+  }
+  function flMap(ctx, P, y, t, B, o) {
+    o = o || {}; const a = o.alpha == null ? 1 : o.alpha; if (a <= 0) return; ctx.save(); ctx.globalAlpha *= a;
+    vCard.q = 1;
+    for (let j = 2; j >= 0; j--) for (let i = 0; i < 3; i++) {
+      const x0 = -2550 + i * 1700, z0 = 200 + j * 1200; if (o.skipCenter && i === 1 && j === 1) continue;
+      const cv = flMapCanvas(x0, z0, B);
+      vCard(ctx, P, x0 + 850, y, z0 + 600, 1700, 1200, Math.PI / 2, 0, 0, (c, w, h) => {
+        c.drawImage(cv, 0, 0, w, h);
+        c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 4; const X = (x) => x - x0, Z = (z) => z - z0;
+        for (let q = 0; q < 6; q++) { c.beginPath(); for (let z = z0; z <= z0 + h; z += 30) c.lineTo(X(flShore(z) - 60 - q * 90 + 10 * Math.sin(t * 1.4 + q)), Z(z) + 8 * Math.sin(z * 0.02 + t * 2 + q)); c.stroke(); }
+        const gl = o.glow == null ? 1 : o.glow;
+        if (gl > 0) { c.save(); c.globalAlpha = gl; c.fillStyle = `rgba(227,163,59,${0.25 + 0.1 * Math.sin(t * 3)})`; c.fillRect(X(FL_ZONE[0]), Z(FL_ZONE[1]), FL_ZONE[2], FL_ZONE[3]);
+          c.setLineDash([24, 16]); c.lineDashOffset = -t * 40; c.lineWidth = 10; c.strokeStyle = '#E3A33B'; c.strokeRect(X(FL_ZONE[0]), Z(FL_ZONE[1]), FL_ZONE[2], FL_ZONE[3]); c.restore();
+          if (!o.nobuild) { c.fillStyle = '#ffffff'; for (let q = 0; q < 6; q++) c.fillRect(X(FL_ZONE[0] + 34 + (q % 3) * 94), Z(FL_ZONE[1] + 36 + Math.floor(q / 3) * 108), 60, 64); } }
+        if (o.dusk) { c.fillStyle = `rgba(20,24,52,${0.4 * o.dusk})`; c.fillRect(0, 0, w, h); }
+      }, i === 1 && j === 1 ? 8 : 5);
+    }
+    vCard.q = 0; ctx.restore();
+  }
+  // a rolled sheet's roll: a cylinder of radius r along world z at (x, y), z0..z1
+  function flRoll(ctx, P, x, y, z0, z1, r, col) {
+    const N = 10, F = []; for (let q = 0; q < N; q++) { const a0 = q / N * Math.PI * 2, a1 = (q + 1) / N * Math.PI * 2;
+      const p = (a, z) => P(x + Math.cos(a) * r, y + Math.sin(a) * r, z); const quad = [p(a0, z0), p(a1, z0), p(a1, z1), p(a0, z1)]; F.push({ quad, d: P(x + Math.cos((a0 + a1) / 2) * r, y + Math.sin((a0 + a1) / 2) * r, (z0 + z1) / 2)[3], l: 0.6 + 0.4 * Math.cos((a0 + a1) / 2 + 2.2) }); }
+    F.sort((a, b) => b.d - a.d).forEach((f) => rhPoly(ctx, f.quad, `rgb(${Math.round(col[0] * f.l)},${Math.round(col[1] * f.l)},${Math.round(col[2] * f.l)})`));
   }
   function vSlerp(a, b, u) { return a + (b - a) * u; }
   function vslDaysLeft(pr) {   // days left until props.end (ISO), or props.days when given
@@ -3036,10 +3100,10 @@
       flFloor(ctx, P, t, 620);
       // the trading screen
       const prog = clamp(t / (A.jump - 0.05), 0, 1) * 0.7 + ease((t - A.jump) / 0.6) * 0.3, jk = ease((t - A.jump) / 0.6);
-      vCard(ctx, P, 0, 60, 2000, 1000, 680, 0, -0.16, 0, (c, w, h) => flChart(c, w, h, t, prog, jk), 6, { blur: 60, dy: 20, r: 0.08, color: 'rgba(43,179,163,0.25)' });
+      vSlab(ctx, P, 0, 60, 2000, 1000, 680, 0, -0.16, 0, 40, '#141a30', (c, w, h) => flChart(c, w, h, t, prog, jk), 6, { blur: 60, dy: 20, r: 0.08, color: 'rgba(43,179,163,0.25)' }, 20);
       vBox(ctx, P, -40, 400, 2010, 40, 620, 2060, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
       // the '31.12' card flips in next to the end of the line
-      const dk = ease((t - A.date) / 0.5); if (dk > 0) vCard(ctx, P, 300, 230, 1900, 280, 180, 0, (1 - dk) * 1.5 - 0.2, 0, (c, w, h) => vPlate(c, B, w, h, pr.date_text || '31.12', { size: 0.56 }), 3, { blur: 30, dy: 10, r: 0.28 });
+      const dk = ease((t - A.date) / 0.5); if (dk > 0) vSlab(ctx, P, 300, 230, 1900, 280, 180, 0, (1 - dk) * 1.5 - 0.2, 0, 26, '#8a5512', (c, w, h) => vPlate(c, B, w, h, pr.date_text || '31.12', { size: 0.56 }), 3, { blur: 30, dy: 10, r: 0.28 }, 40);
       // the buy button rises; pressed at 'כנראה שכן'
       const bk = ease((t - A.buy) / 0.6), pk = ease((t - A.yes) / 0.25), bh = 150 - 70 * pk;
       if (bk > 0) { ctx.save(); ctx.globalAlpha = bk; const y1 = 600 + 260 * (1 - bk);
@@ -3053,8 +3117,8 @@
       pill(ctx, W, B, pr.title || 'פיינל סייל · צמרות רובע הים', W * 0.5, H * 0.27, W * 0.062, { accent: true, alpha: 1 - ease(p.outT / 0.3) });
     },
 
-    // flswap (s02 'אז זה בדיוק מה שקורה בפיינל סייל של פרוייקט צמרות רובע הים.'): the same screen tips over and becomes the Hadera coast: the stock
-    // line turns into the shoreline, a pin drops on Rova HaYam, a 'פיינל סייל' ribbon unrolls over it at 'בפיינל סייל', the place plate at 'של פרוייקט'.
+    // flswap (s02 'אז זה בדיוק מה שקורה בפיינל סייל של פרוייקט צמרות רובע הים.'): the same screen tips over and becomes the Hadera coast map (3D ground,
+    // sea, beach, streets, labels); a pin drops on Rova HaYam, a thick 'פיינל סייל' ribbon unrolls over it at 'בפיינל סייל', the place pill at 'של פרוייקט'.
     // props {sale, place, at {pin, sale, place}}
     flswap(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, A = Object.assign({ pin: 1.0, sale: 1.68, place: 2.4 }, pr.at || {});
@@ -3062,52 +3126,63 @@
       const tip = ease(t / 0.75), cm = vKey([[0, { x: 260, y: -60, z: -300, ty: 180 }], [1.1, { x: 0, y: -1500, z: 200, ty: 420 }], [5, { x: -260, y: -1700, z: 420, ty: 420 }]], t);
       const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 60, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
       flFloor(ctx, P, t, 620, 1 - tip);
-      const cy = 60 + 360 * tip, w = 1000 + 700 * tip, h = 680 + 520 * tip;
-      vCard(ctx, P, 0, cy, 2000, w, h, tip * Math.PI / 2, -0.16 * (1 - tip), 0, (c, cw, ch) => {
-        if (tip < 1) { c.save(); c.globalAlpha = 1 - tip; flChart(c, cw, ch, 9, 1, 1); c.restore(); }
-        if (tip > 0) { c.save(); c.globalAlpha = tip; flCoastTile(c, cw, ch, t, { glow: ease((t - A.pin) / 0.6) }); c.restore(); }
-      }, 8);
-      // pin on the zone (tile local 0.62, 0.46)
-      const zx = 1700 * 0.12, zz = 2000 - 1200 * 0.04;
+      const glow = ease((t - A.pin) / 0.6);
+      if (tip < 0.98) {
+        flMap(ctx, P, 420, t, B, { skipCenter: true, alpha: clamp((tip - 0.965) / 0.03, 0, 1), glow });
+        const cy = 60 + 360 * tip, w = 1000 + 700 * tip, h = 680 + 520 * tip, cv = flMapCanvas(-850, 1400, B);
+        vCard(ctx, P, 0, cy, 2000, w, h, tip * Math.PI / 2, -0.16 * (1 - tip), 0, (c, cw, ch) => {
+          c.save(); c.globalAlpha = 1 - tip; flChart(c, cw, ch, 9, 1, 1); c.restore();
+          if (tip > 0) { c.save(); c.globalAlpha = tip; c.drawImage(cv, 0, 0, cw, ch); c.restore(); }
+        }, 8);
+      } else flMap(ctx, P, 420, t, B, { glow });
+      const zx = FL_ZONE[0] + FL_ZONE[2] / 2, zz = FL_ZONE[1] + FL_ZONE[3] / 2;
       const dk = ease((t - A.pin) / 0.5), bounce = Math.abs(Math.sin(clamp((t - A.pin - 0.5) * 6, 0, Math.PI))) * 30 * (1 - clamp(t - A.pin - 0.5, 0, 1));
       if (t > A.pin) flPin(ctx, P, zx, 420 - 10 - 900 * (1 - dk) - bounce, zz, 1);
-      // the ribbon unrolls from the centre
-      const rk = ease((t - A.sale) / 0.8); if (rk > 0) vCard(ctx, P, 60, -120, 1700, 1250, 260, 0.04 * Math.sin(t), 0.06 * Math.sin(t * 0.7), -0.04, (c, cw, ch) => flRibbon(c, B, cw, ch, pr.sale || 'פיינל סייל', rk, t), 8, { blur: 50, dy: 18, r: 0.1, color: 'rgba(0,0,0,0.4)' });
+      // the ribbon: a thick 3D band unrolling from its centre
+      const rk = ease((t - A.sale) / 0.8); if (rk > 0) { const RW = 1250, vw = Math.max(20, RW * rk);
+        vSlab(ctx, P, 60, -120, 1700, vw, 260, 0.04 * Math.sin(t), 0.06 * Math.sin(t * 0.7), -0.04, 34, '#8a5512', (c, cw, ch) => { c.translate(-(RW - cw) / 2, 0); flRibbon(c, B, RW, ch, pr.sale || 'פיינל סייל', 1, t); }, 8, { blur: 50, dy: 18, r: 0.1, color: 'rgba(0,0,0,0.4)' }, 40); }
       const ak = ease((t - A.place) / 0.5); if (ak > 0) pill(ctx, W, B, pr.place || 'צמרות רובע הים · חדרה', W * 0.5, H * 0.8 + (1 - ak) * W * 0.04, W * 0.066, { alpha: ak * (1 - ease(p.outT / 0.3)) });
       vConfetti(ctx, W, H, t - A.sale, rk > 0 ? 12 : 0, 71, { near: true, alpha: 0.8 * rk });
     },
 
-    // flplan (s03 'יש מידע קונקרטי על הפקדת התוכנית לאישור, ועל הגדלת הזכויות המשמעותית בתכנית החדשה,'): closer over the same coast tile; a blueprint
-    // unrolls over the zone with a gold 'הפקדה' stamp at 'הפקדת התוכנית'; it rolls away at 'ועל' and the buildings in the zone grow floor by floor at 'הגדלת הזכויות'.
-    // props {plan, rights, at {plan, stamp, away, grow}}
+    // flplan (s03 'יש מידע קונקרטי על הפקדת התוכנית לאישור, ועל הגדלת הזכויות המשמעותית בתכנית החדשה,'): closer over the coast map; a blueprint roll
+    // unrolls flat on the map over the zone, a 3D stamp presses 'הופקדה' onto it at 'הפקדת התוכנית'; at 'ועל' it rolls back up and lifts away, and the
+    // zone's buildings grow floor by floor at 'הגדלת הזכויות'. props {plan, rights, at {plan, stamp, away, grow}}
     flplan(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, A = Object.assign({ plan: 1.0, stamp: 1.6, away: 3.0, grow: 3.24 }, pr.at || {});
       flBg(ctx, W, H, t);
-      const cm = vKey([[0, { x: -260, y: -1700, z: 420, tx: 60, ty: 420 }], [A.away, { x: -60, y: -1150, z: 760, tx: 200, ty: 380 }], [A.grow + 1.2, { x: 420, y: -900, z: 900, tx: 220, ty: 300 }], [7, { x: 560, y: -880, z: 980, tx: 220, ty: 300 }]], t);
+      const cm = vKey([[0, { x: -260, y: -1700, z: 420, tx: 60, ty: 420 }], [A.plan + 0.4, { x: -200, y: -1250, z: 760, tx: 200, ty: 400 }], [A.grow + 1.2, { x: 420, y: -900, z: 900, tx: 220, ty: 300 }], [7, { x: 560, y: -880, z: 980, tx: 220, ty: 300 }]], t);
       const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: cm.tx, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
-      vCard(ctx, P, 0, 420, 2000, 1700, 1200, Math.PI / 2, 0, 0, (c, cw, ch) => flCoastTile(c, cw, ch, t + 4.5, { glow: 1, nobuild: true }), 8);
-      // the zone's buildings: low at first, then floors stack up at 'הגדלת הזכויות'
-      const gk = clamp((t - A.grow) / 1.6, 0, 1);
-      flZone(ctx, P, 420, 2000, t, gk);
-      // the blueprint unrolls (width grows from the roll), stamp lands, then rolls up and flies out
-      const uk = ease((t - A.plan) / 0.7) * (1 - ease((t - A.away) / 0.5)), fly = ease((t - A.away) / 0.6);
-      if (uk > 0.01 || (t > A.plan && fly < 1)) {
-        ctx.save(); ctx.globalAlpha = 1 - fly;
-        vCard(ctx, P, 60 - 900 * fly, -60 - 300 * fly, 1700, 1100, 760, -0.25, 0.18, 0.03, (c, cw, ch) => flBlueprint(c, B, cw, ch, Math.max(0.04, uk), t, ease((t - A.stamp) / 0.3)), 6, { blur: 50, dy: 18, r: 0.06 });
+      const built = t > A.away + 0.2;
+      flMap(ctx, P, 420, t + 4.5, B, { glow: 1, nobuild: built });
+      if (built) flZone(ctx, P, 420, 2000, t, clamp((t - A.grow) / 1.6, 0, 1));
+      // the blueprint: unrolls from the east edge toward the sea, lying on the map; rolls back up and lifts at 'away'
+      const SW = 760, SH = 560, cx = FL_ZONE[0] + FL_ZONE[2] / 2, cz = FL_ZONE[1] + FL_ZONE[3] / 2;
+      const uk = ease((t - A.plan) / 0.7) * (1 - ease((t - A.away) / 0.45)), lift = ease((t - A.away - 0.35) / 0.6), sk = ease((t - A.stamp) / 0.25);
+      if (t > A.plan && lift < 1) {
+        const vw = Math.max(1, SW * uk), x1 = cx + SW / 2, ly = 412 - 900 * lift;
+        ctx.save(); ctx.globalAlpha = 1 - lift;
+        if (uk > 0.01) vCard(ctx, P, x1 - vw / 2, ly, cz, vw, SH, Math.PI / 2, 0, 0, (c, cw, ch) => { c.translate(-(SW - cw), 0); flBlueprint(c, B, SW, ch, 1, t, sk, true); }, 6);
+        flRoll(ctx, P, x1 - vw, ly - 26, cz - SH / 2, cz + SH / 2, 26, [62, 120, 190]);
         ctx.restore(); }
-      const pk = ease((t - A.plan - 0.3) / 0.4) * (1 - ease((t - A.away) / 0.3)); if (pk > 0) { ctx.save(); ctx.globalAlpha = pk; pill(ctx, W, B, pr.plan || 'הפקדת התוכנית לאישור', W * 0.5, H * 0.8, W * 0.062); ctx.restore(); }
-      const rk = ease((t - A.grow) / 0.4); if (rk > 0) { ctx.save(); ctx.globalAlpha = rk * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.rights || 'הגדלת הזכויות', W * 0.5, H * 0.8, W * 0.07, { accent: true }); ctx.restore(); }
+      // the stamp: a handle that comes down onto the sheet and goes back up
+      const st = t - A.stamp + 0.35; if (st > 0 && st < 1.3 && lift <= 0) { const dn = st < 0.35 ? ease(st / 0.35) : 1 - ease((st - 0.55) / 0.6), sx = cx + SW * 0.22, sz = cz + SH * 0.22, by = 405 - 520 * (1 - dn);
+        vBox(ctx, P, sx - 70, by - 40, sz - 70, sx + 70, by, sz + 70, { front: '#b8731a', side: '#8a5512', top: '#E3A33B' });
+        vBox(ctx, P, sx - 18, by - 200, sz - 18, sx + 18, by - 40, sz + 18, { front: '#3b2a1a', side: '#2a1e12', top: '#4a3522' });
+        vBox(ctx, P, sx - 45, by - 250, sz - 45, sx + 45, by - 200, sz + 45, { front: '#3b2a1a', side: '#2a1e12', top: '#5a4230' }); }
+      const pk = ease((t - A.plan - 0.3) / 0.4) * (1 - ease((t - A.grow - 0.45) / 0.3)); if (pk > 0) { ctx.save(); ctx.globalAlpha = pk; pill(ctx, W, B, pr.plan || 'הפקדת התוכנית לאישור', W * 0.5, H * 0.72, W * 0.062); ctx.restore(); }
+      const rk = ease((t - A.grow) / 0.4); if (rk > 0) { ctx.save(); ctx.globalAlpha = rk * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.rights || 'הגדלת הזכויות', W * 0.5, H * 0.82, W * 0.07, { accent: true }); ctx.restore(); }
     },
 
-    // fljump (s04 'ובסוף השנה הזאת המחירים הולכים לקפוץ בעשרות אלפי שקלים.'): the camera pulls back over the grown zone at dusk; a price tag swings in
-    // at 'המחירים', jumps up at 'לקפוץ' leaving a gold trail, and the amount plate lands at 'בעשרות אלפי שקלים'.
+    // fljump (s04 'ובסוף השנה הזאת המחירים הולכים לקפוץ בעשרות אלפי שקלים.'): the camera pulls back over the map with the grown zone at dusk; a thick
+    // price tag swings in at 'המחירים', jumps up at 'לקפוץ' leaving a gold trail, and the amount pill lands at 'בעשרות אלפי שקלים'.
     // props {tag, amount, at {tag, jump, amount}}
     fljump(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, A = Object.assign({ tag: 1.36, jump: 2.2, amount: 2.6 }, pr.at || {});
       flBg(ctx, W, H, t, 0.5 + 0.5 * ease(t / 3));
       const cm = vKey([[0, { x: 560, y: -880, z: 980, ty: 300 }], [2.0, { x: 300, y: -1500, z: 300, ty: 250 }], [6, { x: 120, y: -1650, z: 160, ty: 220 }]], t);
       const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 220, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
-      vCard(ctx, P, 0, 420, 2000, 1700, 1200, Math.PI / 2, 0, 0, (c, cw, ch) => flCoastTile(c, cw, ch, t + 11, { glow: 1, nobuild: true, dusk: 0.6 }), 8);
+      flMap(ctx, P, 420, t + 11, B, { glow: 1, nobuild: true, dusk: 0.5 });
       flZone(ctx, P, 420, 2000, t + 11, 1);
       const tk = ease((t - A.tag) / 0.6), jk = ease((t - A.jump) / 0.5), sw = 0.25 * Math.sin(t * 3) * Math.exp(-Math.max(0, t - A.tag) * 0.8);
       const ty = -150 - 380 * jk - 500 * (1 - tk);
@@ -3115,10 +3190,10 @@
         if (jk > 0) { const [ax, ay, as] = P(220, -150, 1900), [bx, by] = P(220, ty + 120, 1900); ctx.strokeStyle = vGold(ctx, ax, ay, bx, by); ctx.globalAlpha = 0.85; ctx.lineWidth = 34 * as; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(ax, ay + 60 * as); ctx.lineTo(bx, by); ctx.stroke(); ctx.globalAlpha = 1;
           for (let q = 0; q < 5; q++) vSpark(ctx, ax + (q - 2) * 40 * as, ay + (40 + q * 30) * as, 40 * as, (1 - jk * 0.6) * (0.5 + 0.5 * Math.sin(t * 6 + q)), t + q); }
-        vCard(ctx, P, 220, ty, 1900, 560, 260, 0, 0.12 * Math.sin(t * 0.8), sw, (c, cw, ch) => { c.fillStyle = vGold(c, 0, 0, cw, ch); roundRect(c, 0, 0, cw, ch, ch * 0.24); c.fill();
+        vSlab(ctx, P, 220, ty, 1900, 560, 260, 0, 0.12 * Math.sin(t * 0.8), sw, 36, '#8a5512', (c, cw, ch) => { c.fillStyle = vGold(c, 0, 0, cw, ch); roundRect(c, 0, 0, cw, ch, ch * 0.24); c.fill();
           c.fillStyle = '#222944'; c.beginPath(); c.arc(ch * 0.3, ch / 2, ch * 0.1, 0, Math.PI * 2); c.fill();
           c.font = font(800, ch * 0.34, B.font); c.direction = 'rtl'; c.textAlign = 'center'; const s = pr.tag || 'המחירים'; fitStr(c, s, cw * 0.7); c.fillText(s, cw * 0.56, ch * 0.44);
-          c.font = font(800, ch * 0.3, B.font); c.fillText(jk > 0.5 ? '▲' : '', cw * 0.56, ch * 0.82); }, 4, { blur: 40, dy: 14, r: 0.24 }); }
+          c.font = font(800, ch * 0.3, B.font); c.fillText(jk > 0.5 ? '▲' : '', cw * 0.56, ch * 0.82); }, 4, { blur: 40, dy: 14, r: 0.24 }, 50); }
       const ak = ease((t - A.amount) / 0.45); if (ak > 0) { ctx.save(); ctx.globalAlpha = ak * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.amount || 'בעשרות אלפי ₪', W * 0.5, H * 0.8 + (1 - ak) * W * 0.04, W * 0.075, { accent: true }); ctx.restore(); }
     },
 
@@ -3170,37 +3245,55 @@
         ctx.fillStyle = '#9b6416'; flArrow(ctx, s, s * 0.06); ctx.fillStyle = vGold(ctx, -s, -s, s, s); flArrow(ctx, s, 0); ctx.restore(); }
     },
 
-    // flend (s07 'המחירים עולים משמעותית בראשון לראשון 27', then ~5 s with the logo): a split-flap board over the coast at night reads 31.12.26; at
-    // 'בראשון לראשון' the day and month flap to 01.01, at '27' the year flaps to 27 with fireworks over the sea; a price bar climbs beside it.
-    // props {line, from [d, m, y], to [d, m, y], at {day, year}}
+    // flend (s07 'המחירים עולים משמעותית בראשון לראשון 27', then ~5 s with the logo): a split-flap board over the Hadera coast at sunset (sea, gold beach,
+    // the new neighbourhood with lit towers on the shoreline) reads 31.12.26; at 'בראשון לראשון' the day and month flap to 01.01 (real split-flap leaves:
+    // the old top half falls, the new bottom half lands), at '27' the year flaps with fireworks; a price bar climbs. props.cta [2 lines] adds a call to act
+    // at cta_at (webinar). props {line, from [d, m, y], to [d, m, y], at {day, year}, cta, cta_at}
     flend(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, A = Object.assign({ day: 1.92, year: 3.12 }, pr.at || {}), fr = pr.from || ['31', '12', '26'], to = pr.to || ['01', '01', '27'];
-      const sk = ctx.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#0d1226'); sk.addColorStop(0.55, '#1c2547'); sk.addColorStop(1, '#2b2f55'); ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
-      for (let q = 0; q < 60; q++) { const x = rhRand(q * 3.1) * W, y = rhRand(q * 7.7) * H * 0.5; ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.35 * Math.sin(t * 2 + q)})`; ctx.fillRect(x, y, 3, 3); }
-      const cm = vKey([[0, { x: -200, y: -520, z: -1000 }], [A.year + 0.6, { x: 0, y: -440, z: -760 }], [12, { x: 80, y: -400, z: -640 }]], t);
-      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 0, tz: 2000, roll: 0.008 * Math.sin(t * 0.6) });
-      // the coast at night below: sea, beach, the zone's lit towers
-      vCard(ctx, P, 0, 700, 2600, 3200, 2000, Math.PI / 2, 0, 0, (c, cw, ch) => { c.fillStyle = '#0f2a48'; c.fillRect(0, 0, cw * 0.42, ch); c.fillStyle = '#3a3626'; c.fillRect(cw * 0.42, 0, cw * 0.06, ch); c.fillStyle = '#1e2238'; c.fillRect(cw * 0.48, 0, cw * 0.52, ch);
-        c.fillStyle = 'rgba(255,214,140,0.5)'; for (let q = 0; q < 80; q++) c.fillRect(cw * (0.5 + rhRand(q) * 0.48), ch * rhRand(q + 40), 10, 10); }, 6);
-      for (let q = 0; q < 6; q++) { const x = 120 + (q % 3) * 200, z = 2400 + Math.floor(q / 3) * 260, hh = 380 + rhRand(q + 3) * 260; vBox(ctx, P, x, 700 - hh, z, x + 130, 700, z + 130, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
-        const [lx, ly, ls] = P(x + 65, 700 - hh * 0.6, z - 1); ctx.fillStyle = 'rgba(255,214,140,0.7)'; for (let r = 0; r < 5; r++) ctx.fillRect(lx - 30 * ls, ly - (r * 60 - 120) * ls, 60 * ls, 18 * ls); }
+      const sk = ctx.createLinearGradient(0, 0, 0, H * 0.62); sk.addColorStop(0, '#16204a'); sk.addColorStop(0.55, '#4a3f78'); sk.addColorStop(0.85, '#c8735a'); sk.addColorStop(1, '#f0a85a'); ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
+      for (let q = 0; q < 40; q++) { const x = rhRand(q * 3.1) * W, y = rhRand(q * 7.7) * H * 0.3; ctx.fillStyle = `rgba(255,255,255,${0.2 + 0.3 * Math.sin(t * 2 + q)})`; ctx.fillRect(x, y, 3, 3); }
+      const cm = vKey([[0, { x: -200, y: -520, z: -1000 }], [A.year + 0.6, { x: 0, y: -460, z: -760 }], [12, { x: 80, y: -420, z: -640 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 60, tz: 2000, roll: 0.008 * Math.sin(t * 0.6) });
+      // the coast: sea to the west, a curving gold beach, the neighbourhood (zone glowing) on the shore
+      vCard.q = 0.3; vCard(ctx, P, 0, 700, 2900, 5200, 4800, Math.PI / 2, 0, 0, (c, cw, ch) => {
+        const sh = (y) => cw * 0.36 + 60 * Math.sin(y * 0.003) + 30 * Math.sin(y * 0.009 + 1);
+        c.fillStyle = '#3a3f5c'; c.fillRect(0, 0, cw, ch);
+        c.fillStyle = 'rgba(80,88,120,1)'; for (let gx = 0; gx < cw; gx += 260) c.fillRect(gx, 0, 16, ch); for (let gy = 0; gy < ch; gy += 300) c.fillRect(0, gy, cw, 16);
+        c.fillStyle = 'rgba(255,214,140,0.85)'; for (let q = 0; q < 220; q++) { const x = cw * (0.45 + rhRand(q) * 0.55), y = ch * rhRand(q + 40); c.fillRect(x, y, 12, 12); }
+        const sea = c.createLinearGradient(0, 0, cw * 0.4, 0); sea.addColorStop(0, '#1b5c86'); sea.addColorStop(1, '#3fa8bf');
+        c.beginPath(); c.moveTo(0, 0); for (let y = 0; y <= ch; y += 40) c.lineTo(sh(y), y); c.lineTo(0, ch); c.closePath(); c.fillStyle = sea; c.fill();
+        c.strokeStyle = 'rgba(255,220,170,0.5)'; c.lineWidth = 8; for (let q = 0; q < 5; q++) { c.beginPath(); for (let y = 0; y <= ch; y += 40) c.lineTo(sh(y) - 50 - q * 120 + 14 * Math.sin(t * 1.4 + q + y * 0.01), y); c.stroke(); }
+        c.beginPath(); for (let y = 0; y <= ch; y += 40) c.lineTo(sh(y), y); for (let y = ch; y >= 0; y -= 40) c.lineTo(sh(y) + 170, y); c.closePath(); c.fillStyle = '#efcf86'; c.fill();
+        c.fillStyle = `rgba(227,163,59,${0.35 + 0.15 * Math.sin(t * 3)})`; c.fillRect(cw * 0.52, ch * 0.4, cw * 0.17, ch * 0.16); c.setLineDash([30, 20]); c.lineWidth = 12; c.strokeStyle = '#E3A33B'; c.strokeRect(cw * 0.52, ch * 0.4, cw * 0.17, ch * 0.16); c.setLineDash([]);
+      }, 8); vCard.q = 0;
+      // the zone's towers on the shore, warm windows
+      const tw = []; for (let q = 0; q < 6; q++) tw.push({ x: 120 + (q % 3) * 230, z: 2400 + Math.floor(q / 3) * 300, hh: 360 + rhRand(q + 3) * 300 });
+      tw.sort((a, b) => b.z - a.z).forEach(({ x, z, hh }) => { vBox(ctx, P, x, 700 - hh, z, x + 150, 700, z + 150, { front: '#eae4d4', side: '#b9b2a0', top: '#ffffff' });
+        for (let r = 0; r < Math.floor(hh / 60); r++) { const a = P(x + 20, 700 - 40 - r * 60, z - 1), b = P(x + 130, 700 - 40 - r * 60, z - 1); ctx.strokeStyle = 'rgba(240,168,90,0.9)'; ctx.lineWidth = Math.max(1, 18 * a[2]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } });
       // fireworks over the sea at the year flip
       for (let f = 0; f < 6; f++) { const ft = t - A.year - [0, 0.45, 0.9, 3.5, 3.95, 4.4][f]; if (ft < 0 || ft > 2.6) continue; const [fx, fy] = P(-700 + (f % 3) * 420 + (f > 2 ? 200 : 0), -900 + (f % 2) * 160, 2900), R = H * 0.13 * ease(ft / 1.2), al = clamp((2.6 - ft) / 1.2, 0, 1);
         for (let q = 0; q < 28; q++) { const an = q / 28 * Math.PI * 2, x = fx + Math.cos(an) * R, y = fy + Math.sin(an) * R + ft * ft * H * 0.02; ctx.fillStyle = VSL_CONF[(q + f) % 5]; ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(x, y, W * 0.007, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; }
-      // the split-flap board
-      const flap = (c, cw, ch, s) => { c.fillStyle = '#141a30'; roundRect(c, 0, 0, cw, ch, 18); c.fill(); c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(0, ch / 2 - 3, cw, 6);
-        c.font = font(800, ch * 0.66, B.font); c.direction = 'ltr'; c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.fillText(s, cw / 2, ch * 0.73); };
+      // the split-flap board: each pair is a top half and a bottom half; a flip drops the old top over the new top, then lands the new bottom
+      const FW = 300, FH = 330, half = (c, cw, ch, s, top) => { c.save(); c.beginPath(); c.rect(0, 0, cw, ch); c.clip(); c.fillStyle = '#141a30'; roundRect(c, 0, top ? 0 : -ch, cw, ch * 2, 18); c.fill(); c.font = font(800, ch * 2 * 0.66, B.font); c.direction = 'ltr'; c.textAlign = 'center'; c.fillStyle = '#ffffff';
+        c.fillText(s, cw / 2, (top ? 0 : -ch) + ch * 2 * 0.73); c.restore(); c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, top ? ch - 3 : 0, cw, 3); };
       vBox(ctx, P, -560, -330, 2060, 560, 170, 2140, { front: '#222944', side: '#161b31', top: '#2f3866' });
-      const groups = [[-380, 0, A.day], [0, 1, A.day + 0.15], [380, 2, A.year]];
-      groups.forEach(([gx, i, at]) => { const k = clamp((t - at) / 0.45, 0, 1), cur = k >= 1 ? to[i] : fr[i];
-        vCard(ctx, P, gx, -80, 2058, 300, 330, 0, 0, 0, (c, cw, ch) => flap(c, cw, ch, cur), 2);
-        if (k > 0 && k < 1) vCard(ctx, P, gx, -80 - 82 * (1 - Math.cos(k * Math.PI)) * 0, 2056, 300, 330, k * Math.PI * 0.95, 0, 0, (c, cw, ch, back) => flap(c, cw, ch, k < 0.5 ? fr[i] : to[i]), 3);
+      const groups = [[-380, 0, A.day], [0, 1, A.day + 0.15], [380, 2, A.year]], hy = -80;
+      groups.forEach(([gx, i, at]) => { const k = clamp((t - at) / 0.5, 0, 1), done = k >= 1, a = fr[i], b = to[i];
+        vCard(ctx, P, gx, hy - FH / 4, 2058, FW, FH / 2, 0, 0, 0, (c, cw, ch) => half(c, cw, ch, k > 0 ? b : a, true), 1);
+        vCard(ctx, P, gx, hy + FH / 4, 2058, FW, FH / 2, 0, 0, 0, (c, cw, ch) => half(c, cw, ch, done ? b : a, false), 1);
+        if (k > 0 && !done) { const u = k * k * (3 - 2 * k);
+          if (u < 0.5) { const an = u * 2 * (Math.PI / 2); vCard(ctx, P, gx, hy - FH / 4 * Math.cos(an), 2056 - FH / 4 * Math.sin(an), FW, FH / 2, an, 0, 0, (c, cw, ch) => { half(c, cw, ch, a, true); c.fillStyle = `rgba(255,255,255,${0.15 * u})`; c.fillRect(0, 0, cw, ch); }, 1); }
+          else { const an = -(1 - (u - 0.5) * 2) * (Math.PI / 2); vCard(ctx, P, gx, hy + FH / 4 * Math.cos(an), 2056 + FH / 4 * Math.sin(an), FW, FH / 2, an, 0, 0, (c, cw, ch) => { half(c, cw, ch, b, false); c.fillStyle = `rgba(0,0,0,${0.3 * (1 - u)})`; c.fillRect(0, 0, cw, ch); }, 1); } }
         if (i < 2) { const [dx, dy, ds] = P(gx + 190, 40, 2056); ctx.fillStyle = '#E3A33B'; ctx.beginPath(); ctx.arc(dx, dy, 14 * ds, 0, Math.PI * 2); ctx.fill(); } });
       const yk = ease((t - A.year) / 0.5); for (let q = 0; q < 4; q++) { const [sx, sy, ss] = P(-520 + q * 346, -330, 2050); vSpark(ctx, sx, sy, 50 * ss, yk * (0.5 + 0.5 * Math.sin(t * 5 + q)), t + q); }
-      // price bar rising after the year flips
       const pk = ease((t - A.year - 0.2) / 1.0); if (pk > 0) { const hgt = 120 + 360 * pk; vBox(ctx, P, 640, 170 - hgt, 2080, 780, 170, 2160, { front: '#E3A33B', side: '#b8731a', top: '#fbe3a4' });
         const [ax, ay, as] = P(710, 170 - hgt - 90, 2080); ctx.fillStyle = '#fbe3a4'; ctx.beginPath(); ctx.moveTo(ax, ay - 70 * as); ctx.lineTo(ax + 70 * as, ay + 20 * as); ctx.lineTo(ax - 70 * as, ay + 20 * as); ctx.closePath(); ctx.fill(); }
       pill(ctx, W, B, pr.line || 'המחירים עולים משמעותית', W * 0.5, H * 0.24, W * 0.07, { accent: true, alpha: ease(t / 0.4) });
+      if (pr.cta) { const ck = ease((t - (pr.cta_at == null ? 4.4 : pr.cta_at)) / 0.45); if (ck > 0) {
+        pill(ctx, W, B, pr.cta[0], W * 0.5, H * 0.66 + (1 - ck) * W * 0.05, W * 0.08, { accent: true, alpha: ck });
+        if (pr.cta[1]) pill(ctx, W, B, pr.cta[1], W * 0.5, H * 0.735 + (1 - ck) * W * 0.05, W * 0.056, { alpha: ck });
+        const by = H * 0.79 + Math.abs(Math.sin(t * 4.2)) * H * 0.02, s = W * 0.06; ctx.save(); ctx.globalAlpha = ck; ctx.translate(W * 0.5, by); ctx.fillStyle = '#9b6416'; flArrow(ctx, s, s * 0.06); ctx.fillStyle = vGold(ctx, -s, -s, s, s); flArrow(ctx, s, 0); ctx.restore(); } }
     },
 
     // ---- Final Sale webinar invite (2026-12-20, production fs-webinar, 9:16; do not reuse in other videos) ----
@@ -3219,13 +3312,15 @@
       // the studio screen on a stand
       vBox(ctx, P, -40, 260, 2040, 40, 700, 2090, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
       const tk = ease((t - A.title) / 0.5);
-      vCard(ctx, P, 0, -40, 2020, 1100, 620, 0, 0, 0, (c, w, h) => {
+      vSlab(ctx, P, 0, -40, 2020, 1100, 620, 0, 0, 0, 50, '#141a30', (c, w, h) => {
         const gg = c.createLinearGradient(0, 0, w, h); gg.addColorStop(0, '#1d2a55'); gg.addColorStop(1, '#0f1530'); c.fillStyle = gg; roundRect(c, 0, 0, w, h, 24); c.fill();
         c.lineWidth = 8; c.strokeStyle = 'rgba(227,163,59,0.8)'; c.stroke();
         c.strokeStyle = 'rgba(43,179,163,0.35)'; c.lineWidth = 4; for (let q = 0; q < 5; q++) { c.beginPath(); for (let x = 0; x <= w; x += 20) c.lineTo(x, h * (0.25 + q * 0.12) + 18 * Math.sin(x * 0.012 + t * 2 + q)); c.stroke(); }
         if (tk > 0) { const bw = w * 0.9 * tk; c.fillStyle = vGold(c, 0, h * 0.4, 0, h * 0.6); roundRect(c, (w - bw) / 2, h * 0.38, bw, h * 0.24, 20); c.fill();
-          c.save(); c.globalAlpha = clamp((tk - 0.5) * 2, 0, 1); c.font = font(800, h * 0.11, B.font); c.direction = 'rtl'; c.textAlign = 'center'; const s = pr.title || 'שידור פיינל סייל מיוחד'; fitStr(c, s, w * 0.82); c.fillStyle = '#1C1C1A'; c.fillText(s, w / 2, h * 0.54); c.restore(); }
-      }, 6, { blur: 70, dy: 0, r: 0.06, color: 'rgba(43,179,163,0.22)' });
+          c.save(); c.globalAlpha = clamp((tk - 0.5) * 2, 0, 1); c.font = font(800, h * 0.16, B.font); c.direction = 'ltr'; c.textAlign = 'center'; const s = pr.title || 'FINAL SALE'; fitStr(c, s, w * 0.82); c.fillStyle = '#1C1C1A'; c.fillText(s, w / 2, h * 0.565);
+          c.font = font(700, h * 0.075, B.font); c.direction = 'rtl'; c.fillStyle = '#ffffff'; c.fillText(pr.sub || 'שידור מיוחד', w / 2, h * 0.75); c.restore(); }
+      }, 6, { blur: 70, dy: 0, r: 0.06, color: 'rgba(43,179,163,0.22)' }, 0);
+
       // the on-air light above the screen's left corner
       const lk = ease((t - A.live) / 0.25), blink = lk * (0.75 + 0.25 * Math.sin(t * 7));
       vCard(ctx, P, -330, -480, 2010, 420, 140, 0, 0, 0, (c, w, h) => { c.fillStyle = '#2a1416'; roundRect(c, 0, 0, w, h, h / 2); c.fill();
@@ -3240,9 +3335,11 @@
       { const [tx, ty, ts] = P(580, 270, 1300); ctx.fillStyle = `rgba(255,40,40,${0.3 + 0.7 * blink})`; ctx.beginPath(); ctx.arc(tx, ty, 16 * ts, 0, Math.PI * 2); ctx.fill(); }
       // the cards fly out of the screen and settle in a 2×2 grid below it
       cards.forEach((txt, i) => { const k = ease((t - A.cards[i]) / 0.6); if (k <= 0) return; const gx = (i % 2 ? -1 : 1) * 260, gy = 400 + Math.floor(i / 2) * 170;
-        vCard(ctx, P, gx * k, -40 + (gy + 40) * k - Math.sin(k * Math.PI) * 120, 2010 - 260 * k, 480, 140, 0, (1 - k) * 0.8, (1 - k) * 0.4 * (i % 2 ? 1 : -1), (c, w, h) => {
+        vSlab(ctx, P, gx * k, -40 + (gy + 40) * k - Math.sin(k * Math.PI) * 120, 2010 - 260 * k, 480, 140, 0, (1 - k) * 0.8, (1 - k) * 0.4 * (i % 2 ? 1 : -1), 16, '#c9c2b2', (c, w, h) => {
           c.fillStyle = '#f3eee3'; roundRect(c, 0, 0, w, h, 18); c.fill(); c.fillStyle = '#E3A33B'; c.fillRect(w - 22, 0, 22, h);
-          c.font = font(800, h * 0.4, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.8); c.fillStyle = '#222944'; c.fillText(txt, w / 2 - 10, h * 0.64); }, 3, { blur: 30, dy: 10, r: 0.2 }); });
+          c.font = font(800, h * 0.4, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.8); c.fillStyle = '#222944'; c.fillText(txt, w / 2 - 10, h * 0.64); }, 3, { blur: 30, dy: 10, r: 0.2 }, 12); });
+      // confetti from every side when FINAL SALE lands
+      { const bt = t - A.title - 0.25; [[0, H * 0.45, -0.35], [W, H * 0.45, Math.PI + 0.35], [0, H, -Math.PI / 3], [W, H, -Math.PI * 2 / 3], [W * 0.5, H * 1.02, -Math.PI / 2]].forEach(([x, y, d], q) => vBurst(ctx, W, H, bt - q * 0.08, 26, 31 + q * 17, x, y, d, 0.9, 1.25)); if (bt > 0) vConfetti(ctx, W, H, bt, 22, 57, { alpha: clamp(bt / 0.5, 0, 1) * 0.8 }); }
       const ak = ease((t - A.ask) / 0.45); if (ak > 0) { ctx.save(); ctx.globalAlpha = ak * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.ask || 'האם ההשקעה מתאימה לכם?', W * 0.5, H * 0.86 + (1 - ak) * W * 0.04, W * 0.066, { accent: true }); ctx.restore(); }
     },
 
