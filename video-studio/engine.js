@@ -432,6 +432,98 @@
     c.font = font(o.weight || 700, h * (o.size || 0.5), B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.88);
     c.fillStyle = o.gold === false ? (o.color || '#ffffff') : vGold(c, 0, h * 0.15, 0, h * 0.85); c.fillText(txt, w / 2, h * (o.base || 0.66)); c.restore();
   }
+  // ---- helpers for the Final Sale scenes (fl*) ----
+  function flBg(ctx, W, H, t, warm) {
+    vslBg(ctx, W, H, t);
+    if (warm) { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgba(242,140,40,${0.0})`); g.addColorStop(1, `rgba(242,140,40,${0.16 * warm})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  }
+  // a dark glossy floor at world y, grid lines fading with distance
+  function flFloor(ctx, P, t, y, alpha) {
+    const a = alpha == null ? 1 : alpha; if (a <= 0) return; ctx.save(); ctx.globalAlpha = a;
+    rhPoly(ctx, [P(-3000, y, 900), P(3000, y, 900), P(3000, y, 4200), P(-3000, y, 4200)], 'rgba(12,16,32,0.55)');
+    ctx.strokeStyle = 'rgba(227,163,59,0.16)'; ctx.lineWidth = 2;
+    for (let x = -3000; x <= 3000; x += 250) { const p0 = P(x, y, 900), p1 = P(x, y, 4200); ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); }
+    for (let z = 1000; z <= 4200; z += 250) { const p0 = P(-3000, y, z), p1 = P(3000, y, z); ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); }
+    ctx.restore();
+  }
+  // the stock chart on glass (card units); prog 0..1 how much of the line is drawn, jk 0..1 the final jump
+  function flChart(c, w, h, t, prog, jk) {
+    c.fillStyle = 'rgba(20,26,50,0.92)'; roundRect(c, 0, 0, w, h, 30); c.fill(); c.lineWidth = 5; c.strokeStyle = 'rgba(227,163,59,0.7)'; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2;
+    for (let q = 1; q < 6; q++) { c.beginPath(); c.moveTo(40, h * q / 6); c.lineTo(w - 40, h * q / 6); c.stroke(); }
+    for (let q = 1; q < 8; q++) { c.beginPath(); c.moveTo(w * q / 8, 40); c.lineTo(w * q / 8, h - 40); c.stroke(); }
+    const N = 40, pts = []; for (let i = 0; i <= N; i++) { const u = i / N; let v = 0.25 + 0.14 * u + 0.05 * Math.sin(i * 0.55) + 0.035 * (rhRand(i + 3) - 0.5); if (i === N) v += 0.48 * jk; pts.push([60 + u * (w - 120), h - 60 - v * (h - 120)]); }
+    const m = Math.max(1, Math.floor(prog * N)), fr = prog * N - m, last = m < N ? [pts[m][0] + (pts[Math.min(N, m + 1)][0] - pts[m][0]) * fr, pts[m][1] + (pts[Math.min(N, m + 1)][1] - pts[m][1]) * fr] : pts[N];
+    const path = pts.slice(0, m + 1).concat([last]);
+    const gf = c.createLinearGradient(0, 0, 0, h); gf.addColorStop(0, 'rgba(43,179,163,0.45)'); gf.addColorStop(1, 'rgba(43,179,163,0)');
+    c.beginPath(); c.moveTo(path[0][0], h - 50); path.forEach(([x, y]) => c.lineTo(x, y)); c.lineTo(last[0], h - 50); c.closePath(); c.fillStyle = gf; c.fill();
+    c.beginPath(); path.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.lineWidth = 10; c.lineJoin = 'round'; c.strokeStyle = jk > 0 ? '#E3A33B' : '#2BB3A3'; c.stroke();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(last[0], last[1], 16 + 6 * Math.sin(t * 6), 0, Math.PI * 2); c.fill();
+  }
+  // the coast tile (card units, landscape): sea on the left, beach, streets and blocks, the gold zone around (0.62, 0.46)
+  function flCoastTile(c, w, h, t, o) {
+    o = o || {};
+    const sea = c.createLinearGradient(0, 0, w * 0.3, 0); sea.addColorStop(0, '#0f4a6e'); sea.addColorStop(1, '#2a8fa8'); c.fillStyle = sea; c.fillRect(0, 0, w * 0.31, h);
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 4;
+    for (let q = 0; q < 7; q++) { const x = w * (0.04 + q * 0.04) + 8 * Math.sin(t * 1.2 + q); c.beginPath(); for (let y = 0; y <= h; y += 20) c.lineTo(x + 6 * Math.sin(y * 0.03 + t * 2 + q), y); c.stroke(); }
+    c.fillStyle = '#e6d3a3'; c.fillRect(w * 0.3, 0, w * 0.06, h);
+    c.fillStyle = '#d9d6c8'; c.fillRect(w * 0.36, 0, w * 0.64, h);
+    c.fillStyle = '#c4c0b0'; for (let q = 0; q < 6; q++) c.fillRect(w * 0.36, h * (0.08 + q * 0.17), w * 0.64, 14);
+    for (let q = 0; q < 5; q++) c.fillRect(w * (0.42 + q * 0.12), 0, 14, h);
+    const zx = 0.53, zy = 0.36, zw = 0.18, zh = 0.2;
+    for (let i = 0; i < 70; i++) { const x = 0.38 + rhRand(i) * 0.6, y = rhRand(i + 90) * 0.96; if (x > zx - 0.02 && x < zx + zw + 0.02 && y > zy - 0.03 && y < zy + zh + 0.03) continue;
+      c.fillStyle = i % 4 ? '#f3efe2' : '#9aa3b5'; c.fillRect(w * x, h * y, w * 0.03, h * 0.04); }
+    c.fillStyle = '#7fae6b'; c.fillRect(w * 0.8, h * 0.7, w * 0.12, h * 0.16);
+    const gl = o.glow == null ? 1 : o.glow;
+    if (gl > 0) { c.save(); c.globalAlpha = gl; c.fillStyle = `rgba(227,163,59,${0.22 + 0.1 * Math.sin(t * 3)})`; c.fillRect(w * zx, h * zy, w * zw, h * zh);
+      c.setLineDash([24, 16]); c.lineDashOffset = -t * 40; c.lineWidth = 10; c.strokeStyle = '#E3A33B'; c.strokeRect(w * zx, h * zy, w * zw, h * zh); c.restore();
+      if (!o.nobuild) { c.fillStyle = '#ffffff'; for (let i = 0; i < 6; i++) c.fillRect(w * (zx + 0.02 + (i % 3) * 0.055), h * (zy + 0.03 + Math.floor(i / 3) * 0.09), w * 0.035, h * 0.06); } }
+    if (o.dusk) { c.fillStyle = `rgba(20,24,52,${0.45 * o.dusk})`; c.fillRect(0, 0, w, h); }
+  }
+  // the zone's buildings in 3D on the tile (floor at world y), gk 0..1 floors added
+  function flZone(ctx, P, y, zc, t, gk) {
+    const zx0 = 0.53 * 1700 - 850, zz0 = zc + 0.36 * 1200 - 600, list = [];
+    for (let i = 0; i < 6; i++) { const col = i % 3, row = Math.floor(i / 3), x = zx0 + 34 + col * 94, z = zz0 + 36 + row * 108, n = 5 + Math.floor(rhRand(i + 21) * 5);
+      const fl = 2 + Math.min(n - 2, Math.floor(clamp(gk * 1.3 - i * 0.05, 0, 1) * (n - 2) + 1e-6)); list.push({ x, z, fl }); }
+    list.sort((a, b) => b.z - a.z).forEach(({ x, z, fl }) => { const hh = fl * 30;
+      vBox(ctx, P, x, y - hh, z, x + 60, y, z + 64, { front: '#f3efe2', side: '#c9c2b2', top: '#ffffff' });
+      for (let f = 0; f < fl; f++) { const p0 = P(x + 6, y - f * 30 - 12, z - 1), p1 = P(x + 54, y - f * 30 - 12, z - 1); ctx.strokeStyle = 'rgba(34,41,68,0.45)'; ctx.lineWidth = Math.max(1, 6 * p0[2]); ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); } });
+  }
+  // a map pin standing at (x, y, z)
+  function flPin(ctx, P, x, y, z, s) {
+    const [px, py, ps] = P(x, y, z), r = 60 * ps * (s || 1);
+    ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(px, py, r * 0.7, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = vGold(ctx, px - r, py - r * 3, px + r, py - r); ctx.beginPath(); ctx.moveTo(px, py); ctx.bezierCurveTo(px - r * 1.1, py - r * 1.4, px - r * 1.1, py - r * 3, px, py - r * 3);
+    ctx.bezierCurveTo(px + r * 1.1, py - r * 3, px + r * 1.1, py - r * 1.4, px, py); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px, py - r * 2.1, r * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  // a ribbon banner unrolling from its centre (card units)
+  function flRibbon(c, B, w, h, txt, k, t) {
+    c.save(); c.beginPath(); c.rect(w / 2 - w * k / 2, 0, w * k, h); c.clip();
+    c.fillStyle = '#b8731a'; c.beginPath(); c.moveTo(0, h * 0.2); c.lineTo(w * 0.1, h * 0.2); c.lineTo(w * 0.1, h); c.lineTo(0, h); c.lineTo(w * 0.04, h * 0.6); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(w, h * 0.2); c.lineTo(w * 0.9, h * 0.2); c.lineTo(w * 0.9, h); c.lineTo(w, h); c.lineTo(w * 0.96, h * 0.6); c.closePath(); c.fill();
+    c.fillStyle = vGold(c, 0, 0, 0, h); roundRect(c, w * 0.07, 0, w * 0.86, h * 0.84, 18); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(w * 0.07 + ((t * 600) % (w * 1.2)) - w * 0.1, 0, w * 0.05, h * 0.84);
+    c.font = font(800, h * 0.46, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.76); c.fillStyle = '#1C1C1A'; c.fillText(txt, w / 2, h * 0.58); c.restore();
+  }
+  // a blueprint sheet unrolled to uk (from the right), with a stamp at sk
+  function flBlueprint(c, B, w, h, uk, t, sk) {
+    const vw = w * uk; c.save(); c.beginPath(); c.rect(w - vw, 0, vw, h); c.clip();
+    c.fillStyle = '#1d4f8f'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2;
+    for (let x = 0; x < w; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y < h; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 5; c.strokeRect(w * 0.08, h * 0.12, w * 0.84, h * 0.76);
+    for (let i = 0; i < 6; i++) { const x = w * (0.14 + (i % 3) * 0.26), y = h * (0.2 + Math.floor(i / 3) * 0.34); c.strokeRect(x, y, w * 0.2, h * 0.26); c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.2, y + h * 0.26); c.stroke(); }
+    c.setLineDash([16, 10]); c.strokeStyle = '#E3A33B'; c.lineWidth = 6; c.strokeRect(w * 0.11, h * 0.16, w * 0.78, h * 0.68); c.setLineDash([]);
+    if (sk > 0) { const s = 1 + (1 - sk) * 1.5; c.save(); c.translate(w * 0.72, h * 0.72); c.rotate(-0.25); c.scale(s, s); c.globalAlpha = sk;
+      c.strokeStyle = '#E3A33B'; c.lineWidth = 10; c.beginPath(); c.arc(0, 0, h * 0.17, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(0, 0, h * 0.13, 0, Math.PI * 2); c.stroke();
+      c.font = font(800, h * 0.08, B.font); c.direction = 'rtl'; c.textAlign = 'center'; c.fillStyle = '#E3A33B'; c.fillText('הופקדה', 0, h * 0.03); c.restore(); }
+    c.restore();
+    if (uk < 0.999) { const x = w - vw; const g = c.createLinearGradient(x - 40, 0, x + 40, 0); g.addColorStop(0, '#0f2f5a'); g.addColorStop(0.5, '#6fa0d8'); g.addColorStop(1, '#0f2f5a'); c.fillStyle = g; c.fillRect(x - 40, 0, 80, h); }
+  }
+  // a thick down-pointing arrow centred at the origin, size s, shifted by off (for the extruded side)
+  function flArrow(ctx, s, off) {
+    ctx.beginPath(); ctx.moveTo(-s * 0.28 + off, -s * 0.9 + off); ctx.lineTo(s * 0.28 + off, -s * 0.9 + off); ctx.lineTo(s * 0.28 + off, -s * 0.1 + off); ctx.lineTo(s * 0.62 + off, -s * 0.1 + off);
+    ctx.lineTo(off, s * 0.6 + off); ctx.lineTo(-s * 0.62 + off, -s * 0.1 + off); ctx.lineTo(-s * 0.28 + off, -s * 0.1 + off); ctx.closePath(); ctx.fill();
+  }
   function vSlerp(a, b, u) { return a + (b - a) * u; }
   function vslDaysLeft(pr) {   // days left until props.end (ISO), or props.days when given
     if (pr.days != null) return pr.days; if (!pr.end) return null;
@@ -2931,6 +3023,240 @@
       vConfetti(ctx, W, H, t, 10, 33, { near: true, alpha: 0.85 });
     },
 
+    // ---- Final Sale · Rova HaYam, lead-page video (2026-12-20, production fs-leads, 9:16; do not reuse in other videos) ----
+    // flstock (s01 'דמיינו שיש לכם מידע קונקרטי על מניה שהולכת לקפוץ בסוף שנה. הייתם קונים? כנראה שכן.'): a glass trading screen stands on a dark
+    // floor; a stock line draws itself, a '31.12' card flips in at 'בסוף שנה', the line jumps at 'לקפוץ'; a green 'קנייה' button rises at 'הייתם קונים'
+    // and is pressed at 'כנראה שכן' (check + sparks). The video title sits on a pill from frame 0.
+    // props {title, buy_text, date_text, at {jump, date, buy, yes}}
+    flstock(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ jump: 3.08, date: 3.6, buy: 4.56, yes: 5.76 }, pr.at || {});
+      flBg(ctx, W, H, t);
+      const cm = vKey([[0, { x: -420, y: -260, z: -700 }], [A.jump, { x: -160, y: -200, z: -420 }], [A.buy, { x: 120, y: -120, z: -360 }], [8, { x: 260, y: -60, z: -300 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 180, tz: 2000, roll: 0.012 * Math.sin(t * 0.6) });
+      flFloor(ctx, P, t, 620);
+      // the trading screen
+      const prog = clamp(t / (A.jump - 0.05), 0, 1) * 0.7 + ease((t - A.jump) / 0.6) * 0.3, jk = ease((t - A.jump) / 0.6);
+      vCard(ctx, P, 0, 60, 2000, 1000, 680, 0, -0.16, 0, (c, w, h) => flChart(c, w, h, t, prog, jk), 6, { blur: 60, dy: 20, r: 0.08, color: 'rgba(43,179,163,0.25)' });
+      vBox(ctx, P, -40, 400, 2010, 40, 620, 2060, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
+      // the '31.12' card flips in next to the end of the line
+      const dk = ease((t - A.date) / 0.5); if (dk > 0) vCard(ctx, P, 300, 230, 1900, 280, 180, 0, (1 - dk) * 1.5 - 0.2, 0, (c, w, h) => vPlate(c, B, w, h, pr.date_text || '31.12', { size: 0.56 }), 3, { blur: 30, dy: 10, r: 0.28 });
+      // the buy button rises; pressed at 'כנראה שכן'
+      const bk = ease((t - A.buy) / 0.6), pk = ease((t - A.yes) / 0.25), bh = 150 - 70 * pk;
+      if (bk > 0) { ctx.save(); ctx.globalAlpha = bk; const y1 = 600 + 260 * (1 - bk);
+        vBox(ctx, P, -300, y1 - bh, 1700, 300, y1, 1900, { front: pk > 0.5 ? '#1f8f83' : '#2BB3A3', side: '#17796e', top: '#5fd6c8' });
+        vCard(ctx, P, 0, y1 - bh / 2, 1699, 600, bh, 0, 0, 0, (c, w, h) => { c.font = font(800, Math.min(h * 0.62, 96), B.font); c.direction = 'rtl'; c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.fillText(pr.buy_text || 'קנייה', w / 2, h * 0.5 + Math.min(h * 0.62, 96) * 0.36); }, 2);
+        ctx.restore();
+        if (pk > 0) { const [cx, cy, s] = P(0, y1 - bh - 170, 1800), r = 80 * s * ease((t - A.yes) / 0.4);
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#2BB3A3'; ctx.lineWidth = r * 0.22; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(cx - r * 0.45, cy); ctx.lineTo(cx - r * 0.1, cy + r * 0.35); ctx.lineTo(cx + r * 0.5, cy - r * 0.35); ctx.stroke();
+          vBurst(ctx, W, H, t - A.yes, 46, 61, cx, cy, -Math.PI / 2, 2.4, 0.9); } }
+      pill(ctx, W, B, pr.title || 'פיינל סייל · צמרות רובע הים', W * 0.5, H * 0.27, W * 0.062, { accent: true, alpha: 1 - ease(p.outT / 0.3) });
+    },
+
+    // flswap (s02 'אז זה בדיוק מה שקורה בפיינל סייל של פרוייקט צמרות רובע הים.'): the same screen tips over and becomes the Hadera coast: the stock
+    // line turns into the shoreline, a pin drops on Rova HaYam, a 'פיינל סייל' ribbon unrolls over it at 'בפיינל סייל', the place plate at 'של פרוייקט'.
+    // props {sale, place, at {pin, sale, place}}
+    flswap(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ pin: 1.0, sale: 1.68, place: 2.4 }, pr.at || {});
+      flBg(ctx, W, H, t);
+      const tip = ease(t / 0.75), cm = vKey([[0, { x: 260, y: -60, z: -300, ty: 180 }], [1.1, { x: 0, y: -1500, z: 200, ty: 420 }], [5, { x: -260, y: -1700, z: 420, ty: 420 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 60, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
+      flFloor(ctx, P, t, 620, 1 - tip);
+      const cy = 60 + 360 * tip, w = 1000 + 700 * tip, h = 680 + 520 * tip;
+      vCard(ctx, P, 0, cy, 2000, w, h, tip * Math.PI / 2, -0.16 * (1 - tip), 0, (c, cw, ch) => {
+        if (tip < 1) { c.save(); c.globalAlpha = 1 - tip; flChart(c, cw, ch, 9, 1, 1); c.restore(); }
+        if (tip > 0) { c.save(); c.globalAlpha = tip; flCoastTile(c, cw, ch, t, { glow: ease((t - A.pin) / 0.6) }); c.restore(); }
+      }, 8);
+      // pin on the zone (tile local 0.62, 0.46)
+      const zx = 1700 * 0.12, zz = 2000 - 1200 * 0.04;
+      const dk = ease((t - A.pin) / 0.5), bounce = Math.abs(Math.sin(clamp((t - A.pin - 0.5) * 6, 0, Math.PI))) * 30 * (1 - clamp(t - A.pin - 0.5, 0, 1));
+      if (t > A.pin) flPin(ctx, P, zx, 420 - 10 - 900 * (1 - dk) - bounce, zz, 1);
+      // the ribbon unrolls from the centre
+      const rk = ease((t - A.sale) / 0.8); if (rk > 0) vCard(ctx, P, 60, -120, 1700, 1250, 260, 0.04 * Math.sin(t), 0.06 * Math.sin(t * 0.7), -0.04, (c, cw, ch) => flRibbon(c, B, cw, ch, pr.sale || 'פיינל סייל', rk, t), 8, { blur: 50, dy: 18, r: 0.1, color: 'rgba(0,0,0,0.4)' });
+      const ak = ease((t - A.place) / 0.5); if (ak > 0) pill(ctx, W, B, pr.place || 'צמרות רובע הים · חדרה', W * 0.5, H * 0.8 + (1 - ak) * W * 0.04, W * 0.066, { alpha: ak * (1 - ease(p.outT / 0.3)) });
+      vConfetti(ctx, W, H, t - A.sale, rk > 0 ? 12 : 0, 71, { near: true, alpha: 0.8 * rk });
+    },
+
+    // flplan (s03 'יש מידע קונקרטי על הפקדת התוכנית לאישור, ועל הגדלת הזכויות המשמעותית בתכנית החדשה,'): closer over the same coast tile; a blueprint
+    // unrolls over the zone with a gold 'הפקדה' stamp at 'הפקדת התוכנית'; it rolls away at 'ועל' and the buildings in the zone grow floor by floor at 'הגדלת הזכויות'.
+    // props {plan, rights, at {plan, stamp, away, grow}}
+    flplan(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ plan: 1.0, stamp: 1.6, away: 3.0, grow: 3.24 }, pr.at || {});
+      flBg(ctx, W, H, t);
+      const cm = vKey([[0, { x: -260, y: -1700, z: 420, tx: 60, ty: 420 }], [A.away, { x: -60, y: -1150, z: 760, tx: 200, ty: 380 }], [A.grow + 1.2, { x: 420, y: -900, z: 900, tx: 220, ty: 300 }], [7, { x: 560, y: -880, z: 980, tx: 220, ty: 300 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: cm.tx, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
+      vCard(ctx, P, 0, 420, 2000, 1700, 1200, Math.PI / 2, 0, 0, (c, cw, ch) => flCoastTile(c, cw, ch, t + 4.5, { glow: 1, nobuild: true }), 8);
+      // the zone's buildings: low at first, then floors stack up at 'הגדלת הזכויות'
+      const gk = clamp((t - A.grow) / 1.6, 0, 1);
+      flZone(ctx, P, 420, 2000, t, gk);
+      // the blueprint unrolls (width grows from the roll), stamp lands, then rolls up and flies out
+      const uk = ease((t - A.plan) / 0.7) * (1 - ease((t - A.away) / 0.5)), fly = ease((t - A.away) / 0.6);
+      if (uk > 0.01 || (t > A.plan && fly < 1)) {
+        ctx.save(); ctx.globalAlpha = 1 - fly;
+        vCard(ctx, P, 60 - 900 * fly, -60 - 300 * fly, 1700, 1100, 760, -0.25, 0.18, 0.03, (c, cw, ch) => flBlueprint(c, B, cw, ch, Math.max(0.04, uk), t, ease((t - A.stamp) / 0.3)), 6, { blur: 50, dy: 18, r: 0.06 });
+        ctx.restore(); }
+      const pk = ease((t - A.plan - 0.3) / 0.4) * (1 - ease((t - A.away) / 0.3)); if (pk > 0) { ctx.save(); ctx.globalAlpha = pk; pill(ctx, W, B, pr.plan || 'הפקדת התוכנית לאישור', W * 0.5, H * 0.8, W * 0.062); ctx.restore(); }
+      const rk = ease((t - A.grow) / 0.4); if (rk > 0) { ctx.save(); ctx.globalAlpha = rk * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.rights || 'הגדלת הזכויות', W * 0.5, H * 0.8, W * 0.07, { accent: true }); ctx.restore(); }
+    },
+
+    // fljump (s04 'ובסוף השנה הזאת המחירים הולכים לקפוץ בעשרות אלפי שקלים.'): the camera pulls back over the grown zone at dusk; a price tag swings in
+    // at 'המחירים', jumps up at 'לקפוץ' leaving a gold trail, and the amount plate lands at 'בעשרות אלפי שקלים'.
+    // props {tag, amount, at {tag, jump, amount}}
+    fljump(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ tag: 1.36, jump: 2.2, amount: 2.6 }, pr.at || {});
+      flBg(ctx, W, H, t, 0.5 + 0.5 * ease(t / 3));
+      const cm = vKey([[0, { x: 560, y: -880, z: 980, ty: 300 }], [2.0, { x: 300, y: -1500, z: 300, ty: 250 }], [6, { x: 120, y: -1650, z: 160, ty: 220 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 220, ty: cm.ty, tz: 2000, roll: 0.01 * Math.sin(t * 0.7) });
+      vCard(ctx, P, 0, 420, 2000, 1700, 1200, Math.PI / 2, 0, 0, (c, cw, ch) => flCoastTile(c, cw, ch, t + 11, { glow: 1, nobuild: true, dusk: 0.6 }), 8);
+      flZone(ctx, P, 420, 2000, t + 11, 1);
+      const tk = ease((t - A.tag) / 0.6), jk = ease((t - A.jump) / 0.5), sw = 0.25 * Math.sin(t * 3) * Math.exp(-Math.max(0, t - A.tag) * 0.8);
+      const ty = -150 - 380 * jk - 500 * (1 - tk);
+      if (tk > 0) {
+        if (jk > 0) { const [ax, ay, as] = P(220, -150, 1900), [bx, by] = P(220, ty + 120, 1900); ctx.strokeStyle = vGold(ctx, ax, ay, bx, by); ctx.globalAlpha = 0.85; ctx.lineWidth = 34 * as; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(ax, ay + 60 * as); ctx.lineTo(bx, by); ctx.stroke(); ctx.globalAlpha = 1;
+          for (let q = 0; q < 5; q++) vSpark(ctx, ax + (q - 2) * 40 * as, ay + (40 + q * 30) * as, 40 * as, (1 - jk * 0.6) * (0.5 + 0.5 * Math.sin(t * 6 + q)), t + q); }
+        vCard(ctx, P, 220, ty, 1900, 560, 260, 0, 0.12 * Math.sin(t * 0.8), sw, (c, cw, ch) => { c.fillStyle = vGold(c, 0, 0, cw, ch); roundRect(c, 0, 0, cw, ch, ch * 0.24); c.fill();
+          c.fillStyle = '#222944'; c.beginPath(); c.arc(ch * 0.3, ch / 2, ch * 0.1, 0, Math.PI * 2); c.fill();
+          c.font = font(800, ch * 0.34, B.font); c.direction = 'rtl'; c.textAlign = 'center'; const s = pr.tag || 'המחירים'; fitStr(c, s, cw * 0.7); c.fillText(s, cw * 0.56, ch * 0.44);
+          c.font = font(800, ch * 0.3, B.font); c.fillText(jk > 0.5 ? '▲' : '', cw * 0.56, ch * 0.82); }, 4, { blur: 40, dy: 14, r: 0.24 }); }
+      const ak = ease((t - A.amount) / 0.45); if (ak > 0) { ctx.save(); ctx.globalAlpha = ak * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.amount || 'בעשרות אלפי ₪', W * 0.5, H * 0.8 + (1 - ak) * W * 0.04, W * 0.075, { accent: true }); ctx.restore(); }
+    },
+
+    // flfolder (s05 'ריכזנו לכם את כל המידע שאתם צריכים, כדי שתוכלו לבחון אם ההשקעה מתאימה לכם.'): an open dossier lies on a desk; four cards fly in
+    // one by one ('התוכנית', 'הזכויות', 'המחירים', 'לוח הזמנים'), the cover closes with the project name, and the question plate lands at 'לבחון'.
+    // props {cards [4], cover, ask, at {cards: [..], close, ask}}
+    flfolder(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ cards: [0.3, 0.75, 1.2, 1.65], close: 2.5, ask: 3.2 }, pr.at || {}), cards = pr.cards || ['התוכנית', 'הזכויות', 'המחירים', 'לוח הזמנים'];
+      const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2b2320'); bg.addColorStop(1, '#4a3a2e'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const cm = vKey([[0, { x: -300, y: -1500, z: 500 }], [A.close, { x: -80, y: -1550, z: 700 }], [6, { x: 200, y: -1450, z: 820 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 300, tz: 2050, roll: 0.01 * Math.sin(t * 0.6) });
+      vCard(ctx, P, 0, 330, 2050, 2600, 1900, Math.PI / 2, 0, 0, (c, cw, ch) => { c.fillStyle = '#6b513c'; c.fillRect(0, 0, cw, ch); c.strokeStyle = 'rgba(40,26,16,0.25)'; c.lineWidth = 4;
+        for (let q = 0; q < 26; q++) { c.beginPath(); for (let x = 0; x <= cw; x += 40) c.lineTo(x, q * ch / 26 + 10 * Math.sin(x * 0.004 + q * 1.3)); c.stroke(); } }, 6);
+      // the folder: back cover flat, pages, front cover rotates over at 'close'
+      const fx = 0, fz = 2050, fw = 820, fh = 1080, ck = ease((t - A.close) / 0.8);
+      vCard(ctx, P, fx, 322, fz, fw, fh, Math.PI / 2, 0, 0, (c, cw, ch) => { c.fillStyle = '#1c2240'; roundRect(c, 0, 0, cw, ch, 26); c.fill(); }, 2, { blur: 40, dy: 0, r: 0.05 });
+      cards.map((txt, i) => [txt, i]).reverse().forEach(([txt, i]) => { const k = ease((t - A.cards[i]) / 0.55); if (k <= 0) return; const sx = i % 2 ? 1 : -1;
+        vCard(ctx, P, fx + sx * 1100 * (1 - k) + (i - 1.5) * 8, 318 - i * 4 - 500 * (1 - k) * (1 - k), fz - 330 + i * 220 + 200 * (1 - k), 700, 230, Math.PI / 2 - (1 - k) * 0.9, 0, (1 - k) * sx * 0.6 + (i - 1.5) * 0.02,
+          (c, cw, ch) => { c.translate(0, ch); c.scale(1, -1); c.fillStyle = '#f3eee3'; roundRect(c, 0, 0, cw, ch, 20); c.fill(); c.fillStyle = '#E3A33B'; c.fillRect(cw - 26, 0, 26, ch);
+            c.font = font(800, ch * 0.36, B.font); c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#222944'; c.fillText(txt, cw - 60, ch * 0.62);
+            c.fillStyle = '#c9c2b2'; for (let q = 0; q < 2; q++) c.fillRect(40, ch * (0.3 + q * 0.3), cw * 0.3, 12); }, 3); });
+      {   // the front cover hinges on the far edge: open it lies flat beyond the folder (inside up), closing it swings over the cards
+        const rx = -Math.PI / 2 + 0.06 + (Math.PI - 0.06) * ck, hy = 316, hz = fz + fh / 2, ccy = hy - fh / 2 * Math.cos(rx), ccz = hz - fh / 2 * Math.sin(rx);
+        vCard(ctx, P, fx, ccy, ccz, fw, fh, rx, 0, 0, (c, cw, ch, back) => {
+          if (!back) { c.fillStyle = '#e9e3d4'; roundRect(c, 0, 0, cw, ch, 26); c.fill(); return; } c.translate(0, ch); c.scale(1, -1);
+          c.fillStyle = '#26305a'; roundRect(c, 0, 0, cw, ch, 26); c.fill(); c.lineWidth = 10; c.strokeStyle = vGold(c, 0, 0, cw, ch); c.stroke();
+          const s = pr.cover || 'צמרות רובע הים'; c.font = font(800, cw * 0.1, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, s, cw * 0.8); c.fillStyle = vGold(c, 0, ch * 0.4, 0, ch * 0.6); c.fillText(s, cw / 2, ch * 0.5);
+          c.font = font(500, cw * 0.05, B.font); c.fillStyle = '#ffffff'; c.fillText(pr.cover_sub || 'כל המידע', cw / 2, ch * 0.6); }, 4); }
+      const ak = ease((t - A.ask) / 0.45); if (ak > 0) { ctx.save(); ctx.globalAlpha = ak * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.ask || 'האם ההשקעה מתאימה לכם?', W * 0.5, H * 0.84 + (1 - ak) * W * 0.04, W * 0.066, { accent: true }); ctx.restore(); }
+    },
+
+    // flcta (s06 'לחצו כאן למטה כדי לנצל את ההזדמנות.'): the spoken words rise word by word on two lines; a big gold arrow bounces down toward the
+    // ad's button below the video, on soft light rays. props {lines [2], at [line1, line2]}
+    flcta(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, lines = pr.lines || ['לחצו כאן למטה', 'כדי לנצל את ההזדמנות'], at = pr.at || [0, 1.28];
+      flBg(ctx, W, H, t);
+      ctx.save(); ctx.translate(W / 2, H * 0.36); for (let q = 0; q < 14; q++) { ctx.rotate(Math.PI / 7); ctx.fillStyle = `rgba(227,163,59,${0.05 + 0.03 * Math.sin(t * 2 + q)})`; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-W * 0.12, -H); ctx.lineTo(W * 0.12, -H); ctx.closePath(); ctx.fill(); } ctx.restore();
+      vConfetti(ctx, W, H, t, 18, 91, { far: true, alpha: 0.5 });
+      lines.forEach((ln, li) => { const words = ln.split(' '), y = H * (0.3 + li * 0.11), size = W * (li ? 0.07 : 0.095);
+        ctx.save(); ctx.font = font(800, size, B.font); ctx.direction = 'rtl'; fitStr(ctx, ln, W * 0.86); const px = +/(\d+)px/.exec(ctx.font)[1], tw = ctx.measureText(ln).width, padX = px * 0.6, bh = px * 1.55;
+        const lk = ease((t - at[li]) / 0.3); if (lk <= 0) { ctx.restore(); return; }
+        ctx.globalAlpha = lk; ctx.fillStyle = li ? 'rgba(28,32,52,0.94)' : B.accent; roundRect(ctx, W / 2 - tw / 2 - padX, y - bh / 2, tw + padX * 2, bh, bh / 2); ctx.fill();
+        let x = W / 2 + tw / 2; const sp = ctx.measureText(' ').width; ctx.textAlign = 'right';
+        words.forEach((wd, wi) => { const wk = ease((t - at[li] - wi * 0.16) / 0.25), ww = ctx.measureText(wd).width; ctx.globalAlpha = lk * wk; ctx.fillStyle = li ? '#ffffff' : B.charcoal; ctx.fillText(wd, x, y + px * 0.36 + (1 - wk) * px * 0.4); x -= ww + sp; });
+        ctx.restore(); });
+      // the arrow: a thick 3D-looking gold chevron that bounces down
+      const ak = ease((t - 0.3) / 0.4), by = H * 0.66 + Math.abs(Math.sin(t * 4.2)) * H * 0.05, s = W * 0.2;
+      if (ak > 0) { ctx.save(); ctx.globalAlpha = ak; ctx.translate(W / 2, by);
+        ctx.fillStyle = '#9b6416'; flArrow(ctx, s, s * 0.06); ctx.fillStyle = vGold(ctx, -s, -s, s, s); flArrow(ctx, s, 0); ctx.restore(); }
+    },
+
+    // flend (s07 'המחירים עולים משמעותית בראשון לראשון 27', then ~5 s with the logo): a split-flap board over the coast at night reads 31.12.26; at
+    // 'בראשון לראשון' the day and month flap to 01.01, at '27' the year flaps to 27 with fireworks over the sea; a price bar climbs beside it.
+    // props {line, from [d, m, y], to [d, m, y], at {day, year}}
+    flend(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ day: 1.92, year: 3.12 }, pr.at || {}), fr = pr.from || ['31', '12', '26'], to = pr.to || ['01', '01', '27'];
+      const sk = ctx.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#0d1226'); sk.addColorStop(0.55, '#1c2547'); sk.addColorStop(1, '#2b2f55'); ctx.fillStyle = sk; ctx.fillRect(0, 0, W, H);
+      for (let q = 0; q < 60; q++) { const x = rhRand(q * 3.1) * W, y = rhRand(q * 7.7) * H * 0.5; ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.35 * Math.sin(t * 2 + q)})`; ctx.fillRect(x, y, 3, 3); }
+      const cm = vKey([[0, { x: -200, y: -520, z: -1000 }], [A.year + 0.6, { x: 0, y: -440, z: -760 }], [12, { x: 80, y: -400, z: -640 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 0, tz: 2000, roll: 0.008 * Math.sin(t * 0.6) });
+      // the coast at night below: sea, beach, the zone's lit towers
+      vCard(ctx, P, 0, 700, 2600, 3200, 2000, Math.PI / 2, 0, 0, (c, cw, ch) => { c.fillStyle = '#0f2a48'; c.fillRect(0, 0, cw * 0.42, ch); c.fillStyle = '#3a3626'; c.fillRect(cw * 0.42, 0, cw * 0.06, ch); c.fillStyle = '#1e2238'; c.fillRect(cw * 0.48, 0, cw * 0.52, ch);
+        c.fillStyle = 'rgba(255,214,140,0.5)'; for (let q = 0; q < 80; q++) c.fillRect(cw * (0.5 + rhRand(q) * 0.48), ch * rhRand(q + 40), 10, 10); }, 6);
+      for (let q = 0; q < 6; q++) { const x = 120 + (q % 3) * 200, z = 2400 + Math.floor(q / 3) * 260, hh = 380 + rhRand(q + 3) * 260; vBox(ctx, P, x, 700 - hh, z, x + 130, 700, z + 130, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
+        const [lx, ly, ls] = P(x + 65, 700 - hh * 0.6, z - 1); ctx.fillStyle = 'rgba(255,214,140,0.7)'; for (let r = 0; r < 5; r++) ctx.fillRect(lx - 30 * ls, ly - (r * 60 - 120) * ls, 60 * ls, 18 * ls); }
+      // fireworks over the sea at the year flip
+      for (let f = 0; f < 6; f++) { const ft = t - A.year - [0, 0.45, 0.9, 3.5, 3.95, 4.4][f]; if (ft < 0 || ft > 2.6) continue; const [fx, fy] = P(-700 + (f % 3) * 420 + (f > 2 ? 200 : 0), -900 + (f % 2) * 160, 2900), R = H * 0.13 * ease(ft / 1.2), al = clamp((2.6 - ft) / 1.2, 0, 1);
+        for (let q = 0; q < 28; q++) { const an = q / 28 * Math.PI * 2, x = fx + Math.cos(an) * R, y = fy + Math.sin(an) * R + ft * ft * H * 0.02; ctx.fillStyle = VSL_CONF[(q + f) % 5]; ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(x, y, W * 0.007, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; }
+      // the split-flap board
+      const flap = (c, cw, ch, s) => { c.fillStyle = '#141a30'; roundRect(c, 0, 0, cw, ch, 18); c.fill(); c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(0, ch / 2 - 3, cw, 6);
+        c.font = font(800, ch * 0.66, B.font); c.direction = 'ltr'; c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.fillText(s, cw / 2, ch * 0.73); };
+      vBox(ctx, P, -560, -330, 2060, 560, 170, 2140, { front: '#222944', side: '#161b31', top: '#2f3866' });
+      const groups = [[-380, 0, A.day], [0, 1, A.day + 0.15], [380, 2, A.year]];
+      groups.forEach(([gx, i, at]) => { const k = clamp((t - at) / 0.45, 0, 1), cur = k >= 1 ? to[i] : fr[i];
+        vCard(ctx, P, gx, -80, 2058, 300, 330, 0, 0, 0, (c, cw, ch) => flap(c, cw, ch, cur), 2);
+        if (k > 0 && k < 1) vCard(ctx, P, gx, -80 - 82 * (1 - Math.cos(k * Math.PI)) * 0, 2056, 300, 330, k * Math.PI * 0.95, 0, 0, (c, cw, ch, back) => flap(c, cw, ch, k < 0.5 ? fr[i] : to[i]), 3);
+        if (i < 2) { const [dx, dy, ds] = P(gx + 190, 40, 2056); ctx.fillStyle = '#E3A33B'; ctx.beginPath(); ctx.arc(dx, dy, 14 * ds, 0, Math.PI * 2); ctx.fill(); } });
+      const yk = ease((t - A.year) / 0.5); for (let q = 0; q < 4; q++) { const [sx, sy, ss] = P(-520 + q * 346, -330, 2050); vSpark(ctx, sx, sy, 50 * ss, yk * (0.5 + 0.5 * Math.sin(t * 5 + q)), t + q); }
+      // price bar rising after the year flips
+      const pk = ease((t - A.year - 0.2) / 1.0); if (pk > 0) { const hgt = 120 + 360 * pk; vBox(ctx, P, 640, 170 - hgt, 2080, 780, 170, 2160, { front: '#E3A33B', side: '#b8731a', top: '#fbe3a4' });
+        const [ax, ay, as] = P(710, 170 - hgt - 90, 2080); ctx.fillStyle = '#fbe3a4'; ctx.beginPath(); ctx.moveTo(ax, ay - 70 * as); ctx.lineTo(ax + 70 * as, ay + 20 * as); ctx.lineTo(ax - 70 * as, ay + 20 * as); ctx.closePath(); ctx.fill(); }
+      pill(ctx, W, B, pr.line || 'המחירים עולים משמעותית', W * 0.5, H * 0.24, W * 0.07, { accent: true, alpha: ease(t / 0.4) });
+    },
+
+    // ---- Final Sale webinar invite (2026-12-20, production fs-webinar, 9:16; do not reuse in other videos) ----
+    // fwlive (s05 'אנחנו עולים לשידור פיינל סייל מיוחד כדי לתת לכם את כל המידע...'): a 3D broadcast studio: the red 'שידור חי' light switches on at
+    // 'עולים', the studio screen shows the 'שידור פיינל סייל מיוחד' strip at 'פיינל סייל', four cards fly out of the screen at 'כל המידע' and settle
+    // below it, the question pill lands at 'לבחון'. props {live, title, cards [4], ask, at {live, title, cards [..], ask}}
+    fwlive(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, t = p.inT, A = Object.assign({ live: 0.4, title: 1.12, cards: [3.6, 3.95, 4.3, 4.65], ask: 5.84 }, pr.at || {}), cards = pr.cards || ['התוכנית', 'הזכויות', 'המחירים', 'לוח הזמנים'];
+      flBg(ctx, W, H, t);
+      const cm = vKey([[0, { x: -900, y: -300, z: -1100 }], [A.title + 0.6, { x: -360, y: -220, z: -800 }], [A.cards[0], { x: -160, y: -160, z: -760 }], [9, { x: 200, y: -120, z: -620 }]], t);
+      const P = vLook(W, H, { x: cm.x, y: cm.y, z: cm.z, tx: 0, ty: 160, tz: 2000, roll: 0.008 * Math.sin(t * 0.6) });
+      flFloor(ctx, P, t, 700);
+      // light cones from the ceiling
+      for (let q = 0; q < 3; q++) { const [lx, ly] = P(-700 + q * 700, -900, 2300), [bx, by, bs] = P(-700 + q * 700, 700, 2100); ctx.fillStyle = `rgba(255,230,180,${0.05 + 0.02 * Math.sin(t * 2 + q)})`;
+        ctx.beginPath(); ctx.moveTo(lx - 20, ly); ctx.lineTo(lx + 20, ly); ctx.lineTo(bx + 380 * bs, by); ctx.lineTo(bx - 380 * bs, by); ctx.closePath(); ctx.fill(); }
+      // the studio screen on a stand
+      vBox(ctx, P, -40, 260, 2040, 40, 700, 2090, { front: '#2a3158', side: '#1c2240', top: '#3b4470' });
+      const tk = ease((t - A.title) / 0.5);
+      vCard(ctx, P, 0, -40, 2020, 1100, 620, 0, 0, 0, (c, w, h) => {
+        const gg = c.createLinearGradient(0, 0, w, h); gg.addColorStop(0, '#1d2a55'); gg.addColorStop(1, '#0f1530'); c.fillStyle = gg; roundRect(c, 0, 0, w, h, 24); c.fill();
+        c.lineWidth = 8; c.strokeStyle = 'rgba(227,163,59,0.8)'; c.stroke();
+        c.strokeStyle = 'rgba(43,179,163,0.35)'; c.lineWidth = 4; for (let q = 0; q < 5; q++) { c.beginPath(); for (let x = 0; x <= w; x += 20) c.lineTo(x, h * (0.25 + q * 0.12) + 18 * Math.sin(x * 0.012 + t * 2 + q)); c.stroke(); }
+        if (tk > 0) { const bw = w * 0.9 * tk; c.fillStyle = vGold(c, 0, h * 0.4, 0, h * 0.6); roundRect(c, (w - bw) / 2, h * 0.38, bw, h * 0.24, 20); c.fill();
+          c.save(); c.globalAlpha = clamp((tk - 0.5) * 2, 0, 1); c.font = font(800, h * 0.11, B.font); c.direction = 'rtl'; c.textAlign = 'center'; const s = pr.title || 'שידור פיינל סייל מיוחד'; fitStr(c, s, w * 0.82); c.fillStyle = '#1C1C1A'; c.fillText(s, w / 2, h * 0.54); c.restore(); }
+      }, 6, { blur: 70, dy: 0, r: 0.06, color: 'rgba(43,179,163,0.22)' });
+      // the on-air light above the screen's left corner
+      const lk = ease((t - A.live) / 0.25), blink = lk * (0.75 + 0.25 * Math.sin(t * 7));
+      vCard(ctx, P, -330, -480, 2010, 420, 140, 0, 0, 0, (c, w, h) => { c.fillStyle = '#2a1416'; roundRect(c, 0, 0, w, h, h / 2); c.fill();
+        c.fillStyle = `rgba(230,40,40,${0.25 + 0.75 * blink})`; roundRect(c, 6, 6, w - 12, h - 12, h / 2 - 6); c.fill();
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(w - h * 0.5, h / 2, h * 0.16, 0, Math.PI * 2); c.fill();
+        c.font = font(800, h * 0.5, B.font); c.direction = 'rtl'; c.textAlign = 'center'; c.fillStyle = lk > 0.3 ? '#ffffff' : 'rgba(255,255,255,0.3)'; c.fillText(pr.live || 'שידור חי', w * 0.44, h * 0.68); }, 2,
+        lk > 0 ? { blur: 50, dy: 0, r: 0.5, color: `rgba(255,40,40,${0.6 * blink})` } : null);
+      // a studio camera in the foreground, its tally light goes red with the on-air light
+      vBox(ctx, P, 560, 420, 1300, 600, 700, 1340, { front: '#3b4470', side: '#2a3158', top: '#4a5585' });
+      vBox(ctx, P, 470, 280, 1240, 690, 420, 1480, { front: '#222944', side: '#1a2038', top: '#3b4470' });
+      vBox(ctx, P, 520, 300, 1480, 640, 400, 1560, { front: '#141a30', side: '#1a2038', top: '#2f3866' });
+      { const [tx, ty, ts] = P(580, 270, 1300); ctx.fillStyle = `rgba(255,40,40,${0.3 + 0.7 * blink})`; ctx.beginPath(); ctx.arc(tx, ty, 16 * ts, 0, Math.PI * 2); ctx.fill(); }
+      // the cards fly out of the screen and settle in a 2×2 grid below it
+      cards.forEach((txt, i) => { const k = ease((t - A.cards[i]) / 0.6); if (k <= 0) return; const gx = (i % 2 ? -1 : 1) * 260, gy = 400 + Math.floor(i / 2) * 170;
+        vCard(ctx, P, gx * k, -40 + (gy + 40) * k - Math.sin(k * Math.PI) * 120, 2010 - 260 * k, 480, 140, 0, (1 - k) * 0.8, (1 - k) * 0.4 * (i % 2 ? 1 : -1), (c, w, h) => {
+          c.fillStyle = '#f3eee3'; roundRect(c, 0, 0, w, h, 18); c.fill(); c.fillStyle = '#E3A33B'; c.fillRect(w - 22, 0, 22, h);
+          c.font = font(800, h * 0.4, B.font); c.direction = 'rtl'; c.textAlign = 'center'; fitStr(c, txt, w * 0.8); c.fillStyle = '#222944'; c.fillText(txt, w / 2 - 10, h * 0.64); }, 3, { blur: 30, dy: 10, r: 0.2 }); });
+      const ak = ease((t - A.ask) / 0.45); if (ak > 0) { ctx.save(); ctx.globalAlpha = ak * (1 - ease(p.outT / 0.3)); pill(ctx, W, B, pr.ask || 'האם ההשקעה מתאימה לכם?', W * 0.5, H * 0.86 + (1 - ak) * W * 0.04, W * 0.066, { accent: true }); ctx.restore(); }
+    },
+
+    // fwcta (s06 'לחצו כאן למטה כדי להירשם לשידור עכשיו.'): the flcta words and bouncing arrow, plus a blinking red live dot above the words.
+    // props {lines [2], at [line1, line2]}
+    fwcta(ctx, g, p, W, H, B) {
+      const pr = g.props || {};
+      TEMPLATES.flcta(ctx, { props: { lines: pr.lines || ['לחצו כאן למטה', 'כדי להירשם לשידור עכשיו'], at: pr.at || [0, 1.2] } }, p, W, H, B);
+      const t = p.inT, k = ease(t / 0.3) * (1 - ease(p.outT / 0.3)), bl = 0.55 + 0.45 * Math.sin(t * 7);
+      ctx.save(); ctx.globalAlpha = k; ctx.font = font(800, W * 0.05, B.font); ctx.direction = 'rtl'; const s = pr.live || 'שידור חי', tw = ctx.measureText(s).width, bw = tw + W * 0.14, bh = W * 0.09, bx = W / 2 - bw / 2, by = H * 0.19;
+      ctx.fillStyle = 'rgba(28,32,52,0.94)'; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill(); ctx.fillStyle = `rgba(235,45,45,${bl})`; ctx.beginPath(); ctx.arc(bx + bw - bh * 0.55, by + bh / 2, bh * 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(s, bx + (bw - bh * 0.6) / 2, by + bh * 0.68); ctx.restore();
+    },
+
     // vslcoast: a 3D model of the Hadera coast (sea, beach, the power-station chimneys to the north, neighbourhoods); the camera flies in from the sea
     // and orbits; Rova HaYam marked; chips 1/2; towers rise and a counter runs 10,000 -> 15,000; a plan folder with a 'לקראת הפקדה' stamp drops in.
     // props {label_text, two_at, two_text, grow_at, count_from_at, count_at, count_end, count_from, count_to, count_label, dep_at, dep_text, marks}
@@ -3221,7 +3547,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1, vslcliche: 1, vslcoast: 1, vslgap: 1, vslrealpage: 1, vslrealpage2: 1, vslprice: 1, vslend: 1, vslfinale: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1, vslcliche: 1, vslcoast: 1, vslgap: 1, vslrealpage: 1, vslrealpage2: 1, vslprice: 1, vslend: 1, vslfinale: 1, flstock: 1, flswap: 1, flplan: 1, fljump: 1, flfolder: 1, flcta: 1, flend: 1, fwlive: 1, fwcta: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
