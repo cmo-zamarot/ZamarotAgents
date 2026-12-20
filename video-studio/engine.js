@@ -3153,7 +3153,7 @@
       vConfetti(ctx, W, H, t, 12, 17, { near: true, alpha: 0.85 });
     },
 
-    // vslbadge (overlay, whole video): a gold 'עד 31.12' tag with a sparkle and the days left. props {text, end (ISO), days, hide[[a,b]] (seconds from start), x, y}
+    // vslbadge (overlay, whole video): a gold 'עד 31.12' tag with a sparkle and a line under it: props.sub (e.g. 'נשארו יחידות אחרונות') or the days left. props {text, sub, end (ISO), days, hide[[a,b]] (seconds from start), x, y}
     vslbadge(ctx, g, p, W, H, B) {
       const pr = g.props || {}, t = p.inT, T = g.start + t; let a = ease(t / 0.5) * (1 - ease(p.outT / 0.3));
       for (const [h0, h1] of pr.hide || []) a *= 1 - Math.min(ease((T - h0) / 0.3), 1 - ease((T - h1) / 0.3));
@@ -3166,8 +3166,9 @@
       sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sh; ctx.fillRect(x, y, bw, bh); ctx.restore();
       ctx.fillStyle = '#222944'; ctx.textAlign = 'center'; ctx.fillText(txt, x + bw / 2, y + bh * 0.68);
       vSpark(ctx, x + bw - px * 0.1, y + px * 0.1, px * 0.55, 0.6 + 0.4 * Math.sin(t * 5), t);
-      if (d != null) { const s2 = `נשארו ${d} ימים`, p2 = px * 0.72; ctx.font = font(600, p2, B.font); const w2 = ctx.measureText(s2).width + p2 * 1.2, h2 = p2 * 1.5;
-        ctx.fillStyle = 'rgba(28,32,52,0.94)'; roundRect(ctx, x + (bw - w2) / 2, y + bh + px * 0.25, w2, h2, h2 / 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.fillText(s2, x + bw / 2, y + bh + px * 0.25 + h2 * 0.68); }
+      const s2t = pr.sub || (d != null ? `נשארו ${d} ימים` : null);
+      if (s2t) { const s2 = s2t, p2 = px * 0.72; ctx.font = font(600, p2, B.font); const w2 = ctx.measureText(s2).width + p2 * 1.2, h2 = p2 * 1.5;
+        ctx.fillStyle = 'rgba(28,32,52,0.94)'; const sx2 = Math.max(x, x + (bw - w2) / 2); roundRect(ctx, sx2, y + bh + px * 0.25, w2, h2, h2 / 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.fillText(s2, sx2 + w2 / 2, y + bh + px * 0.25 + h2 * 0.68); }
       ctx.restore();
     },
     // vslchip (overlay): a small pill; '{n}' in the text is replaced by props.units_left (e.g. '{n} יחידות אחרונות' — update units_left to 10 later)
