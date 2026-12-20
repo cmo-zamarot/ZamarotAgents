@@ -3143,6 +3143,7 @@
         vSlab(ctx, P, 60, -120, 1700, vw, 260, 0.04 * Math.sin(t), 0.06 * Math.sin(t * 0.7), -0.04, 34, '#8a5512', (c, cw, ch) => { c.translate(-(RW - cw) / 2, 0); flRibbon(c, B, RW, ch, pr.sale || 'פיינל סייל', 1, t); }, 8, { blur: 50, dy: 18, r: 0.1, color: 'rgba(0,0,0,0.4)' }, 40); }
       const ak = ease((t - A.place) / 0.5); if (ak > 0) pill(ctx, W, B, pr.place || 'צמרות רובע הים · חדרה', W * 0.5, H * 0.8 + (1 - ak) * W * 0.04, W * 0.066, { alpha: ak * (1 - ease(p.outT / 0.3)) });
       vConfetti(ctx, W, H, t - A.sale, rk > 0 ? 12 : 0, 71, { near: true, alpha: 0.8 * rk });
+      if (pr.burst) { const bt = t - A.sale - 0.2; [[0, H * 0.45, -0.35], [W, H * 0.45, Math.PI + 0.35], [0, H, -Math.PI / 3], [W, H, -Math.PI * 2 / 3], [W * 0.5, H * 1.02, -Math.PI / 2]].forEach(([x, y, d], q) => vBurst(ctx, W, H, bt - q * 0.08, 26, 41 + q * 13, x, y, d, 0.9, 1.25)); }
     },
 
     // flplan (s03 'יש מידע קונקרטי על הפקדת התוכנית לאישור, ועל הגדלת הזכויות המשמעותית בתכנית החדשה,'): closer over the coast map; a blueprint roll
@@ -3211,7 +3212,7 @@
       const fx = 0, fz = 2050, fw = 820, fh = 1080, ck = ease((t - A.close) / 0.8);
       vCard(ctx, P, fx, 322, fz, fw, fh, Math.PI / 2, 0, 0, (c, cw, ch) => { c.fillStyle = '#1c2240'; roundRect(c, 0, 0, cw, ch, 26); c.fill(); }, 2, { blur: 40, dy: 0, r: 0.05 });
       cards.map((txt, i) => [txt, i]).reverse().forEach(([txt, i]) => { const k = ease((t - A.cards[i]) / 0.55); if (k <= 0) return; const sx = i % 2 ? 1 : -1;
-        vCard(ctx, P, fx + sx * 1100 * (1 - k) + (i - 1.5) * 8, 318 - i * 4 - 500 * (1 - k) * (1 - k), fz - 330 + i * 220 + 200 * (1 - k), 700, 230, Math.PI / 2 - (1 - k) * 0.9, 0, (1 - k) * sx * 0.6 + (i - 1.5) * 0.02,
+        vSlab(ctx, P, fx + sx * 1100 * (1 - k) + (i - 1.5) * 8, 318 - i * 4 - 500 * (1 - k) * (1 - k), fz - 330 + i * 220 + 200 * (1 - k), 700, 230, Math.PI / 2 - (1 - k) * 0.9, 0, (1 - k) * sx * 0.6 + (i - 1.5) * 0.02, -14, '#c9c2b2',
           (c, cw, ch) => { c.translate(0, ch); c.scale(1, -1); c.fillStyle = '#f3eee3'; roundRect(c, 0, 0, cw, ch, 20); c.fill(); c.fillStyle = '#E3A33B'; c.fillRect(cw - 26, 0, 26, ch);
             c.font = font(800, ch * 0.36, B.font); c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#222944'; c.fillText(txt, cw - 60, ch * 0.62);
             c.fillStyle = '#c9c2b2'; for (let q = 0; q < 2; q++) c.fillRect(40, ch * (0.3 + q * 0.3), cw * 0.3, 12); }, 3); });
