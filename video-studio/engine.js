@@ -632,6 +632,32 @@
       }
     }
   }
+  // a hotel-brochure page for the leads desk (drawn in code, cached): a sea picture and the project name
+  function kBrochure(i, fam) {
+    const C = kBrochure.cache || (kBrochure.cache = {}), key = i + '|' + fam; if (C[key]) return C[key];
+    const cv = document.createElement('canvas'); cv.width = 800; cv.height = 580; const c = cv.getContext('2d');
+    c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, 800, 580);
+    // picture (left half): sky, sun, sea bands, sand, an umbrella or towers
+    const px = 36, py = 36, pw = 380, ph = 508; c.save(); c.beginPath(); c.roundRect(px, py, pw, ph, 22); c.clip();
+    const sky = c.createLinearGradient(0, py, 0, py + ph * 0.5); sky.addColorStop(0, i === 2 ? '#F6C876' : '#BFD6E6'); sky.addColorStop(1, i === 2 ? '#FBE3B4' : '#EAF2F6');
+    c.fillStyle = sky; c.fillRect(px, py, pw, ph);
+    c.fillStyle = i === 2 ? '#E8A33D' : '#F6C876'; c.beginPath(); c.arc(px + pw * (i === 2 ? 0.5 : 0.72), py + ph * (i === 2 ? 0.46 : 0.2), i === 2 ? 58 : 40, 0, Math.PI * 2); c.fill();
+    const sea = ['#8FB0C9', '#6A92B5', '#4F78A0', '#3F658E'], hz = py + ph * 0.46;
+    sea.forEach((col, k) => { c.fillStyle = col; c.fillRect(px, hz + k * 38, pw, 40); });
+    c.fillStyle = '#FBF7E8'; c.beginPath(); c.moveTo(px, py + ph * 0.84); c.quadraticCurveTo(px + pw * 0.5, py + ph * 0.7, px + pw, py + ph * 0.76); c.lineTo(px + pw, py + ph); c.lineTo(px, py + ph); c.fill();
+    if (i === 1) { [[0.18, 150], [0.42, 210], [0.66, 170]].forEach(([u, h]) => { c.fillStyle = '#FBF8EC'; c.fillRect(px + pw * u, py + ph * 0.84 - h, 70, h); c.fillStyle = '#5B6788'; for (let r = 0; r < h / 30 - 1; r++) for (let q = 0; q < 3; q++) c.fillRect(px + pw * u + 10 + q * 20, py + ph * 0.84 - h + 14 + r * 30, 10, 14); c.fillStyle = '#F6C876'; c.fillRect(px + pw * u, py + ph * 0.84 - h, 70, 22); }); }
+    else { const ux = px + pw * (i === 2 ? 0.25 : 0.3), uy = py + ph * 0.8; c.strokeStyle = '#222944'; c.lineWidth = 6; c.beginPath(); c.moveTo(ux, uy); c.lineTo(ux + 10, uy - 130); c.stroke();
+      c.fillStyle = '#E8A33D'; c.beginPath(); c.moveTo(ux - 80, uy - 110); c.quadraticCurveTo(ux + 10, uy - 200, ux + 100, uy - 130); c.closePath(); c.fill();
+      c.fillStyle = '#FFFFFF'; c.beginPath(); c.moveTo(ux - 30, uy - 120); c.quadraticCurveTo(ux + 10, uy - 190, ux + 40, uy - 125); c.closePath(); c.fill(); }
+    c.restore();
+    // text (right half, RTL)
+    const T = [['רובע הים', 'חדרה · מול הים'], ['צמרות רובע הים', 'התוכנית החדשה'], ['רובע הים', 'כל המידע במקום אחד']][i];
+    c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#222944'; c.font = font(800, T[0].length > 9 ? 52 : 72, fam); c.fillText(T[0], 768, 130);
+    c.fillStyle = '#B8741C'; c.font = font(700, 38, fam); c.fillText(T[1], 768, 190);
+    c.fillStyle = '#E4DDC6'; [250, 296, 342, 388].forEach((y, k) => c.fillRect(448 + (k % 2) * 40, y, 320 - (k % 2) * 40, 18));
+    c.fillStyle = '#E8A33D'; c.beginPath(); c.roundRect(560, 450, 208, 64, 32); c.fill(); c.fillStyle = '#FFFFFF'; c.font = font(700, 30, fam); c.textAlign = 'center'; c.fillText('צמרות', 664, 494);
+    return (C[key] = cv);
+  }
   function kTree(ctx, P, x, y, r, s0, sc) {
     const q = P(x, y, 0), R = r * sc * s0;
     ctx.fillStyle = KP.shadow; ctx.beginPath(); ctx.ellipse(q[0] + R * 0.5, q[1] - R * 0.05, R * 1.0, R * 0.45, 0, 0, Math.PI * 2); ctx.fill();
@@ -3600,9 +3626,12 @@
       if (pr.variant !== 'webinar') {
         const dx = 17.4, dy = 17;
         add(dx + dy + 2, () => {
-          kBlock(ctx, P, dx, dy, 4.2, 3.4, 0, 0.5, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
-          (ev.docs || []).forEach((td, i) => { const u = kBACK((t - td) / 0.45); if (u <= 0) return; const z = 0.5 + i * 0.16 + (1 - u) * 3.2; kBlock(ctx, P, dx + 0.5 + i * 0.25, dy + 0.4 + i * 0.2, 2.6, 2.0, z, z + 0.12, ['#FFFFFF', '#E9E3CC', '#D8D0B8'], false); });
-        }, () => kShadow(ctx, P, dx, dy, 4.2, 3.4, 0.7));
+          kBlock(ctx, P, dx, dy, 5.2, 4.0, 0, 0.5, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
+          (ev.docs || []).forEach((td, i) => { const u = kBACK((t - td) / 0.45); if (u <= 0) return; const z = 0.5 + i * 0.16 + (1 - u) * 3.2, x = dx + 0.35 + i * 0.3, y = dy + 0.35 + i * 0.3, w = 4.0, d = 2.9;
+            kBlock(ctx, P, x, y, w, d, z, z + 0.12, ['#FFFFFF', '#E9E3CC', '#D8D0B8'], false);
+            const o = P(x, y, z + 0.12), ex = P(x + w, y, z + 0.12), ey = P(x, y + d, z + 0.12), cv = kBrochure(i, fam);
+            ctx.save(); ctx.transform((ex[0] - o[0]) / cv.width, (ex[1] - o[1]) / cv.width, (ey[0] - o[0]) / cv.height, (ey[1] - o[1]) / cv.height, o[0], o[1]); ctx.drawImage(cv, 0, 0); ctx.restore(); });
+        }, () => kShadow(ctx, P, dx, dy, 5.2, 4.0, 0.7));
       } else {
         // s05 webinar: a studio building with a mast; amber rings spread from it ("שידור")
         const dx = 17.4, dy = 17.2;
@@ -3619,8 +3648,7 @@
         }, () => { if (since('studio') > 0) kShadow(ctx, P, dx, dy, 3, 2.6, 1.7); });
       }
       objs.forEach((o) => o.sh && o.sh());
-      objs.sort((a, b) => a.k - b.k).forEach((o) => o.fn());
-      // ---- plot boundary: dashed before, drawn solid edge by edge on the key word ----
+      // ---- plot boundary (on the ground, under the buildings): dashed before, drawn solid edge by edge on the key word ----
       {
         const pts = [[6, 14], [13, 14], [13, 21.4], [6, 21.4]].map(([x, y]) => P(x, y, 0.02)), per = [7, 7.4, 7, 7.4], tot = 28.8;
         const k = clamp(since('plot') / 1.9, 0, 1), draw = kIO(k) * tot;
@@ -3631,6 +3659,7 @@
           ctx.stroke();
         }
       }
+      objs.sort((a, b) => a.k - b.k).forEach((o) => o.fn());
       // glow beam over the towers when the prices jump
       { const u = kWin(t, ev.beam || 1e9, (ev.beam || 1e9) + 2.6); if (u > 0) { ctx.save(); ctx.globalAlpha = 0.32 * u; kBlock(ctx, P, 6.4, 14.4, 6.2, 6.6, 0, 9 * kOUT((t - ev.beam) / 0.8), ['rgba(246,200,118,.55)', 'rgba(246,200,118,.35)', 'rgba(232,163,61,.35)'], false); ctx.restore(); } }
       // seagulls over the coast
@@ -3644,7 +3673,7 @@
       pinAt('yes', [bx + 4.0, by + 3.8, 2.4], 'כנראה שכן', true, (ev.s02 || ev.yes + 3) - ev.yes);
       pinAt('fsale', [9.5, 17.7, 0.4], pr.pin_plot || 'צמרות רובע הים', true, ev.s03 - ev.fsale);
       pinAt('cols2', [16.3, 19.7, 5.2], 'עשרות אלפי ₪', true, ev.s05 - ev.cols2);
-      pinAt('docsPin', [19.5, 18.7, 1.4], pr.pin_docs || 'כל המידע', true, ev.s06 - ev.docsPin);
+      pinAt('docsPin', pr.variant !== 'webinar' ? [18.6, 17.6, 1.2] : [19.5, 18.7, 1.4], pr.pin_docs || 'כל המידע', true, ev.s06 - ev.docsPin);
       pinAt('livePin', [18.9, 18.4, 5.4], 'שידור מיוחד', true, ev.s06 - ev.livePin);
       // ---- screen layer: haze, headlines, cards, CTA, captions ----
       const hz = ctx.createLinearGradient(0, 0, 0, 640 * s0); hz.addColorStop(0, KP.bg); hz.addColorStop(0.6, KP.bg); hz.addColorStop(0.74, 'rgba(233,227,204,.82)'); hz.addColorStop(1, 'rgba(233,227,204,0)');
