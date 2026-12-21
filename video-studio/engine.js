@@ -3593,7 +3593,7 @@
         for (let i = 0; i < 8; i++) kBlock(ctx, P, x, y, 0.7, 0.7, i * 1.6, (i + 1) * 1.6, i % 2 ? KP.nav : KP.bld, false);
       }, () => kShadow(ctx, P, x, y, 0.7, 0.7, 12.8)));
       // the existing city around (static, white)
-      const city = [[6, 25, 2, 2, 3], [9, 25, 2.4, 2, 4], [12, 25.2, 1.4, 2, 2], [6, 28.5, 2, 2.4, 5], [9.4, 28.6, 2, 2, 3], [12, 28.4, 1.4, 2.2, 4], [6, 32.4, 2.2, 2, 2], [9.4, 32.2, 2, 2.4, 3], [11.6, 7.6, 1.8, 2, 3], [11.8, 3, 1.6, 2.4, 2], [16.2, 25, 2, 2, 2], [16.6, 28.8, 2.4, 2, 3], [16.4, 2, 2, 2.4, 2]];
+      const city = [[6, 25.6, 2, 2, 2], [9, 25.6, 2.4, 2, 2], [12, 25.8, 1.4, 2, 1], [6, 28.5, 2, 2.4, 5], [9.4, 28.6, 2, 2, 3], [12, 28.4, 1.4, 2.2, 4], [6, 32.4, 2.2, 2, 2], [9.4, 32.2, 2, 2.4, 3], [11.6, 7.6, 1.8, 2, 3], [11.8, 3, 1.6, 2.4, 2], [16.2, 25, 2, 2, 2], [16.6, 28.8, 2.4, 2, 3], [16.4, 2, 2, 2.4, 2]];
       city.forEach(([x, y, w, d, n]) => add(x + y + (w + d) / 2, () => kBlock(ctx, P, x, y, w, d, 0, n * 0.56, KP.bld, true), () => kShadow(ctx, P, x, y, w, d, n * 0.56)));
       for (let y = -24; y < 58; y += 2.2) add(5.6 + y, () => kTree(ctx, P, 5.6, y, 0.34, s0, sc));
       // s01: a stock board (bars on a slab) in the fields; the last bar jumps
@@ -3657,6 +3657,39 @@
           ctx.fillStyle = KP.amb[1]; ctx.beginPath(); ctx.arc(top[0], top[1], 11 * s0 * (0.8 + 0.2 * Math.sin(t * 6)), 0, Math.PI * 2); ctx.fill();
         }, () => { if (since('studio') > 0) kShadow(ctx, P, dx, dy, 3, 2.6, 1.7); });
       }
+      // s06 leads: everyone wants in — cars jam the two roads by the plot, people walk to the gate; a few get in, most queue outside
+      if (ev.crowd != null && t >= ev.crowd - 1.6) {
+        const T = t - ev.crowd;
+        const car = (x, y, along, col, stopped) => add(x + y + 0.5, () => {
+          const w = along === 'y' ? 0.5 : 0.95, d = along === 'y' ? 0.95 : 0.5;
+          kBlock(ctx, P, x - w / 2, y - d / 2, w, d, 0.04, 0.3, col, false);
+          kBlock(ctx, P, x - w * 0.36, y - d * 0.3, w * 0.72, d * 0.55, 0.3, 0.52, ['#DCE6EE', '#B9C6D2', '#9FAEBD'], false);
+          if (stopped) { const q = P(along === 'y' ? x : x + d * 0.5, along === 'y' ? y - d * 0.5 : y, 0.2); ctx.fillStyle = `rgba(232,163,61,${0.6 + 0.4 * Math.sin(t * 8)})`; ctx.beginPath(); ctx.arc(q[0], q[1], 3.2 * s0 * sc / 36, 0, Math.PI * 2); ctx.fill(); }
+        }, () => kShadow(ctx, P, x - 0.3, y - 0.3, 0.6, 0.6, 0.4));
+        const cc = [KP.bld, KP.nav, KP.bld, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], KP.nav];
+        for (let j = 0; j < 8; j++) { const stop = 11.2 + j * 1.15, x = Math.max(stop, 34 + j * 2.6 - 7 * (T + 1.6)); car(x, 23.25, 'x', cc[j % 5], x <= stop + 0.01); }
+        for (let j = 0; j < 8; j++) { const stop = 13.0 + j * 1.15, x = Math.max(stop, 38 + j * 2.9 - 6 * (T + 1.6)); car(x, 23.75, 'x', cc[(j + 3) % 5], x <= stop + 0.01); }
+        for (let j = 0; j < 4; j++) { const stop = 7.9 - j * 1.15, x = Math.min(stop, -14 - j * 2.6 + 7 * (T + 1.6)); car(x, 23.25, 'x', cc[(j + 1) % 5], x >= stop - 0.01); }
+        for (let j = 0; j < 3; j++) { const x = 46 - ((T * 5 + j * 13) % 44); car(x, 12.5, 'x', cc[(j + 1) % 5], false); }
+        const person = (x, y, z, col) => add(x + y + 0.3, () => {
+          const q = P(x, y, z), h = 0.85 * sc * s0, r = 0.16 * sc * s0;
+          ctx.fillStyle = col; roundRect(ctx, q[0] - r, q[1] - h * 0.78, r * 2, h * 0.78, r); ctx.fill();
+          ctx.fillStyle = '#E9C9A3'; ctx.beginPath(); ctx.arc(q[0], q[1] - h * 0.95, r * 0.95, 0, Math.PI * 2); ctx.fill();
+        }, () => { const q = P(x, y, 0); ctx.fillStyle = KP.shadow; ctx.beginPath(); ctx.ellipse(q[0] + 3 * s0, q[1], 0.16 * sc * s0, 0.07 * sc * s0, 0, 0, Math.PI * 2); ctx.fill(); });
+        const gate = [9.5, 21.75], N = 28;
+        for (let j = 0; j < N; j++) {
+          const st = T - j * 0.08; if (st <= 0) continue;
+          const east = j % 2 === 0, sx = east ? 16 + ((j * 37) % 80) / 10 : 1.5 - ((j * 53) % 50) / 10, sy = 22.1 + ((j * 29) % 6) / 10, col = j % 3 ? KP.nav[1] : (j % 2 ? KP.amb[2] : KP.nav[0]);
+          let tx, ty, inside = j < 6;
+          if (inside) { tx = gate[0]; ty = gate[1] + 0.2; } else { const m = j - 6, side = east ? 1 : -1, n = Math.floor(m / 2); tx = gate[0] + side * (0.55 + n * 0.42); ty = 21.95 + (n > 9 ? 0.4 : 0); }
+          const dist = Math.hypot(tx - sx, ty - sy), u = Math.min(1, st * 3.2 / dist);
+          let x = kLerp(sx, tx, u), y = kLerp(sy, ty, u), z = u < 1 ? Math.abs(Math.sin(st * 9 + j)) * 0.06 : 0, al = 1;
+          if (inside && u >= 1) { const v = clamp((st - dist / 3.2) / 0.7, 0, 1); x = gate[0] + (j - 2.5) * 0.3 * v; y = kLerp(gate[1] + 0.2, 19.6, v); al = 1 - clamp((v - 0.6) / 0.4, 0, 1); }
+          if (al <= 0) continue;
+          if (al < 1) { const xx = x, yy = y; add(xx + yy + 0.3, () => { ctx.globalAlpha = al; }, null); person(xx, yy, z, col); add(xx + yy + 0.31, () => { ctx.globalAlpha = 1; }, null); }
+          else person(x, y, z, col);
+        }
+      }
       objs.forEach((o) => o.sh && o.sh());
       // ---- plot boundary (on the ground, under the buildings): dashed before, drawn solid edge by edge on the key word ----
       {
@@ -3676,7 +3709,7 @@
         ctx.globalAlpha = 1;
         const base = P(9.5, 17.7, 5.2);
         for (let j = 0; j < 7; j++) {
-          const ph = (T * 0.5 + j / 7) % 1, st = T - j * 0.15; if (st <= 0) continue;
+          const ph = (T * 0.5 + j / 7) % 1, st = T - j * 0.15 - (ev.sign_end != null ? Math.max(0, ev.sign_end + 0.4 - ev.s07) : 0); if (st <= 0) continue;
           const xx = base[0] + Math.sin(j * 2.1 + ph * 3) * 120 * s0 + (j - 3) * 60 * s0, yy = base[1] - ph * 300 * s0;
           const a = Math.min(1, st / 0.3) * Math.sin(Math.PI * ph) * clamp((yy - 640 * s0) / (80 * s0), 0, 1) * (ev.end != null ? clamp((ev.end - t) / 0.4, 0, 1) : 1);
           if (a <= 0) continue; ctx.save(); ctx.globalAlpha = a; ctx.translate(xx, yy); const sz = (1 + 0.2 * (j % 3)) * s0, tw = 92 * sz, th = 64 * sz;
@@ -3704,6 +3737,24 @@
       // ---- screen layer: haze, headlines, cards, CTA, captions ----
       const hz = ctx.createLinearGradient(0, 0, 0, 640 * s0); hz.addColorStop(0, KP.bg); hz.addColorStop(0.6, KP.bg); hz.addColorStop(0.74, 'rgba(233,227,204,.82)'); hz.addColorStop(1, 'rgba(233,227,204,0)');
       ctx.fillStyle = hz; ctx.fillRect(0, 0, W, 640 * s0);
+      // s06 leads: a sign rises out of the middle of the towers into the air
+      if (ev.sign != null && pr.sign) {
+        const u = kBACK((t - ev.sign) / 0.5), dn = ev.sign_end != null ? kIO((t - ev.sign_end) / 0.45) : 0, h = u * (1 - dn);
+        if (h > 0.01) {
+          const q0 = P(9.5, 17.7, 5.0), q1 = P(9.5, 17.7, 5.0 + 3.6 * h), bw = 640 * s0, bh = 190 * s0;
+          let cy = Math.max(q1[1] - bh / 2, 560 * s0 + bh / 2);
+          ctx.save(); ctx.globalAlpha = clamp(h * 1.5, 0, 1);
+          ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = 8 * s0; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], cy + bh / 2); ctx.stroke();
+          ctx.translate(q1[0], cy); ctx.rotate(Math.sin(t * 2.2) * 0.02);
+          ctx.shadowColor = 'rgba(16,21,42,.3)'; ctx.shadowBlur = 40 * s0; ctx.shadowOffsetY = 16 * s0;
+          ctx.fillStyle = KP.amb[1]; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, 28 * s0); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = 5 * s0; roundRect(ctx, -bw / 2 + 12 * s0, -bh / 2 + 12 * s0, bw - 24 * s0, bh - 24 * s0, 20 * s0); ctx.stroke();
+          ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillStyle = KP.nav[2];
+          ctx.font = font(800, 66 * s0, fam); ctx.fillText(pr.sign[0], 0, -6 * s0);
+          ctx.font = font(700, 44 * s0, fam); ctx.fillText(pr.sign[1], 0, 58 * s0);
+          ctx.restore();
+        }
+      }
       (pr.heads || []).forEach((h) => kHead(ctx, s0, fam, h, t));
       // s03: checklist card (plan deposit / more rights)
       if (ev.chk1 != null) {
@@ -3745,14 +3796,12 @@
         if (sub) { ctx.font = font(440, 44 * s0, fam); ctx.fillStyle = KP.text; ctx.fillText(sub, 0, ph / 2 + 130 * s0); }
         ctx.restore();
       };
-      if (ev.cta != null) ctaPill(pr.cta_mid || 'לחצו כאן למטה', null, 1180 * s0, kWin(t, ev.cta, ev.s07 - 0.1), (t - ev.cta) / 0.42);
+      if (ev.cta != null) ctaPill(pr.cta_mid || 'לחצו כאן למטה', null, (pr.cta_y || 1180) * s0, kWin(t, ev.cta, ev.s07 - 0.1), (t - ev.cta) / 0.42);
       if (ev.end != null && t >= ev.end) {
         const a = clamp((t - ev.end) / 0.3, 0, 1), u = kOUT((t - ev.end) / 0.42);
         kCard(ctx, s0, 210 * s0, (640 + (1 - u) * 60) * s0, 660 * s0, 400 * s0, a);
         ctaPill(pr.cta || 'השאירו פרטים עכשיו', pr.end_sub, 1240 * s0, clamp((t - ev.end - 0.4) / 0.3, 0, 1), (t - ev.end - 0.4) / 0.42);
       }
-      // legal: schematic illustration tag whenever the project is on screen
-      if (t >= (ev.plot || 1e9) - 0.3) { ctx.font = font(300, 26 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(34,41,68,.7)'; ctx.fillText('הדמיה סכמטית', 40 * s0, 1640 * s0); }
       kCaps(ctx, s0, fam, pr.caps || [], t);
       ctx.restore();
     },
