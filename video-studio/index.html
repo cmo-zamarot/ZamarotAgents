@@ -1677,10 +1677,12 @@ function Generate({ p, segs }) {
       ${mine && g.rating !== 'rejected' ? html`<div className="opt-act">
         ${!small && !sel ? html`<button className="sm go" title="בחר למקטע" onClick=${() => pick(s, g)}>בחר</button>` : null}
         <button className=${'sm icon' + (g.rating === 'great' ? ' on' : '')} title="מעולה: לשמור בספרייה" aria-label="מעולה" onClick=${() => rateGen(S, g, 'great')}>★</button>
+        ${!small && g.kind === 'video' ? html`<button className=${'sm icon' + (g.fullscreen_ok ? ' on' : '')} title=${g.fullscreen_ok ? 'מסומן: איכותי מספיק למסך מלא (לחץ לביטול)' : 'סמן: איכותי מספיק למסך מלא'} aria-label="מסך מלא" onClick=${() => safe(S.db.doc('generations/' + g.id).update({ fullscreen_ok: !g.fullscreen_ok, fullscreen_at: now() }), g.fullscreen_ok ? 'הסימון בוטל' : 'סומן: מתאים למסך מלא')}>⛶</button>` : null}
         <button className="sm icon danger" title="פסול וצור חדש" aria-label="פסול" onClick=${() => setRej({ s, g })}>✕</button></div>` : null}
+      ${g.fullscreen_ok ? html`<span className="badge" style=${{ insetInlineStart: 'auto', insetInlineEnd: 6 }}>מסך מלא ✓</span>` : null}
     </div>`; };
   return html`<${StageGate} p=${p} stage="generate"><div className="card gen-page">
-    <div className="gen-top"><div><h2>יצירת מקטעים</h2><div className="faint">בכל מקטע בוחרים תוצאה אחת. ★ שומר בספרייה, ✕ פוסל ושולח ל־Claude ליצירה חדשה. לחיצה על תמונה מגדילה אותה.</div></div>
+    <div className="gen-top"><div><h2>יצירת מקטעים</h2><div className="faint">בכל מקטע בוחרים תוצאה אחת. ★ שומר בספרייה, ⛶ מסמן שהווידאו של המציג איכותי מספיק למסך מלא, ✕ פוסל ושולח ל־Claude ליצירה חדשה. לחיצה על תמונה מגדילה אותה.</div></div>
       <div className="gen-progress"><b>${chosen.length} מתוך ${needs.length}</b> מקטעים נבחרו${segs.length - needs.length ? html` <span className="faint">· ${segs.length - needs.length} מושן בלי יצירה</span>` : null}
         <div className="dots">${segs.map((s) => { const t = (s.visual || {}).tool; const ok = t === 'motion' || (s.visual && s.visual.selected_gen); return html`<a key=${s.id} href=${'#seg-' + p.id + '-' + s.id} onClick=${(e) => { e.preventDefault(); const el = document.getElementById('seg-' + p.id + '-' + s.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className=${'dot' + (ok ? ' ok' : '') + (t === 'motion' ? ' motion' : '')} title=${'מקטע ' + (s.index + 1)}>${s.index + 1}</a>`; })}</div>
         ${mine && singles.length ? html`<button className="sm" onClick=${async () => { for (const [sg, l] of singles) await pick(sg, l[0]); }}>בחר את האפשרות היחידה ב־${singles.length} מקטעים</button>` : null}

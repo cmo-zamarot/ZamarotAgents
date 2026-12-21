@@ -9,7 +9,7 @@ import sys
 SCENES = {"dial", "steps", "compare", "checklist", "trend", "island", "field", "map", "world", "market", "ambient", "cards", "gap", "shore", "scarcity", "rawmaterial", "nohassle", "checks3", "site3d", "coastmap", "coastbuild", "deal", "centermap", "opener3d",
           "rhopener", "rhgrow", "rhraw", "rhpop", "rhchecks", "rhjourney", "rhcity", "rhcity2", "rhresults", "rhfuture", "rhchat", "rhvalue",
           "vslcliche", "vslcoast", "vslgap", "vslrealpage", "vslrealpage2", "vslprice", "vslend", "vslfinale",
-          "flstock", "flswap", "flplan", "fljump", "flfolder", "flcta", "flend", "fwlive", "fwcta"}
+          "flstock", "flswap", "flplan", "fljump", "flfolder", "flcta", "flend", "fwlive", "fwcta", "kitfs"}
 TEXT_MIN = 2.0          # any text on screen at least this long
 SCENE_STILL_MAX = 6.0   # a scene longer than this needs a new beat at least every 3.5 s
 BEAT_GAP_MAX = 3.5
@@ -32,6 +32,9 @@ def spans(g):
         for i, c in enumerate(chips):
             nxt = s + chips[i + 1]["at"] if i + 1 < len(chips) else e
             out.append((s + c["at"], nxt, c.get("text", "")))
+    elif t == "kitfs":
+        for h in p.get("heads", []):
+            out.append((h["at"], h["end"], (h.get("l1") or "") + " / " + (h.get("l2") or "")))
     elif t in ("tag", "title", "cta", "stat", "bullets"):
         out.append((s, e, p.get("text") or p.get("bold") or p.get("headline") or p.get("value") or t))
     return out

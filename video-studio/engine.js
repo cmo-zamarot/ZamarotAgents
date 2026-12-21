@@ -149,6 +149,7 @@
     const nw = c.type === 'image' ? v && v.naturalWidth : v && v.readyState >= 2 && v.videoWidth;
     const nh = c.type === 'image' ? v && v.naturalHeight : v && v.videoHeight;
     if (!nw || !nh) return;
+    if (c.style === 'kit') return drawPipKit(ctx, c, t, media, W, H, B, v, nw, nh);
     const inA = c.start <= 0 ? 1 : ease(clamp((t - c.start) / 0.35, 0, 1)), outA = ease(clamp((c.end - t) / 0.3, 0, 1));
     const a = Math.min(inA, outA) * (1 - hide);
     if (a <= 0.01) return;
@@ -587,6 +588,173 @@
     const N = 10, F = []; for (let q = 0; q < N; q++) { const a0 = q / N * Math.PI * 2, a1 = (q + 1) / N * Math.PI * 2;
       const p = (a, z) => P(x + Math.cos(a) * r, y + Math.sin(a) * r, z); const quad = [p(a0, z0), p(a1, z0), p(a1, z1), p(a0, z1)]; F.push({ quad, d: P(x + Math.cos((a0 + a1) / 2) * r, y + Math.sin((a0 + a1) / 2) * r, (z0 + z1) / 2)[3], l: 0.6 + 0.4 * Math.cos((a0 + a1) / 2 + 2.2) }); }
     F.sort((a, b) => b.d - a.d).forEach((f) => rhPoly(ctx, f.quad, `rgb(${Math.round(col[0] * f.l)},${Math.round(col[1] * f.l)},${Math.round(col[2] * f.l)})`));
+  }
+  // ---------- STYLE KIT (docs/STYLE_KIT.md): one isometric world, word-timed, deterministic ----------
+  const KP = { bg: '#E9E3CC', f1: '#DFDDB9', f2: '#E3D9B5', wet: '#F0DFB4', dry: '#FBF7E8', sea: ['#8FB0C9', '#6A92B5', '#4F78A0', '#3F658E'], road: '#CFC8B2', lot: '#DCD2B0', lotg: '#D3DAB4',
+    bld: ['#FBF8EC', '#E4DDC6', '#C9C2AE'], win: ['#5B6788', '#3D4868'], amb: ['#F6C876', '#E8A33D', '#C9852A'], nav: ['#4A5684', '#2F3A62', '#222944'], tree: '#8FA07A', treeHi: '#A5B48E',
+    shadow: 'rgba(34,41,68,.13)', text: '#222944', hl: '#B8741C', capBg: '#1B2036', capOn: '#F2B24F', card: '#FBFAF3' };
+  const kOUT = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+  const kIO = (u) => { u = clamp(u, 0, 1); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+  const kBACK = (u) => { if (!(u > 0)) return 0; u = Math.min(1, u); const c = 1.3; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
+  const kWin = (t, a, b) => clamp((t - a) / 0.25, 0, 1) * (1 - clamp((t - b) / 0.2, 0, 1));
+  const kLerp = (a, b, u) => a + (b - a) * u;
+  // camera keys [at, dur, wx, wy, sx, sy, scale] (sx, sy, scale in 1080-wide units)
+  function kCam(cams, t) {
+    let cur = cams[0].slice(2);
+    for (let i = 1; i < cams.length; i++) { const k = cams[i]; if (t <= k[0]) break; const u = kIO((t - k[0]) / k[1]); cur = cur.map((v, j) => kLerp(v, k[j + 2], u)); }
+    return cur;
+  }
+  function kProj(C, s0) {
+    const [wx, wy, sx, sy, sc] = C, k = sc * s0;
+    return (x, y, z = 0) => [sx * s0 + ((x - wx) - (y - wy)) * 0.866 * k, sy * s0 + ((x - wx) + (y - wy)) * 0.5 * k - z * k];
+  }
+  function kPoly(ctx, P, pts, fill) {
+    ctx.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1], p[2] || 0); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+  }
+  function kShadow(ctx, P, x, y, w, d, h) {
+    const ox = h * 0.5, oy = -h * 0.28;
+    kPoly(ctx, P, [[x, y], [x + w, y], [x + w + ox, y + oy], [x + w + ox, y + d + oy], [x + ox, y + d + oy], [x, y + d]], KP.shadow);
+  }
+  // a box with three shaded faces; cols [top, left, right]; win: draw windows (floor height fh)
+  function kBlock(ctx, P, x, y, w, d, z0, z1, cols, win, fh) {
+    kPoly(ctx, P, [[x, y + d, z0], [x + w, y + d, z0], [x + w, y + d, z1], [x, y + d, z1]], cols[1]);
+    kPoly(ctx, P, [[x + w, y, z0], [x + w, y + d, z0], [x + w, y + d, z1], [x + w, y, z1]], cols[2]);
+    kPoly(ctx, P, [[x, y, z1], [x + w, y, z1], [x + w, y + d, z1], [x, y + d, z1]], cols[0]);
+    if (!win) return;
+    fh = fh || 0.56;
+    for (let z = z0; z < z1 - fh * 0.5; z += fh) {
+      const a = z + fh * 0.28, b = z + fh * 0.78;
+      for (let i = 0; i < 3; i++) {
+        const u0 = (i + 0.25) / 3, u1 = (i + 0.75) / 3;
+        kPoly(ctx, P, [[x + w * u0, y + d, a], [x + w * u1, y + d, a], [x + w * u1, y + d, b], [x + w * u0, y + d, b]], KP.win[0]);
+        kPoly(ctx, P, [[x + w, y + d * u0, a], [x + w, y + d * u1, a], [x + w, y + d * u1, b], [x + w, y + d * u0, b]], KP.win[1]);
+      }
+    }
+  }
+  function kTree(ctx, P, x, y, r, s0, sc) {
+    const q = P(x, y, 0), R = r * sc * s0;
+    ctx.fillStyle = KP.shadow; ctx.beginPath(); ctx.ellipse(q[0] + R * 0.5, q[1] - R * 0.05, R * 1.0, R * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = KP.tree; ctx.beginPath(); ctx.arc(q[0], q[1] - R * 0.9, R, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = KP.treeHi; ctx.beginPath(); ctx.arc(q[0] - R * 0.3, q[1] - R * 1.2, R * 0.45, 0, Math.PI * 2); ctx.fill();
+  }
+  // a stack of coins at world (x, y): n visible coins (k = 0..1 grows the stack coin by coin)
+  function kCoins(ctx, P, x, y, n, sc, s0) {
+    const q = P(x, y, 0), rx = 0.42 * sc * s0, ry = rx * 0.5, th = 0.13 * sc * s0;
+    ctx.fillStyle = KP.shadow; ctx.beginPath(); ctx.ellipse(q[0] + rx * 0.4, q[1], rx * 1.15, ry * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < n; i++) {
+      const cy = q[1] - i * th;
+      const g = ctx.createLinearGradient(q[0] - rx, 0, q[0] + rx, 0); g.addColorStop(0, KP.amb[2]); g.addColorStop(0.45, KP.amb[0]); g.addColorStop(1, KP.amb[1]);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(q[0], cy, rx, ry, 0, 0, Math.PI); ctx.lineTo(q[0] - rx, cy - th); ctx.ellipse(q[0], cy - th, rx, ry, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = KP.amb[0]; ctx.beginPath(); ctx.ellipse(q[0], cy - th, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = KP.amb[2]; ctx.lineWidth = Math.max(1, rx * 0.06); ctx.beginPath(); ctx.ellipse(q[0], cy - th, rx * 0.72, ry * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+      if (i === n - 1) { ctx.fillStyle = KP.amb[2]; ctx.font = `600 ${Math.round(ry * 1.1)}px Arial`; ctx.textAlign = 'center'; ctx.fillText('₪', q[0], cy - th + ry * 0.4); }
+    }
+  }
+  // pin: pill with a tail pointing down at (x, y) screen; amber = ours, navy = the other side
+  function kPin(ctx, s0, fam, x, y, text, amber, a) {
+    if (a <= 0.01) return;
+    const sc = 0.8 + 0.2 * kOUT(a);
+    ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.font = font(440, 36 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'center';
+    const tw = ctx.measureText(text).width, ph = 66 * s0, pw = tw + 52 * s0, tl = 16 * s0;
+    ctx.shadowColor = 'rgba(16,21,42,.2)'; ctx.shadowBlur = 24 * s0; ctx.shadowOffsetY = 10 * s0;
+    ctx.fillStyle = amber ? KP.amb[1] : KP.nav[2];
+    roundRect(ctx, -pw / 2, -ph - tl, pw, ph, ph / 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-tl, -tl - 1); ctx.lineTo(tl, -tl - 1); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = amber ? KP.nav[2] : '#FBF8EC'; ctx.fillText(text, 0, -tl - ph * 0.3);
+    ctx.restore();
+  }
+  // a UI card (screen space): bg #FBFAF3, radius 36, deep soft shadow
+  function kCard(ctx, s0, x, y, w, h, a) {
+    ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = 'rgba(16,21,42,.22)'; ctx.shadowBlur = 70 * s0; ctx.shadowOffsetY = 30 * s0;
+    ctx.fillStyle = KP.card; roundRect(ctx, x, y, w, h, 36 * s0); ctx.fill(); ctx.restore();
+  }
+  function kCheck(ctx, s0, cx, cy, r, a, ring) {
+    if (a <= 0.01) return;
+    const sc = 1.5 - 0.5 * kOUT(a);
+    ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.translate(cx, cy); ctx.scale(sc, sc);
+    if (ring) { ctx.fillStyle = 'rgba(232,163,61,.3)'; ctx.beginPath(); ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = KP.amb[1]; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = r * 0.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-r * 0.42, r * 0.02); ctx.lineTo(-r * 0.1, r * 0.34); ctx.lineTo(r * 0.45, -r * 0.3); ctx.stroke();
+    ctx.restore();
+  }
+  // headline: 2 lines (first navy, last amber), mask slide-up in, fade out
+  function kHead(ctx, s0, fam, h, t) {
+    if (t < h.at || t > h.end + 0.25) return;
+    const out = 1 - clamp((t - h.end) / 0.22, 0, 1);
+    const lines = [h.l1, h.l2].filter(Boolean), fs = 88 * s0, lh = fs * 1.1, right = (1080 - 64) * s0, top = 262 * s0;
+    ctx.save(); ctx.globalAlpha = out; ctx.font = font(440, fs, fam); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+    lines.forEach((l, i) => {
+      const st = i === 1 && h.at2 != null ? h.at2 : h.at + i * 0.1; if (t < st) return; const u = kOUT((t - st) / 0.5), y0 = top + i * lh;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, y0 - lh * 0.08, 1080 * s0, lh * 1.06); ctx.clip();
+      ctx.fillStyle = i === lines.length - 1 ? KP.hl : KP.text;
+      ctx.fillText(l, right, y0 + fs * 0.92 + (1 - u) * lh * 1.3); ctx.restore();
+    });
+    ctx.restore();
+  }
+  // karaoke captions: a navy pill, the spoken word amber with a small bounce
+  function kCaps(ctx, s0, fam, caps, t) {
+    const c = caps.find((c) => t >= c.a && t < c.b);   // c.a / c.b: shown from 0.1 s before the first word to the next group
+    if (!c) return;
+    const pop = kBACK((t - c.a) / 0.3), sc = 0.6 + 0.4 * pop;
+    const fs = 54 * s0; ctx.save(); ctx.font = font(400, fs, fam); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+    const sp = ctx.measureText(' ').width + 14 * s0, ws = c.words.map((w) => ctx.measureText(w.w).width);
+    const tw = ws.reduce((a, b) => a + b, 0) + sp * (ws.length - 1), pw = tw + 68 * s0, ph = fs + 32 * s0;
+    const cx = 540 * s0, top = 1494 * s0;
+    ctx.translate(cx, top + ph / 2); ctx.scale(sc, sc); ctx.translate(-cx, -(top + ph / 2));
+    ctx.globalAlpha = clamp(pop * 1.4, 0, 1);
+    ctx.fillStyle = KP.capBg; roundRect(ctx, cx - pw / 2, top, pw, ph, 20 * s0); ctx.fill();
+    let x = cx + tw / 2;
+    c.words.forEach((w, i) => {
+      const on = t >= w.s - 0.05 && t < w.e + 0.05, k = on ? 1 + 0.14 * Math.sin(Math.PI * clamp((t - w.s) / 0.3, 0, 1)) : 1;
+      ctx.save(); ctx.translate(x - ws[i] / 2, top + 12 * s0 + fs * 0.82); ctx.scale(k, k); ctx.textAlign = 'center';
+      ctx.fillStyle = on || t >= w.e ? (on ? KP.capOn : '#ffffff') : 'rgba(255,255,255,.88)'; ctx.fillText(w.w, 0, 0); ctx.restore();
+      x -= ws[i] + sp;
+    });
+    ctx.restore();
+  }
+  // the style kit's floating video card: white frame (radius ~44 at 900 px), inset photo, double shadow, gentle float,
+  // name tag with four amber equalizer bars, optional "שידור חי" tag (c.live). c.size / c.pos as in drawPip; c.big (fullscreen_ok clips only) is wider.
+  function drawPipKit(ctx, c, t, media, W, H, B, v, nw, nh) {
+    const s0 = W / 1080, k = c.start <= 0 ? 1 : kBACK((t - c.start) / 0.5), out = clamp((c.end - t) / 0.25, 0, 1), a = Math.min(clamp((t - c.start) / 0.25, 0, 1) || (c.start <= 0 ? 1 : 0), out);
+    if (a <= 0.01) return;
+    const sq = c.shape === 'square', w = W * (c.size || 0.36), h = sq ? w : w * 1.22;
+    const x = W * (c.pos ? c.pos[0] : 0.06) + Math.cos(t * 0.8) * 3 * s0, y = H * (c.pos ? c.pos[1] : 0.16) + Math.sin(t * 1.15) * 5 * s0;
+    const r = w * 0.11, inset = Math.max(5, w * 0.017), sc = 0.85 + 0.15 * k;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x + w / 2, y + h / 2); ctx.scale(sc, sc); ctx.translate(-(x + w / 2), -(y + h / 2));
+    ctx.shadowColor = 'rgba(16,21,42,.34)'; ctx.shadowBlur = 100 * s0 * (w / (900 * s0)) + 30 * s0; ctx.shadowOffsetY = 50 * s0 * (w / (900 * s0)) + 10 * s0;
+    ctx.fillStyle = '#FFFFFF'; roundRect(ctx, x, y, w, h, r); ctx.fill();
+    ctx.shadowColor = 'rgba(16,21,42,.2)'; ctx.shadowBlur = 30 * s0; ctx.shadowOffsetY = 14 * s0; roundRect(ctx, x, y, w, h, r); ctx.fill(); ctx.shadowColor = 'transparent';
+    const ix = x + inset, iy = y + inset, iw = w - inset * 2, ih = h - inset * 2;
+    ctx.save(); roundRect(ctx, ix, iy, iw, ih, r - inset); ctx.clip();
+    ctx.filter = 'contrast(1.04) brightness(1.02)';
+    const z = c.zoom ? c.zoom.from + (c.zoom.to - c.zoom.from) * kIO((t - c.start) / Math.max(0.5, c.end - c.start)) : 1.3;
+    const s = Math.max(iw / nw, ih / nh) * z, dw = nw * s, dh = nh * s;
+    const dy = clamp(iy + ih * 0.42 - dh * (c.fy || 0.31), iy + ih - dh, iy);
+    ctx.drawImage(v, ix + (iw - dw) / 2, dy, dw, dh); ctx.filter = 'none';
+    ctx.restore();
+    const fam = B.font;
+    if (c.label) {
+      ctx.font = font(300, Math.max(22 * s0, w * 0.075), fam); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      const tw = ctx.measureText(c.label).width, ph = Math.max(40 * s0, w * 0.13), eqw = ph * 0.6, pw = tw + eqw + ph * 0.9;
+      const lx = x + w - inset - w * 0.04 - pw, ly = y + h - inset - w * 0.04 - ph;
+      ctx.fillStyle = 'rgba(16,21,42,.78)'; roundRect(ctx, lx, ly, pw, ph, ph / 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.fillText(c.label, lx + pw - ph * 0.4, ly + ph * 0.68);
+      ctx.fillStyle = KP.amb[1];
+      for (let i = 0; i < 4; i++) { const bh = (6 + 18 * Math.abs(Math.sin(t * (6 + i * 1.7) + i * 1.3))) * (ph / (66 * s0)) * s0 * 1.2, bw = eqw / 7; roundRect(ctx, lx + ph * 0.35 + i * bw * 1.8, ly + ph / 2 - bh / 2, bw, bh, bw / 2); ctx.fill(); }
+    }
+    if (c.live) {
+      ctx.font = font(440, Math.max(22 * s0, w * 0.07), fam); ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      const txt = 'שידור חי', tw = ctx.measureText(txt).width, ph = Math.max(40 * s0, w * 0.12), pw = tw + ph * 1.3;
+      const lx = x + w - inset - w * 0.04 - pw, ly = y + inset + w * 0.04;
+      ctx.fillStyle = KP.amb[1]; roundRect(ctx, lx, ly, pw, ph, ph / 2); ctx.fill();
+      ctx.fillStyle = KP.nav[2]; ctx.fillText(txt, lx + pw - ph * 0.4, ly + ph * 0.7);
+      ctx.globalAlpha = a * (0.35 + 0.65 * (Math.sin(t * 6) > 0 ? 1 : 0)); ctx.beginPath(); ctx.arc(lx + ph * 0.45, ly + ph / 2, ph * 0.17, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   function vSlerp(a, b, u) { return a + (b - a) * u; }
   function vslDaysLeft(pr) {   // days left until props.end (ISO), or props.days when given
@@ -3355,6 +3523,184 @@
       ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(s, bx + (bw - bh * 0.6) / 2, by + bh * 0.68); ctx.restore();
     },
 
+    // kitfs: Final Sale, Rova HaYam, built to the style kit (docs/STYLE_KIT.md). One isometric world for the whole video:
+    // a stock board (s01) → the Hadera coast and the plot (s02–s04) → info desk / broadcast studio (s05) → wide coast, CTA, date, end card.
+    // props {cams[[at,dur,wx,wy,sx,sy,scale]], heads[{at,end,l1,l2}], caps[{a,b,words[{w,s,e}]}], ev{...seconds}, variant 'leads'|'webinar', cta, end_sub, date, marks[]}
+    kitfs(ctx, g, p, W, H, B) {
+      const pr = g.props || {}, ev = pr.ev || {}, t = g.start + p.inT, s0 = W / 1080, fam = B.font;
+      const since = (k) => (ev[k] == null ? -1e9 : t - ev[k]);
+      const C = kCam(pr.cams, t); C[4] *= 1 + 0.012 * Math.sin(t * 0.33); C[2] += Math.sin(t * 0.5) * 4;
+      const sc = C[4], P = kProj(C, s0);
+      ctx.save();
+      ctx.fillStyle = KP.bg; ctx.fillRect(0, 0, W, H);
+      // ---- ground: fields east of the city, roads, lots ----
+      for (let x = 16; x < 46; x += 3) for (let y = -26; y < 58; y += 3) kPoly(ctx, P, [[x, y], [x + 2.7, y], [x + 2.7, y + 2.7], [x, y + 2.7]], ((x + y) / 3) % 2 ? KP.f1 : KP.f2);
+      kPoly(ctx, P, [[4, -30], [5, -30], [5, 62], [4, 62]], KP.road);
+      kPoly(ctx, P, [[14, -30], [15, -30], [15, 62], [14, 62]], KP.road);
+      for (const y of [12, 23]) kPoly(ctx, P, [[4, y], [46, y], [46, y + 1], [4, y + 1]], KP.road);
+      kPoly(ctx, P, [[5.4, 1], [13.6, 1], [13.6, 11.6], [5.4, 11.6]], KP.lot);
+      kPoly(ctx, P, [[5.4, 24.4], [13.6, 24.4], [13.6, 36], [5.4, 36]], KP.lot);
+      const plotOn = kOUT(since('plot') / 0.6);
+      kPoly(ctx, P, [[6, 14], [13, 14], [13, 21.4], [6, 21.4]], plotOn > 0 ? KP.lotg : KP.lot);
+      // ---- sea: four bands parallel to a curved coast, the two nearest breathe ----
+      const coast = (y) => Math.sin(y * 0.21) * 0.8 + Math.sin(y * 0.53 + 1) * 0.3;
+      const band = (x0, x1, fill) => { const pts = []; for (let y = -32; y <= 64; y += 1) pts.push([x0(y), y]); for (let y = 64; y >= -32; y -= 1) pts.push([x1(y), y]); kPoly(ctx, P, pts, fill); };
+      band((y) => coast(y) + 3.2, (y) => coast(y) + 0.9, KP.dry);
+      band((y) => coast(y) + 0.9, (y) => coast(y) + 0.1 * Math.sin(t * 1.1 + y * 0.3), KP.wet);
+      band((y) => coast(y) + 0.1 * Math.sin(t * 1.1 + y * 0.3), (y) => coast(y) - 1.2 + 0.18 * Math.sin(t * 1.1 + y * 0.2 + 1), KP.sea[0]);
+      band((y) => coast(y) - 1.2 + 0.18 * Math.sin(t * 1.1 + y * 0.2 + 1), (y) => coast(y) - 3.2, KP.sea[1]);
+      band((y) => coast(y) - 3.2, (y) => coast(y) - 6.5, KP.sea[2]);
+      band((y) => coast(y) - 6.5, () => -60, KP.sea[3]);
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2.2 * s0; ctx.lineCap = 'round';
+      for (let i = 0; i < 150; i++) {
+        const y = -30 + ((i * 7.31 + t * 0.35) % 92), x = coast(y) - 0.25 - ((i * 3.7) % 5) * 0.55, a = 0.5 + 0.5 * Math.sin(t * 1.3 + i);
+        if (a < 0.15) continue; const q1 = P(x, y), q2 = P(x, y + 0.55); ctx.globalAlpha = a * 0.8; ctx.beginPath(); ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // ---- objects (painter's order by x + y) ----
+      const objs = [];
+      const add = (k, fn, sh) => objs.push({ k, fn, sh });
+      // the Hadera power station and its two chimneys, north of the plot
+      add(4 + 3, () => kBlock(ctx, P, 5.6, 2, 4, 3, 0, 1.6, KP.bld, false), () => kShadow(ctx, P, 5.6, 2, 4, 3, 1.6));
+      [[6.2, 6.1], [8.2, 6.1]].forEach(([x, y]) => add(x + y + 0.4, () => {
+        for (let i = 0; i < 8; i++) kBlock(ctx, P, x, y, 0.7, 0.7, i * 1.6, (i + 1) * 1.6, i % 2 ? KP.nav : KP.bld, false);
+      }, () => kShadow(ctx, P, x, y, 0.7, 0.7, 12.8)));
+      // the existing city around (static, white)
+      const city = [[6, 25, 2, 2, 3], [9, 25, 2.4, 2, 4], [12, 25.2, 1.4, 2, 2], [6, 28.5, 2, 2.4, 5], [9.4, 28.6, 2, 2, 3], [12, 28.4, 1.4, 2.2, 4], [6, 32.4, 2.2, 2, 2], [9.4, 32.2, 2, 2.4, 3], [11.6, 7.6, 1.8, 2, 3], [11.8, 3, 1.6, 2.4, 2], [16.2, 25, 2, 2, 2], [16.6, 28.8, 2.4, 2, 3], [16.4, 2, 2, 2.4, 2]];
+      city.forEach(([x, y, w, d, n]) => add(x + y + (w + d) / 2, () => kBlock(ctx, P, x, y, w, d, 0, n * 0.56, KP.bld, true), () => kShadow(ctx, P, x, y, w, d, n * 0.56)));
+      for (let y = -24; y < 58; y += 2.2) add(5.6 + y, () => kTree(ctx, P, 5.6, y, 0.34, s0, sc));
+      // s01: a stock board (bars on a slab) in the fields; the last bar jumps
+      const bx = 22, by = 4;
+      add(bx + by + 3, () => {
+        kBlock(ctx, P, bx, by, 6, 4.4, 0, 0.18, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
+        const hs = [1.0, 1.5, 1.3, 2.0, 2.4];
+        hs.forEach((h, i) => { const u = kOUT((since('bars') - i * 0.28) / 0.6); if (u > 0) kBlock(ctx, P, bx + 0.5 + i * 1.0, by + 1.6, 0.7, 0.7, 0.18, 0.18 + h * u, KP.nav, false); });
+        const j = kBACK(since('jump') / 0.6); if (j > 0) kBlock(ctx, P, bx + 5.3 - 0.3, by + 1.6, 0.7, 0.7, 0.18, 0.18 + 5.2 * j, KP.amb, false);
+        if (since('coins') > 0) [[bx + 1.2, by + 3.6, 4], [bx + 2.6, by + 3.7, 7], [bx + 4.0, by + 3.8, 11]].forEach(([x, y, n], k) => {
+          const m = Math.floor(clamp((since('coins') - k * 0.25) / 0.06, 0, n)); if (m > 0) kCoins(ctx, P, x, y, m, sc, s0);
+        });
+      }, () => kShadow(ctx, P, bx, by, 6, 4.4, 1.2));
+      // s02–s04: the plot, its towers (build floor by floor) and the extra rights (amber floors drop in)
+      const towers = [[7, 15], [10, 15], [7, 18.5], [10, 18.5]];
+      towers.forEach(([x, y], i) => add(x + y + 1, () => {
+        const t0 = (ev.towers || 1e9) + (i % 2 + Math.floor(i / 2)) * 0.17 + i * 0.03, n = 6, fh = 0.56;
+        for (let f = 0; f < n; f++) { const u = kOUT((t - t0 - f * 0.16) / 0.35); if (u <= 0) break; ctx.globalAlpha = u; const z = f * fh + (1 - u) * 0.5; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.bld, true, fh); }
+        ctx.globalAlpha = 1;
+        const rt = Math.max(ev.rights || 1e9, t0 + n * 0.16 + 0.25);
+        for (let f = 0; f < 3; f++) { const u = kBACK((t - rt - i * 0.12 - f * 0.12) / 0.45); if (u <= 0) break; const z = (n + f) * fh + (1 - u) * 3.2; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.amb, true, fh); }
+      }, () => { const u = clamp((t - (ev.towers || 1e9)) / 1.5, 0, 1) + clamp((t - (ev.rights || 1e9)) / 0.6, 0, 1) * 0.5; if (u > 0) kShadow(ctx, P, x, y, 2, 2, 3.4 * u); }));
+      // s04: value steps next to the plot; the third fills amber to the next step ("הרווח")
+      const vs = [[15.6, 14.2, 1.2], [15.6, 16.6, 2.2], [15.6, 19, 3.6]];
+      vs.forEach(([x, y, h], i) => add(x + y + 1, () => {
+        const u = kOUT((since('cols') - i * 0.28) / 0.6); if (u <= 0) return;
+        if (i < 2) kBlock(ctx, P, x, y, 1.4, 1.4, 0, h * u, KP.nav, false);
+        else { kBlock(ctx, P, x, y, 1.4, 1.4, 0, 2.2 * u, KP.nav, false); const v = kOUT(since('jump2') / 0.6); if (v > 0) kBlock(ctx, P, x, y, 1.4, 1.4, 2.2, 2.2 + (h - 2.2 + 1.2) * v, KP.amb, false); }
+      }, () => { if (since('cols') > 0) kShadow(ctx, P, x, y, 1.4, 1.4, h * kOUT(since('cols') / 0.6)); }));
+      // s05 leads: three documents drop onto the desk next to the plot, each gets a check
+      if (pr.variant !== 'webinar') {
+        const dx = 17.4, dy = 17;
+        add(dx + dy + 2, () => {
+          kBlock(ctx, P, dx, dy, 4.2, 3.4, 0, 0.5, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
+          (ev.docs || []).forEach((td, i) => { const u = kBACK((t - td) / 0.45); if (u <= 0) return; const z = 0.5 + i * 0.16 + (1 - u) * 3.2; kBlock(ctx, P, dx + 0.5 + i * 0.25, dy + 0.4 + i * 0.2, 2.6, 2.0, z, z + 0.12, ['#FFFFFF', '#E9E3CC', '#D8D0B8'], false); });
+        }, () => kShadow(ctx, P, dx, dy, 4.2, 3.4, 0.7));
+      } else {
+        // s05 webinar: a studio building with a mast; amber rings spread from it ("שידור")
+        const dx = 17.4, dy = 17.2;
+        add(dx + dy + 2, () => {
+          const u = kBACK(since('studio') / 0.6); if (u <= 0) return;
+          kBlock(ctx, P, dx, dy, 3, 2.6, 0, 1.7 * u, KP.nav, true, 0.56);
+          kBlock(ctx, P, dx + 1.2, dy + 1, 0.3, 0.3, 1.7 * u, 1.7 * u + 3.2 * kOUT(since('mast') / 0.6), KP.bld, false);
+          const top = P(dx + 1.35, dy + 1.15, 1.7 + 3.2);
+          if (since('mast') > 0.4) for (let r = 0; r < 3; r++) {
+            const q = ((t - ev.mast) * 0.6 + r / 3) % 1; ctx.strokeStyle = `rgba(232,163,61,${(1 - q) * 0.9})`; ctx.lineWidth = 6 * s0 * (1 - q * 0.5);
+            ctx.beginPath(); ctx.ellipse(top[0], top[1], (30 + q * 260) * s0, (15 + q * 130) * s0, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.fillStyle = KP.amb[1]; ctx.beginPath(); ctx.arc(top[0], top[1], 11 * s0 * (0.8 + 0.2 * Math.sin(t * 6)), 0, Math.PI * 2); ctx.fill();
+        }, () => { if (since('studio') > 0) kShadow(ctx, P, dx, dy, 3, 2.6, 1.7); });
+      }
+      objs.forEach((o) => o.sh && o.sh());
+      objs.sort((a, b) => a.k - b.k).forEach((o) => o.fn());
+      // ---- plot boundary: dashed before, drawn solid edge by edge on the key word ----
+      {
+        const pts = [[6, 14], [13, 14], [13, 21.4], [6, 21.4]].map(([x, y]) => P(x, y, 0.02)), per = [7, 7.4, 7, 7.4], tot = 28.8;
+        const k = clamp(since('plot') / 1.9, 0, 1), draw = kIO(k) * tot;
+        if (k <= 0) { ctx.setLineDash([9 * s0, 7 * s0]); ctx.strokeStyle = KP.amb[1]; ctx.lineWidth = 2 * s0; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); }
+        else {
+          ctx.strokeStyle = KP.amb[1]; ctx.lineWidth = 7 * s0; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); let left = draw;
+          for (let i = 0; i < 4 && left > 0; i++) { const a = pts[i], b = pts[(i + 1) % 4], u = Math.min(1, left / per[i]); ctx.lineTo(kLerp(a[0], b[0], u), kLerp(a[1], b[1], u)); left -= per[i]; }
+          ctx.stroke();
+        }
+      }
+      // glow beam over the towers when the prices jump
+      { const u = kWin(t, ev.beam || 1e9, (ev.beam || 1e9) + 2.6); if (u > 0) { ctx.save(); ctx.globalAlpha = 0.32 * u; kBlock(ctx, P, 6.4, 14.4, 6.2, 6.6, 0, 9 * kOUT((t - ev.beam) / 0.8), ['rgba(246,200,118,.55)', 'rgba(246,200,118,.35)', 'rgba(232,163,61,.35)'], false); ctx.restore(); } }
+      // seagulls over the coast
+      for (let i = 0; i < 3; i++) {
+        const q = ((t * 0.045 + i * 0.31) % 1), x = W * (1.1 - q * 1.3), y = H * (0.36 + i * 0.05 + q * 0.12), f = Math.sin(t * 7 + i * 2) * 7 * s0, s = (14 + i * 3) * s0;
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3 * s0; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - s, y - f); ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.4, x, y); ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.4, x + s, y - f); ctx.stroke();
+      }
+      // ---- pins anchored to the world ----
+      const pinAt = (k, xyz, text, amber, dur) => { if (ev[k] == null) return; const a = kWin(t, ev[k] + 0.25, ev[k] + (dur || 3)); if (a <= 0) return; const q = P(...xyz); kPin(ctx, s0, fam, q[0], q[1], text, amber, kOUT((t - ev[k] - 0.25) / 0.25) * a); };
+      pinAt('jumpPin', [bx + 5.35, by + 1.95, 5.6], pr.pin_jump || '', true, ev.coins - ev.jumpPin);
+      pinAt('yes', [bx + 4.0, by + 3.8, 2.4], 'כנראה שכן', true, (ev.s02 || ev.yes + 3) - ev.yes);
+      pinAt('fsale', [9.5, 17.7, 0.4], pr.pin_plot || 'צמרות רובע הים', true, ev.s03 - ev.fsale);
+      pinAt('cols2', [16.3, 19.7, 5.2], 'עשרות אלפי ₪', true, ev.s05 - ev.cols2);
+      pinAt('docsPin', [19.5, 18.7, 1.4], pr.pin_docs || 'כל המידע', true, ev.s06 - ev.docsPin);
+      pinAt('livePin', [18.9, 18.4, 5.4], 'שידור מיוחד', true, ev.s06 - ev.livePin);
+      // ---- screen layer: haze, headlines, cards, CTA, captions ----
+      const hz = ctx.createLinearGradient(0, 0, 0, 640 * s0); hz.addColorStop(0, KP.bg); hz.addColorStop(0.6, KP.bg); hz.addColorStop(0.74, 'rgba(233,227,204,.82)'); hz.addColorStop(1, 'rgba(233,227,204,0)');
+      ctx.fillStyle = hz; ctx.fillRect(0, 0, W, 640 * s0);
+      (pr.heads || []).forEach((h) => kHead(ctx, s0, fam, h, t));
+      // s03: checklist card (plan deposit / more rights)
+      if (ev.chk1 != null) {
+        const a = kWin(t, ev.chk1 - 0.2, ev.s04 - 0.2); if (a > 0) {
+          const u = kOUT((t - ev.chk1 + 0.2) / 0.5), x = 520 * s0 + (1 - u) * 120 * s0, y = 1120 * s0, w = 500 * s0, h = 300 * s0;
+          kCard(ctx, s0, x, y, w, h, a);
+          ctx.save(); ctx.globalAlpha = a; ctx.font = font(440, 40 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.fillStyle = KP.text;
+          [['הפקדת התוכנית', ev.chk1], ['הגדלת זכויות', ev.chk2]].forEach(([s, tt], i) => {
+            const ry = y + 90 * s0 + i * 120 * s0; ctx.fillStyle = t >= tt ? KP.text : 'rgba(34,41,68,.35)'; ctx.fillText(s, x + w - 40 * s0, ry + 14 * s0);
+            ctx.strokeStyle = 'rgba(34,41,68,.25)'; ctx.lineWidth = 4 * s0; ctx.beginPath(); ctx.arc(x + 70 * s0, ry, 34 * s0, 0, Math.PI * 2); ctx.stroke();
+            kCheck(ctx, s0, x + 70 * s0, ry, 34 * s0, clamp((t - tt) / 0.25, 0, 1), false);
+          });
+          ctx.restore();
+        }
+      }
+      // s07: the window is closing — a bar under the headline shrinks to 14 %, the date chip
+      if (ev.bar) {
+        const a = kWin(t, ev.bar[0], ev.end - 0.2); if (a > 0) {
+          const u = clamp((t - ev.bar[0]) / (ev.bar[1] - ev.bar[0]), 0, 1), x = 64 * s0, y = 500 * s0, w = 952 * s0, h = 20 * s0;
+          ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = 'rgba(34,41,68,.14)'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+          const fw = w * (1 - 0.86 * kIO(u)); ctx.fillStyle = KP.amb[1]; roundRect(ctx, x + w - fw, y, fw, h, h / 2); ctx.fill(); ctx.restore();
+        }
+      }
+      if (ev.date != null) {
+        const a = kWin(t, ev.date, ev.end - 0.2); if (a > 0) {
+          ctx.save(); ctx.globalAlpha = a; const sc2 = 0.8 + 0.2 * kBACK((t - ev.date) / 0.42); ctx.translate(540 * s0, 640 * s0); ctx.scale(sc2, sc2);
+          ctx.font = font(440, 38 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'center'; const tx = pr.date_chip || '1.1.27', tw = ctx.measureText(tx).width + 60 * s0;
+          ctx.fillStyle = KP.nav[2]; roundRect(ctx, -tw / 2, -36 * s0, tw, 72 * s0, 36 * s0); ctx.fill(); ctx.fillStyle = '#F3EBD8'; ctx.fillText(tx, 0, 13 * s0); ctx.restore();
+        }
+      }
+      // s06 + end: CTA pill (amber, navy text, arrow down, gentle bob); end card holds the logo (drawn by the logo overlay)
+      const ctaPill = (text, sub, cy, a, k) => {
+        if (a <= 0) return; ctx.save(); ctx.globalAlpha = a; const bob = Math.sin(t * 4) * 7 * s0, sc2 = 0.6 + 0.4 * kBACK(k);
+        ctx.translate(540 * s0, cy + bob); ctx.scale(sc2, sc2);
+        ctx.font = font(440, 74 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'center'; const tw = ctx.measureText(text).width + 120 * s0, ph = 140 * s0;
+        ctx.shadowColor = 'rgba(16,21,42,.3)'; ctx.shadowBlur = 50 * s0; ctx.shadowOffsetY = 22 * s0; ctx.fillStyle = KP.amb[1]; roundRect(ctx, -tw / 2, -ph / 2, tw, ph, ph / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+        ctx.fillStyle = KP.nav[2]; ctx.fillText(text, 0, 26 * s0);
+        ctx.beginPath(); const ay = ph / 2 + 40 * s0; ctx.moveTo(-22 * s0, ay); ctx.lineTo(22 * s0, ay); ctx.lineTo(0, ay + 26 * s0); ctx.closePath(); ctx.fill();
+        if (sub) { ctx.font = font(440, 44 * s0, fam); ctx.fillStyle = KP.text; ctx.fillText(sub, 0, ph / 2 + 130 * s0); }
+        ctx.restore();
+      };
+      if (ev.cta != null) ctaPill(pr.cta_mid || 'לחצו כאן למטה', null, 1180 * s0, kWin(t, ev.cta, ev.s07 - 0.1), (t - ev.cta) / 0.42);
+      if (ev.end != null && t >= ev.end) {
+        const a = clamp((t - ev.end) / 0.3, 0, 1), u = kOUT((t - ev.end) / 0.6);
+        kCard(ctx, s0, 210 * s0, (640 + (1 - u) * 60) * s0, 660 * s0, 400 * s0, a);
+        ctaPill(pr.cta || 'השאירו פרטים עכשיו', pr.end_sub, 1240 * s0, clamp((t - ev.end - 0.4) / 0.3, 0, 1), (t - ev.end - 0.4) / 0.42);
+      }
+      // legal: schematic illustration tag whenever the project is on screen
+      if (t >= (ev.plot || 1e9) - 0.3) { ctx.font = font(300, 26 * s0, fam); ctx.direction = 'rtl'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(34,41,68,.7)'; ctx.fillText('הדמיה סכמטית', 40 * s0, 1640 * s0); }
+      kCaps(ctx, s0, fam, pr.caps || [], t);
+      ctx.restore();
+    },
     // vslcoast: a 3D model of the Hadera coast (sea, beach, the power-station chimneys to the north, neighbourhoods); the camera flies in from the sea
     // and orbits; Rova HaYam marked; chips 1/2; towers rise and a counter runs 10,000 -> 15,000; a plan folder with a 'לקראת הפקדה' stamp drops in.
     // props {label_text, two_at, two_text, grow_at, count_from_at, count_at, count_end, count_from, count_to, count_label, dep_at, dep_text, marks}
@@ -3645,7 +3991,7 @@
     }
     const big = activeAt(tl.graphics, t).filter((g) => g.template === 'stat' || g.template === 'cta')
       .reduce((m, g) => Math.max(m, clamp((t - g.start) / 0.3, 0, 1) * clamp((g.end - t) / 0.3, 0, 1)), 0);
-    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1, vslcliche: 1, vslcoast: 1, vslgap: 1, vslrealpage: 1, vslrealpage2: 1, vslprice: 1, vslend: 1, vslfinale: 1, flstock: 1, flswap: 1, flplan: 1, fljump: 1, flfolder: 1, flcta: 1, flend: 1, fwlive: 1, fwcta: 1 };
+    const SCENES = { dial: 1, steps: 1, compare: 1, checklist: 1, trend: 1, island: 1, field: 1, map: 1, world: 1, market: 1, ambient: 1, cards: 1, gap: 1, shore: 1, scarcity: 1, rawmaterial: 1, nohassle: 1, checks3: 1, site3d: 1, coastmap: 1, coastbuild: 1, deal: 1, centermap: 1, opener3d: 1, rhopener: 1, rhgrow: 1, rhraw: 1, rhpop: 1, rhchecks: 1, rhjourney: 1, rhcity: 1, rhcity2: 1, rhresults: 1, rhfuture: 1, rhchat: 1, rhvalue: 1, vslcliche: 1, vslcoast: 1, vslgap: 1, vslrealpage: 1, vslrealpage2: 1, vslprice: 1, vslend: 1, vslfinale: 1, flstock: 1, flswap: 1, flplan: 1, fljump: 1, flfolder: 1, flcta: 1, flend: 1, fwlive: 1, fwcta: 1, kitfs: 1 };
     const gfx = activeAt(tl.graphics, t);
     const draw = (g) => { const fn = TEMPLATES[g.template]; if (fn) fn(ctx, g, { inT: t - g.start, outT: Math.max(0, t - (g.end - 0.4)) }, W, H, B); };
     gfx.filter((g) => SCENES[g.template]).forEach(draw);          // full-screen scenes sit under the presenter window
