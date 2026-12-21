@@ -652,8 +652,9 @@
     c.restore();
     // text (right half, RTL)
     const T = [['רובע הים', 'חדרה · מול הים'], ['צמרות רובע הים', 'התוכנית החדשה'], ['רובע הים', 'כל המידע במקום אחד']][i];
-    c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#222944'; c.font = font(800, T[0].length > 9 ? 52 : 72, fam); c.fillText(T[0], 768, 130);
-    c.fillStyle = '#B8741C'; c.font = font(700, 38, fam); c.fillText(T[1], 768, 190);
+    const fit = (txt, w, px, max) => { c.font = font(w, px, fam); const m = c.measureText(txt).width; if (m > max) c.font = font(w, Math.floor(px * max / m), fam); };
+    c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#222944'; fit(T[0], 800, 72, 300); c.fillText(T[0], 760, 130);
+    c.fillStyle = '#B8741C'; fit(T[1], 700, 38, 300); c.fillText(T[1], 760, 190);
     c.fillStyle = '#E4DDC6'; [250, 296, 342, 388].forEach((y, k) => c.fillRect(448 + (k % 2) * 40, y, 320 - (k % 2) * 40, 18));
     c.fillStyle = '#E8A33D'; c.beginPath(); c.roundRect(560, 450, 208, 64, 32); c.fill(); c.fillStyle = '#FFFFFF'; c.font = font(700, 30, fam); c.textAlign = 'center'; c.fillText('צמרות', 664, 494);
     return (C[key] = cv);
@@ -3566,7 +3567,7 @@
       for (const y of [12, 23]) kPoly(ctx, P, [[4, y], [46, y], [46, y + 1], [4, y + 1]], KP.road);
       kPoly(ctx, P, [[5.4, 1], [13.6, 1], [13.6, 11.6], [5.4, 11.6]], KP.lot);
       kPoly(ctx, P, [[5.4, 24.4], [13.6, 24.4], [13.6, 36], [5.4, 36]], KP.lot);
-      const plotOn = kOUT(since('plot') / 0.6);
+      const plotOn = kOUT(since('plot') / 0.42);
       kPoly(ctx, P, [[6, 14], [13, 14], [13, 21.4], [6, 21.4]], plotOn > 0 ? KP.lotg : KP.lot);
       // ---- sea: four bands parallel to a curved coast, the two nearest breathe ----
       const coast = (y) => Math.sin(y * 0.21) * 0.8 + Math.sin(y * 0.53 + 1) * 0.3;
@@ -3600,34 +3601,43 @@
       add(bx + by + 3, () => {
         kBlock(ctx, P, bx, by, 6, 4.4, 0, 0.18, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
         const hs = [1.0, 1.5, 1.3, 2.0, 2.4];
-        hs.forEach((h, i) => { const u = kOUT((since('bars') - i * 0.28) / 0.6); if (u > 0) kBlock(ctx, P, bx + 0.5 + i * 1.0, by + 1.6, 0.7, 0.7, 0.18, 0.18 + h * u, KP.nav, false); });
-        const j = kBACK(since('jump') / 0.6); if (j > 0) kBlock(ctx, P, bx + 5.3 - 0.3, by + 1.6, 0.7, 0.7, 0.18, 0.18 + 5.2 * j, KP.amb, false);
+        hs.forEach((h, i) => { const u = kOUT((since('bars') - i * 0.18) / 0.42); if (u > 0) kBlock(ctx, P, bx + 0.5 + i * 1.0, by + 1.6, 0.7, 0.7, 0.18, 0.18 + h * u, KP.nav, false); });
+        const j = kBACK(since('jump') / 0.42); if (j > 0) kBlock(ctx, P, bx + 5.3 - 0.3, by + 1.6, 0.7, 0.7, 0.18, 0.18 + 5.2 * j, KP.amb, false);
         if (since('coins') > 0) [[bx + 1.2, by + 3.6, 4], [bx + 2.6, by + 3.7, 7], [bx + 4.0, by + 3.8, 11]].forEach(([x, y, n], k) => {
           const m = Math.floor(clamp((since('coins') - k * 0.25) / 0.06, 0, n)); if (m > 0) kCoins(ctx, P, x, y, m, sc, s0);
         });
       }, () => kShadow(ctx, P, bx, by, 6, 4.4, 1.2));
       // s02–s04: the plot, its towers (build floor by floor) and the extra rights (amber floors drop in)
       const towers = [[7, 15], [10, 15], [7, 18.5], [10, 18.5]];
+      const litWin = (x, y, i) => { if (ev.s07 == null || t < ev.s07) return; const T = t - ev.s07;
+        for (let f = 0; f < 9; f++) for (let w = 0; w < 6; w++) {
+          const h = ((i * 97 + f * 31 + w * 17) % 53) / 53, on = T - h * 4.5; if (on <= 0) continue; const fh = 0.56, z0 = f * fh, a = z0 + fh * 0.28, bz = z0 + fh * 0.78, q = w % 3, u0 = (q + 0.25) / 3, u1 = (q + 0.75) / 3;
+          ctx.globalAlpha = Math.min(1, on / 0.25) * (0.75 + 0.25 * Math.sin(t * 3 + h * 9));
+          if (w < 3) kPoly(ctx, P, [[x + 2 * u0, y + 2, a], [x + 2 * u1, y + 2, a], [x + 2 * u1, y + 2, bz], [x + 2 * u0, y + 2, bz]], '#FFD58A');
+          else kPoly(ctx, P, [[x + 2, y + 2 * u0, a], [x + 2, y + 2 * u1, a], [x + 2, y + 2 * u1, bz], [x + 2, y + 2 * u0, bz]], '#F6C876');
+        }
+        ctx.globalAlpha = 1; };
       towers.forEach(([x, y], i) => add(x + y + 1, () => {
-        const t0 = (ev.towers || 1e9) + (i % 2 + Math.floor(i / 2)) * 0.17 + i * 0.03, n = 6, fh = 0.56;
-        for (let f = 0; f < n; f++) { const u = kOUT((t - t0 - f * 0.16) / 0.35); if (u <= 0) break; ctx.globalAlpha = u; const z = f * fh + (1 - u) * 0.5; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.bld, true, fh); }
+        const t0 = (ev.towers || 1e9) + (i % 2 + Math.floor(i / 2)) * 0.12 + i * 0.02, n = 6, fh = 0.56;
+        for (let f = 0; f < n; f++) { const u = kOUT((t - t0 - f * 0.11) / 0.28); if (u <= 0) break; ctx.globalAlpha = u; const z = f * fh + (1 - u) * 0.5; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.bld, true, fh); }
         ctx.globalAlpha = 1;
-        const rt = Math.max(ev.rights || 1e9, t0 + n * 0.16 + 0.25);
-        for (let f = 0; f < 3; f++) { const u = kBACK((t - rt - i * 0.12 - f * 0.12) / 0.45); if (u <= 0) break; const z = (n + f) * fh + (1 - u) * 3.2; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.amb, true, fh); }
+        const rt = Math.max(ev.rights || 1e9, t0 + n * 0.11 + 0.2);
+        for (let f = 0; f < 3; f++) { const u = kBACK((t - rt - i * 0.08 - f * 0.09) / 0.36); if (u <= 0) break; const z = (n + f) * fh + (1 - u) * 3.2; kBlock(ctx, P, x, y, 2, 2, z, z + fh, KP.amb, true, fh); }
+        litWin(x, y, i);
       }, () => { const u = clamp((t - (ev.towers || 1e9)) / 1.5, 0, 1) + clamp((t - (ev.rights || 1e9)) / 0.6, 0, 1) * 0.5; if (u > 0) kShadow(ctx, P, x, y, 2, 2, 3.4 * u); }));
       // s04: value steps next to the plot; the third fills amber to the next step ("הרווח")
       const vs = [[15.6, 14.2, 1.2], [15.6, 16.6, 2.2], [15.6, 19, 3.6]];
       vs.forEach(([x, y, h], i) => add(x + y + 1, () => {
-        const u = kOUT((since('cols') - i * 0.28) / 0.6); if (u <= 0) return;
+        const u = kOUT((since('cols') - i * 0.18) / 0.42); if (u <= 0) return;
         if (i < 2) kBlock(ctx, P, x, y, 1.4, 1.4, 0, h * u, KP.nav, false);
-        else { kBlock(ctx, P, x, y, 1.4, 1.4, 0, 2.2 * u, KP.nav, false); const v = kOUT(since('jump2') / 0.6); if (v > 0) kBlock(ctx, P, x, y, 1.4, 1.4, 2.2, 2.2 + (h - 2.2 + 1.2) * v, KP.amb, false); }
-      }, () => { if (since('cols') > 0) kShadow(ctx, P, x, y, 1.4, 1.4, h * kOUT(since('cols') / 0.6)); }));
+        else { kBlock(ctx, P, x, y, 1.4, 1.4, 0, 2.2 * u, KP.nav, false); const v = kOUT(since('jump2') / 0.42); if (v > 0) kBlock(ctx, P, x, y, 1.4, 1.4, 2.2, 2.2 + (h - 2.2 + 1.2) * v, KP.amb, false); }
+      }, () => { if (since('cols') > 0) kShadow(ctx, P, x, y, 1.4, 1.4, h * kOUT(since('cols') / 0.42)); }));
       // s05 leads: three documents drop onto the desk next to the plot, each gets a check
       if (pr.variant !== 'webinar') {
         const dx = 17.4, dy = 17;
         add(dx + dy + 2, () => {
           kBlock(ctx, P, dx, dy, 5.2, 4.0, 0, 0.5, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
-          (ev.docs || []).forEach((td, i) => { const u = kBACK((t - td) / 0.45); if (u <= 0) return; const z = 0.5 + i * 0.16 + (1 - u) * 3.2, x = dx + 0.35 + i * 0.3, y = dy + 0.35 + i * 0.3, w = 4.0, d = 2.9;
+          (ev.docs || []).forEach((td, i) => { const u = kBACK((t - td) / 0.34); if (u <= 0) return; const z = 0.5 + i * 0.16 + (1 - u) * 3.2, x = dx + 0.35 + i * 0.3, y = dy + 0.35 + i * 0.3, w = 4.0, d = 2.9;
             kBlock(ctx, P, x, y, w, d, z, z + 0.12, ['#FFFFFF', '#E9E3CC', '#D8D0B8'], false);
             const o = P(x, y, z + 0.12), ex = P(x + w, y, z + 0.12), ey = P(x, y + d, z + 0.12), cv = kBrochure(i, fam);
             ctx.save(); ctx.transform((ex[0] - o[0]) / cv.width, (ex[1] - o[1]) / cv.width, (ey[0] - o[0]) / cv.height, (ey[1] - o[1]) / cv.height, o[0], o[1]); ctx.drawImage(cv, 0, 0); ctx.restore(); });
@@ -3636,9 +3646,9 @@
         // s05 webinar: a studio building with a mast; amber rings spread from it ("שידור")
         const dx = 17.4, dy = 17.2;
         add(dx + dy + 2, () => {
-          const u = kBACK(since('studio') / 0.6); if (u <= 0) return;
+          const u = kBACK(since('studio') / 0.42); if (u <= 0) return;
           kBlock(ctx, P, dx, dy, 3, 2.6, 0, 1.7 * u, KP.nav, true, 0.56);
-          kBlock(ctx, P, dx + 1.2, dy + 1, 0.3, 0.3, 1.7 * u, 1.7 * u + 3.2 * kOUT(since('mast') / 0.6), KP.bld, false);
+          kBlock(ctx, P, dx + 1.2, dy + 1, 0.3, 0.3, 1.7 * u, 1.7 * u + 3.2 * kOUT(since('mast') / 0.42), KP.bld, false);
           const top = P(dx + 1.35, dy + 1.15, 1.7 + 3.2);
           if (since('mast') > 0.4) for (let r = 0; r < 3; r++) {
             const q = ((t - ev.mast) * 0.6 + r / 3) % 1; ctx.strokeStyle = `rgba(232,163,61,${(1 - q) * 0.9})`; ctx.lineWidth = 6 * s0 * (1 - q * 0.5);
@@ -3651,7 +3661,7 @@
       // ---- plot boundary (on the ground, under the buildings): dashed before, drawn solid edge by edge on the key word ----
       {
         const pts = [[6, 14], [13, 14], [13, 21.4], [6, 21.4]].map(([x, y]) => P(x, y, 0.02)), per = [7, 7.4, 7, 7.4], tot = 28.8;
-        const k = clamp(since('plot') / 1.9, 0, 1), draw = kIO(k) * tot;
+        const k = clamp(since('plot') / 1.2, 0, 1), draw = kIO(k) * tot;
         if (k <= 0) { ctx.setLineDash([9 * s0, 7 * s0]); ctx.strokeStyle = KP.amb[1]; ctx.lineWidth = 2 * s0; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); }
         else {
           ctx.strokeStyle = KP.amb[1]; ctx.lineWidth = 7 * s0; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); let left = draw;
@@ -3660,6 +3670,22 @@
         }
       }
       objs.sort((a, b) => a.k - b.k).forEach((o) => o.fn());
+      // s07 + end: prices rise — amber up-arrow tags float up from the towers, windows light up one by one
+      if (ev.s07 != null && t >= ev.s07) {
+        const T = t - ev.s07;
+        ctx.globalAlpha = 1;
+        const base = P(9.5, 17.7, 5.2);
+        for (let j = 0; j < 7; j++) {
+          const ph = (T * 0.5 + j / 7) % 1, st = T - j * 0.15; if (st <= 0) continue;
+          const xx = base[0] + Math.sin(j * 2.1 + ph * 3) * 120 * s0 + (j - 3) * 60 * s0, yy = base[1] - ph * 300 * s0;
+          const a = Math.min(1, st / 0.3) * Math.sin(Math.PI * ph) * clamp((yy - 640 * s0) / (80 * s0), 0, 1) * (ev.end != null ? clamp((ev.end - t) / 0.4, 0, 1) : 1);
+          if (a <= 0) continue; ctx.save(); ctx.globalAlpha = a; ctx.translate(xx, yy); const sz = (1 + 0.2 * (j % 3)) * s0, tw = 92 * sz, th = 64 * sz;
+          ctx.shadowColor = 'rgba(16,21,42,.25)'; ctx.shadowBlur = 16 * sz; ctx.shadowOffsetY = 6 * sz;
+          ctx.fillStyle = KP.amb[1]; roundRect(ctx, -tw / 2, -th / 2, tw, th, th / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+          ctx.fillStyle = KP.nav[2]; ctx.beginPath(); ctx.moveTo(0, -22 * sz); ctx.lineTo(20 * sz, 0); ctx.lineTo(8 * sz, 0); ctx.lineTo(8 * sz, 22 * sz); ctx.lineTo(-8 * sz, 22 * sz); ctx.lineTo(-8 * sz, 0); ctx.lineTo(-20 * sz, 0); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
       // glow beam over the towers when the prices jump
       { const u = kWin(t, ev.beam || 1e9, (ev.beam || 1e9) + 2.6); if (u > 0) { ctx.save(); ctx.globalAlpha = 0.32 * u; kBlock(ctx, P, 6.4, 14.4, 6.2, 6.6, 0, 9 * kOUT((t - ev.beam) / 0.8), ['rgba(246,200,118,.55)', 'rgba(246,200,118,.35)', 'rgba(232,163,61,.35)'], false); ctx.restore(); } }
       // seagulls over the coast
@@ -3721,7 +3747,7 @@
       };
       if (ev.cta != null) ctaPill(pr.cta_mid || 'לחצו כאן למטה', null, 1180 * s0, kWin(t, ev.cta, ev.s07 - 0.1), (t - ev.cta) / 0.42);
       if (ev.end != null && t >= ev.end) {
-        const a = clamp((t - ev.end) / 0.3, 0, 1), u = kOUT((t - ev.end) / 0.6);
+        const a = clamp((t - ev.end) / 0.3, 0, 1), u = kOUT((t - ev.end) / 0.42);
         kCard(ctx, s0, 210 * s0, (640 + (1 - u) * 60) * s0, 660 * s0, 400 * s0, a);
         ctaPill(pr.cta || 'השאירו פרטים עכשיו', pr.end_sub, 1240 * s0, clamp((t - ev.end - 0.4) / 0.3, 0, 1), (t - ev.end - 0.4) / 0.42);
       }
