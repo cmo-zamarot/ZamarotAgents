@@ -3633,7 +3633,7 @@
         else { kBlock(ctx, P, x, y, 1.4, 1.4, 0, 2.2 * u, KP.nav, false); const v = kOUT(since('jump2') / 0.42); if (v > 0) kBlock(ctx, P, x, y, 1.4, 1.4, 2.2, 2.2 + (h - 2.2 + 1.2) * v, KP.amb, false); }
       }, () => { if (since('cols') > 0) kShadow(ctx, P, x, y, 1.4, 1.4, h * kOUT(since('cols') / 0.42)); }));
       // s05 leads: three documents drop onto the desk next to the plot, each gets a check
-      if (pr.variant !== 'webinar') {
+      if (ev.docs) {
         const dx = 17.4, dy = 17;
         add(dx + dy + 2, () => {
           kBlock(ctx, P, dx, dy, 5.2, 4.0, 0, 0.5, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], false);
@@ -3642,9 +3642,10 @@
             const o = P(x, y, z + 0.12), ex = P(x + w, y, z + 0.12), ey = P(x, y + d, z + 0.12), cv = kBrochure(i, fam);
             ctx.save(); ctx.transform((ex[0] - o[0]) / cv.width, (ex[1] - o[1]) / cv.width, (ey[0] - o[0]) / cv.height, (ey[1] - o[1]) / cv.height, o[0], o[1]); ctx.drawImage(cv, 0, 0); ctx.restore(); });
         }, () => kShadow(ctx, P, dx, dy, 5.2, 4.0, 0.7));
-      } else {
+      }
+      if (ev.studio != null) {
         // s05 webinar: a studio building with a mast; amber rings spread from it ("שידור")
-        const dx = 17.4, dy = 17.2;
+        const [dx, dy] = pr.studio_at || [17.4, 17.2];
         add(dx + dy + 2, () => {
           const u = kBACK(since('studio') / 0.42); if (u <= 0) return;
           kBlock(ctx, P, dx, dy, 3, 2.6, 0, 1.7 * u, KP.nav, true, 0.56);
@@ -3745,7 +3746,7 @@
       pinAt('yes', [bx + 4.0, by + 3.8, 2.4], 'כנראה שכן', true, (ev.s02 || ev.yes + 3) - ev.yes);
       pinAt('fsale', [9.5, 17.7, 0.4], pr.pin_plot || 'צמרות רובע הים', true, ev.s03 - ev.fsale);
       pinAt('cols2', [16.3, 19.7, 5.2], 'עשרות אלפי ₪', true, ev.s05 - ev.cols2);
-      pinAt('docsPin', pr.variant !== 'webinar' ? [18.6, 17.6, 1.2] : [19.5, 18.7, 1.4], pr.pin_docs || 'כל המידע', true, ev.s06 - ev.docsPin);
+      pinAt('docsPin', ev.docs ? [18.6, 17.6, 1.2] : [19.5, 18.7, 1.4], pr.pin_docs || 'כל המידע', true, ev.s06 - ev.docsPin);
       pinAt('livePin', [18.9, 18.4, 5.4], 'שידור מיוחד', true, ev.s06 - ev.livePin);
       // ---- screen layer: haze, headlines, cards, CTA, captions ----
       const hz = ctx.createLinearGradient(0, 0, 0, 640 * s0); hz.addColorStop(0, KP.bg); hz.addColorStop(0.6, KP.bg); hz.addColorStop(0.74, 'rgba(233,227,204,.82)'); hz.addColorStop(1, 'rgba(233,227,204,0)');
