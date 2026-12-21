@@ -3667,24 +3667,37 @@
           if (stopped) { const q = P(along === 'y' ? x : x + d * 0.5, along === 'y' ? y - d * 0.5 : y, 0.2); ctx.fillStyle = `rgba(232,163,61,${0.6 + 0.4 * Math.sin(t * 8)})`; ctx.beginPath(); ctx.arc(q[0], q[1], 3.2 * s0 * sc / 36, 0, Math.PI * 2); ctx.fill(); }
         }, () => kShadow(ctx, P, x - 0.3, y - 0.3, 0.6, 0.6, 0.4));
         const cc = [KP.bld, KP.nav, KP.bld, ['#F3EEE3', '#E4DDC6', '#C9C2AE'], KP.nav];
-        for (let j = 0; j < 8; j++) { const stop = 11.2 + j * 1.15, x = Math.max(stop, 34 + j * 2.6 - 7 * (T + 1.6)); car(x, 23.25, 'x', cc[j % 5], x <= stop + 0.01); }
-        for (let j = 0; j < 8; j++) { const stop = 13.0 + j * 1.15, x = Math.max(stop, 38 + j * 2.9 - 6 * (T + 1.6)); car(x, 23.75, 'x', cc[(j + 3) % 5], x <= stop + 0.01); }
-        for (let j = 0; j < 4; j++) { const stop = 7.9 - j * 1.15, x = Math.min(stop, -14 - j * 2.6 + 7 * (T + 1.6)); car(x, 23.25, 'x', cc[(j + 1) % 5], x >= stop - 0.01); }
-        for (let j = 0; j < 3; j++) { const x = 46 - ((T * 5 + j * 13) % 44); car(x, 12.5, 'x', cc[(j + 1) % 5], false); }
+        // every road around the plot jams (cars only drive on land roads: x 4.5 / 14.5, y 12.5 / 23.5)
+        const lane = (n, fixed, axis, from, stop0, dir, v, ci) => { for (let j = 0; j < n; j++) {
+          const stop = stop0 - dir * j * 1.15, p0 = from - dir * j * 2.6, pos = dir > 0 ? Math.min(stop, p0 + v * (T + 1.6)) : Math.max(stop, p0 - v * (T + 1.6));
+          const done = Math.abs(pos - stop) < 0.01; if (axis === 'y') car(fixed, pos, 'y', cc[(j + ci) % 5], done); else car(pos, fixed, 'x', cc[(j + ci) % 5], done);
+        } };
+        lane(8, 23.25, 'x', 34, 11.2, -1, 7, 0);      // south road, from the east
+        lane(6, 23.75, 'x', 38, 15.6, -1, 6, 3);      // south road, second lane
+        lane(6, 12.5, 'x', 36, 15.7, -1, 7, 2);       // north road, from the east
+        lane(7, 14.35, 'y', -16, 11.3, 1, 7, 1);      // east road, from the north
+        lane(6, 14.65, 'y', 48, 24.4, -1, 7, 4);      // east road, from the south
+        lane(7, 4.5, 'y', -18, 22.2, 1, 7, 0);        // west road (between the beach and the plot), from the north
         const person = (x, y, z, col) => add(x + y + 0.3, () => {
           const q = P(x, y, z), h = 0.85 * sc * s0, r = 0.16 * sc * s0;
           ctx.fillStyle = col; roundRect(ctx, q[0] - r, q[1] - h * 0.78, r * 2, h * 0.78, r); ctx.fill();
           ctx.fillStyle = '#E9C9A3'; ctx.beginPath(); ctx.arc(q[0], q[1] - h * 0.95, r * 0.95, 0, Math.PI * 2); ctx.fill();
         }, () => { const q = P(x, y, 0); ctx.fillStyle = KP.shadow; ctx.beginPath(); ctx.ellipse(q[0] + 3 * s0, q[1], 0.16 * sc * s0, 0.07 * sc * s0, 0, 0, Math.PI * 2); ctx.fill(); });
-        const gate = [9.5, 21.75], N = 28;
+        // four gates, a queue on every side; people walk in along the land roads (never from the sea)
+        const G = [
+          { g: [9.5, 21.75], q: (n, sd) => [9.5 + sd * (0.55 + n * 0.42), 21.98], src: (r, sd) => [sd > 0 ? 16 + r * 8 : 4.8, 22.55] },
+          { g: [13.25, 17.7], q: (n, sd) => [13.55, 17.7 + sd * (0.55 + n * 0.42)], src: (r, sd) => [14.0, sd > 0 ? 28 + r * 6 : 2 + r * 5] },
+          { g: [9.5, 13.75], q: (n, sd) => [9.5 + sd * (0.55 + n * 0.42), 13.5], src: (r, sd) => [sd > 0 ? 16 + r * 8 : 4.8, 13.1] },
+          { g: [5.75, 17.7], q: (n, sd) => [5.45, 17.7 + sd * (0.55 + n * 0.42)], src: (r, sd) => [4.85, sd > 0 ? 26 + r * 5 : 2 + r * 5] }];
+        const N = 44, cen = [9.5, 17.7];
         for (let j = 0; j < N; j++) {
-          const st = T - j * 0.08; if (st <= 0) continue;
-          const east = j % 2 === 0, sx = east ? 16 + ((j * 37) % 80) / 10 : 1.5 - ((j * 53) % 50) / 10, sy = 22.1 + ((j * 29) % 6) / 10, col = j % 3 ? KP.nav[1] : (j % 2 ? KP.amb[2] : KP.nav[0]);
-          let tx, ty, inside = j < 6;
-          if (inside) { tx = gate[0]; ty = gate[1] + 0.2; } else { const m = j - 6, side = east ? 1 : -1, n = Math.floor(m / 2); tx = gate[0] + side * (0.55 + n * 0.42); ty = 21.95 + (n > 9 ? 0.4 : 0); }
-          const dist = Math.hypot(tx - sx, ty - sy), u = Math.min(1, st * 3.2 / dist);
+          const st = T - j * 0.06; if (st <= 0) continue;
+          const side = G[j % 4], k = Math.floor(j / 4), sd = k % 2 ? 1 : -1, n = Math.floor(k / 2), r = ((j * 37) % 100) / 100;
+          const col = j % 3 ? KP.nav[1] : (j % 2 ? KP.amb[2] : KP.nav[0]), inside = k < 2;
+          const [sx, sy] = side.src(r, sd), [tx, ty] = inside ? side.g : side.q(n - 1, sd);
+          const dist = Math.hypot(tx - sx, ty - sy), u = Math.min(1, st * 3.4 / dist);
           let x = kLerp(sx, tx, u), y = kLerp(sy, ty, u), z = u < 1 ? Math.abs(Math.sin(st * 9 + j)) * 0.06 : 0, al = 1;
-          if (inside && u >= 1) { const v = clamp((st - dist / 3.2) / 0.7, 0, 1); x = gate[0] + (j - 2.5) * 0.3 * v; y = kLerp(gate[1] + 0.2, 19.6, v); al = 1 - clamp((v - 0.6) / 0.4, 0, 1); }
+          if (inside && u >= 1) { const v = clamp((st - dist / 3.4) / 0.8, 0, 1); x = kLerp(side.g[0], cen[0], v * 0.6); y = kLerp(side.g[1], cen[1], v * 0.6); al = 1 - clamp((v - 0.5) / 0.5, 0, 1); }
           if (al <= 0) continue;
           if (al < 1) { const xx = x, yy = y; add(xx + yy + 0.3, () => { ctx.globalAlpha = al; }, null); person(xx, yy, z, col); add(xx + yy + 0.31, () => { ctx.globalAlpha = 1; }, null); }
           else person(x, y, z, col);
