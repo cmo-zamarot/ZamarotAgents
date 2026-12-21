@@ -3656,6 +3656,16 @@
             ctx.beginPath(); ctx.ellipse(top[0], top[1], (30 + q * 260) * s0, (15 + q * 130) * s0, 0, 0, Math.PI * 2); ctx.stroke();
           }
           ctx.fillStyle = KP.amb[1]; ctx.beginPath(); ctx.arc(top[0], top[1], 11 * s0 * (0.8 + 0.2 * Math.sin(t * 6)), 0, Math.PI * 2); ctx.fill();
+          // "שידור חי" tag on the mast (user, webinar v5: the antenna must say it is a broadcast)
+          const lu = kBACK((since('mast') - 0.25) / 0.4); if (lu > 0) {
+            const q = P(dx + 1.35, dy + 1.15, 1.7 + 1.9), lw = 210 * s0, lh = 66 * s0;
+            ctx.save(); ctx.translate(q[0] - 26 * s0 - lw / 2, q[1]); ctx.scale(lu, lu);
+            ctx.shadowColor = 'rgba(16,21,42,.28)'; ctx.shadowBlur = 18 * s0; ctx.shadowOffsetY = 6 * s0;
+            ctx.fillStyle = KP.nav[2]; roundRect(ctx, -lw / 2, -lh / 2, lw, lh, lh / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+            ctx.fillStyle = KP.amb[1]; ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 3)); ctx.beginPath(); ctx.arc(lw / 2 - 34 * s0, 0, 11 * s0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+            ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFFFFF'; ctx.font = font(800, 36 * s0, fam);
+            ctx.fillText(pr.studio_label || 'שידור חי', -14 * s0, 2 * s0); ctx.restore();
+          }
         }, () => { if (since('studio') > 0) kShadow(ctx, P, dx, dy, 3, 2.6, 1.7); });
       }
       // s06 leads: everyone wants in — cars jam the two roads by the plot, people walk to the gate; a few get in, most queue outside
@@ -3722,10 +3732,13 @@
         const T = t - ev.s07;
         ctx.globalAlpha = 1;
         const base = P(9.5, 17.7, 5.2);
+        // a sign that stays up to the end: tags live only between the towers and the sign's bottom edge
+        const sh = (ev.sign != null && pr.sign && ev.sign_end == null) ? kBACK((t - ev.sign) / 0.5) : 0;
+        const sBot = sh > 0.01 ? Math.max(P(9.5, 17.7, 5.0 + 3.6 * sh)[1], 560 * s0 + 190 * s0) : -1e9;
         for (let j = 0; j < 7; j++) {
           const ph = (T * 0.5 + j / 7) % 1, st = T - j * 0.15 - (ev.sign_end != null ? Math.max(0, ev.sign_end + 0.4 - ev.s07) : 0); if (st <= 0) continue;
           const xx = base[0] + Math.sin(j * 2.1 + ph * 3) * 120 * s0 + (j - 3) * 60 * s0, yy = base[1] - ph * 300 * s0;
-          const a = Math.min(1, st / 0.3) * Math.sin(Math.PI * ph) * clamp((yy - 640 * s0) / (80 * s0), 0, 1) * (ev.end != null ? clamp((ev.end - t) / 0.4, 0, 1) : 1);
+          const a = Math.min(1, st / 0.3) * Math.sin(Math.PI * ph) * clamp((yy - 640 * s0) / (80 * s0), 0, 1) * clamp((yy - sBot - 30 * s0) / (50 * s0), 0, 1) * (ev.end != null ? clamp((ev.end - t) / 0.4, 0, 1) : 1);
           if (a <= 0) continue; ctx.save(); ctx.globalAlpha = a; ctx.translate(xx, yy); const sz = (1 + 0.2 * (j % 3)) * s0, tw = 92 * sz, th = 64 * sz;
           ctx.shadowColor = 'rgba(16,21,42,.25)'; ctx.shadowBlur = 16 * sz; ctx.shadowOffsetY = 6 * sz;
           ctx.fillStyle = KP.amb[1]; roundRect(ctx, -tw / 2, -th / 2, tw, th, th / 2); ctx.fill(); ctx.shadowColor = 'transparent';
@@ -3755,11 +3768,13 @@
       if (ev.sign != null && pr.sign) {
         const u = kBACK((t - ev.sign) / 0.5), dn = ev.sign_end != null ? kIO((t - ev.sign_end) / 0.45) : 0, h = u * (1 - dn);
         if (h > 0.01) {
-          const q0 = P(9.5, 17.7, 5.0), q1 = P(9.5, 17.7, 5.0 + 3.6 * h), bw = 640 * s0, bh = 190 * s0;
-          let cy = Math.max(q1[1] - bh / 2, 560 * s0 + bh / 2);
+          // a sign that stays to the end shrinks onto the towers under the end card (user, webinar v5)
+          const e = (ev.sign_end == null && ev.end != null) ? kIO((t - ev.end) / 0.8) : 0, sc = 1 - 0.3 * e;
+          const q0 = P(9.5, 17.7, 5.0), q1 = P(9.5, 17.7, 5.0 + (3.6 - 2.4 * e) * h), bw = 640 * s0, bh = 190 * s0;
+          let cy = Math.max(q1[1] - bh * sc / 2, 560 * s0 + bh / 2);
           ctx.save(); ctx.globalAlpha = clamp(h * 1.5, 0, 1);
-          ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = 8 * s0; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], cy + bh / 2); ctx.stroke();
-          ctx.translate(q1[0], cy); ctx.rotate(Math.sin(t * 2.2) * 0.02);
+          ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = 8 * s0; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], cy + bh * sc / 2); ctx.stroke();
+          ctx.translate(q1[0], cy); ctx.rotate(Math.sin(t * 2.2) * 0.02); ctx.scale(sc, sc);
           ctx.shadowColor = 'rgba(16,21,42,.3)'; ctx.shadowBlur = 40 * s0; ctx.shadowOffsetY = 16 * s0;
           ctx.fillStyle = KP.amb[1]; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, 28 * s0); ctx.fill(); ctx.shadowColor = 'transparent';
           ctx.strokeStyle = KP.nav[2]; ctx.lineWidth = 5 * s0; roundRect(ctx, -bw / 2 + 12 * s0, -bh / 2 + 12 * s0, bw - 24 * s0, bh - 24 * s0, 20 * s0); ctx.stroke();
