@@ -1,6 +1,7 @@
 {
- "date": "2027-01-01",
+ "date": "2027-01-02",
  "new": [],
  "posted_to_sales": false,
- "blocked": "מפתח צמרת חסר: הקונטיינר הוחלף ב־20.11 וקובץ המפתח ~/.config/zameret/key נמחק. ממתין לשמירת המפתח כסוד סביבה (zameres.base44.app, X-Api-Key). לא נסרק ולא פורסם מאז 20.11."
+ "blocked": "מפתח צמרת חסר: הקונטיינר הוחלף ב־20.11 וקובץ המפתח ~/.config/zameret/key נמחק. ממתין לשמירת המפתח כסוד סביבה (zameres.base44.app, X-Api-Key). לא נסרק ולא פורסם מאז 20.11.",
+ "last_error": "me: forbidden / Access denied (מ־2.1; קודם: invalid or disabled API key)"
 }
